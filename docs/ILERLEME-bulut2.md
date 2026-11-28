@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v177
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v178
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -63,6 +63,26 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - Testler: 42 (CI) 20/20 — gerçek uygulama işlemleri denetimden "tamam", bozulmuş işlemler "uyusmaz"; 40g (emülatör: Firestore + Auth +
   Functions) 17/17 — gerçek uygulama + tetikleyici + mutabakat + yetki; emülatörün dışarı çıkma girişimleri denetimli vekilde reddedildi.
 
+## Çok lokasyon, performans ve ekranlar (v178)
+- Test 43 (CI): merkez + iki mağaza + depocu aynı anda — eşzamanlı satış ve çevrimdışı tahsilat (kendi kasalarına), depo→mağaza transfer +
+  satış + teslim, merkez iadesi, tedarikçi ödemesi → dört cihaz aynı değerde; bütün işlemler denetimden geçer. Bulunan ve düzeltilen hata:
+  katılan cihaz kendi seçtiği mağazayı (iq_aktifLok) kaybediyordu (lokasyonlar henüz gelmemişti) → veri gelince yeniden uygulanır.
+- Test 44 (CI) ölçümleri (2000 ürün × 2 renk × 3 lokasyon, 10000 hareket, 4000 satış; 2,9 MB):
+  | ölçüm | eski mimari | Bulut 2 |
+  |---|---|---|
+  | tahsilat yazımı | bütün cari + kasa belgeleri ≈ 1,0 MB | 5 küçük belge ≈ 0,8 KB |
+  | satış yazımı | ≈ 1,9 MB | 5 belge ≈ 1,0 KB |
+  | transfer yazımı | ≈ 0,8 MB | 3 belge ≈ 0,7 KB |
+  | yeni cihaz katılımı | 8 büyük belge | sayfalı okuma ≈ 2,4 sn (28000 belge) |
+  | yeniden açılış | — | katılım tekrarlanmaz; yalnız aradaki değişiklik |
+  | save() | ≈ 63–110 ms | ≈ 190–220 ms (fark yakalama dahil) |
+  Yapılan iyileştirmeler: kayıt belgesine yerel damga `_m` yazılmaz (tahsilatta cari/kasa kaydı boşuna yeniden yazılıyordu: 7 → 5 yazım);
+  değişmeyen kayıt/özet yeniden hesaplanmaz (damga önbelleği); gelen pakette dizin (katılım 24,6 sn → 2,4 sn).
+- Test 45 (CI): Bulut 2 açıkken bütün ana görünümler ve temel formlar iki cihazda; sayfa hatası yok.
+- Kayıt numarası sayacı (seq) buluttan gelince anahtar bazında BÜYÜK olan alınır (geri gitmez) — test 40 SK1.
+- Hızlandırmanın kendi hatası yakalandı ve düzeltildi: buluttan gelen bakiye kaydın damgasını değiştirmediği için özet önbelleği eski değeri
+  kullanıyor, sonraki işleme HAYALET fark ekliyordu (test 43 + sunucu denetimi yakaladı) → gelen değer önbelleği geçersiz kılar (test 40 C12).
+
 ## Bilinen sınırlar (bilerek)
 - Satışın kalem toplamı ↔ cari etkisi, stok etkisinin satış kalemleriyle eşleşmesi kurallarla denetlenemez (kural dilinde döngü yok):
   tam güven için sunucu katmanı (Cloud Functions) gerekir — henüz yok.
@@ -71,10 +91,9 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - Büyük veride her `save()` tam tarama yapar (3000 ürün + 12000 hareket ≈ 130 ms); kirli-kayıt izlemesi ileride.
 
 ## Sıradaki adımlar
-1. Kayıt numarası sayacı (`seq`) buluttan gelince ÜZERİNE yazılıyor → cihazın sayacı geri gidebilir (aynı kimlik yeniden üretilebilir):
-   anahtar bazında BÜYÜK olan kazanmalı (düzeltiliyor).
-2. İki mağaza + depo eşzamanlı uçtan uca test (satış, iade, tahsilat, transfer, üretim, ödeme).
-3. Üretim (iş emri / kesim / fason) için K3 benzeri stok denetimi; gün sonu, ortak harcama, gider türleri.
-3. Büyük veri: kirli-kayıt izlemesiyle `save()` taramasını küçültmek; satış/hareket geçmişini tarih penceresiyle dinlemek.
+1. Üretim (iş emri / kesim / fason teslimi) için stok denetimi (K3 benzeri) ve uçtan uca iki cihaz testi; gün sonu, ortak harcama, gider türleri.
+2. Fason takipçi rolü fason carisine dokunan üretim adımlarında kurallarca reddedilir (eski sistemde de buluta gitmiyordu) — iş kuralı netleşmeli.
+3. save() süresi büyük veride ≈ 2 kat: eski `_damgala` ile Bulut 2 taraması birleştirilebilir (tek JSON geçişi).
 4. Eski `veri/*` belgelerinin geçişten sonra salt okunur yapılması (kural) ve eski senkron kodunun kaldırılması (bütün cihazlar geçince).
-5. Canlıya geçmeden önce: kuralları/dizinleri sahibin yayınlaması, eski verinin bir kez Bulut 2'ye yüklenmesi (yönetici cihazı), tüm cihazların geçişi.
+5. Canlıya geçmeden önce (SAHİP yapar): `firestore.v2.rules` + `firestore.v2.indexes.json` yayını, `functions/` yayını (`node functions/hazirla.mjs`
+   sonra deploy), yönetici cihazından "Bütün cihazları Bulut 2'ye geçir", her cihazda giriş; ilk gün doğrulama ekranı + mutabakat.

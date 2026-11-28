@@ -157,6 +157,26 @@ async function ikiCihaz() { const s = bellekSunucu(); const A = cihaz(s, 'A'); a
   const dg = dogrula(await A.adaptor.islemleriOku(), s.ozetNesne()); T('B4 binlerce hareketle doğrulama tamam', dg.tamam && dg.anahtarSayisi >= 9000, { t: dg.tamam, n: dg.anahtarSayisi });
 }
 
+// ================= 5a) damga önbelleği: gelen değer kaydın damgasını değiştirmeden bakiyesini değiştirir =================
+{ const s = bellekSunucu(); const yap = (ad, db) => { const C = cihaz(s, ad, { db }); C.m = motorOlustur({ adaptor: C.adaptor, depo: C.depo, cihaz: ad, kul: 'uid-' + ad, alanlar: ALANLAR, dbAl: () => C.db, degisimDamgasi: (L, r) => r._m }); return C; };
+  const d0 = veri(); for (const L of ['cariler', 'hesaplar', 'urunler']) d0[L].forEach(r => { r._m = 1; });
+  const A = yap('A', d0); await A.m.baslat(); await sakin(); const B = yap('B', { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [] }); await B.m.baslat(); await sakin();
+  B.db.cariler.forEach(r => { r._m = 1; }); B.db.hesaplar.forEach(r => { r._m = 1; }); B.m.yakala('önbelleği doldur'); await sakin();
+  A.db.cariler[0].bakiye -= 100; A.db.cariler[0]._m = 2; A.db.hesaplar[0].bakiye += 100; A.db.hesaplar[0]._m = 2; A.m.yakala('A tahsilat'); await sakin();
+  const n = s.islemler.size; B.db.cariler[1].bakiye += 30; B.db.cariler[1]._m = 2; B.m.yakala('B yalnız 9002'); await sakin();
+  const son = [...s.islemler.values()].pop();
+  T('C12 damga önbelleği: gelen bakiye (damga değişmeden) sonrası B\'nin işlemi YALNIZ kendi farkını taşır (hayalet fark yok)', s.islemler.size === n + 1 && Object.keys(son.etki).join() === 'c|9002|bakiye' && son.etki['c|9002|bakiye'] === 3000 && sOzet(s, 'c|9001|bakiye') === 40000, son.etki);
+}
+
+// ================= 5b) ayar birleştirme kancası: sayaç geri gitmez =================
+{ const s = bellekSunucu(); const max = (ad, y, g) => ad === 'kurUSD' && typeof y === 'number' ? Math.max(y, g) : g;
+  const A = cihaz(s, 'A'); A.m = motorOlustur({ adaptor: A.adaptor, depo: A.depo, cihaz: 'A', kul: 'uid-A', alanlar: ALANLAR, dbAl: () => A.db, kancalar: { skalerBirlestir: max } }); await A.m.baslat(); await sakin();
+  const B = cihaz(s, 'B', { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [] } }); await B.m.baslat(); await sakin();
+  A.db.kurUSD = 50; A.m.yakala('A ileri'); await sakin(); A.adaptor.agKes(); A.db.kurUSD = 60; A.m.yakala('A çevrimdışı daha ileri');
+  B.db.kurUSD = 55; B.m.yakala('B'); await sakin(); A.adaptor.agAc(); await sakin(); await bekle(5);
+  T('SK1 alana özel birleşim (büyük olan kazanır): A yerel 60, buluttan 55 geldi → A 60 kalır ve 60 buluta gider; B de 60 alır', A.db.kurUSD === 60 && JSON.parse(s.ayar.get('kurUSD')) === 60 && B.db.kurUSD === 60, { a: A.db.kurUSD, s: s.ayar.get('kurUSD'), b: B.db.kurUSD });
+}
+
 // ================= 6) yetki (bellek sunucusunda izin denetimi kancası) =================
 { const s = bellekSunucu({ izin: (op) => op.kul === 'uid-M' && op.anahtarlar.some(k => k.startsWith('h|')) ? 'mağaza kasaya yazamaz' : null });
   const A = cihaz(s, 'A'); await A.m.baslat(); await sakin(); const M = cihaz(s, 'M', { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [] } }); await M.m.baslat(); await sakin();

@@ -8,7 +8,7 @@
 //  2) Gelen veri uygulanırken taban da aynı değere çekilir → yansıma (geri yazma) farkı SIFIR; dinleyici ASLA yazım üretmez (S2b).
 //  3) Sayaçlar fark (increment) olarak gider → çevrimdışı/çakışan cihazlar birbirinin etkisini SİLEMEZ (S2c, S2e).
 //  4) İşlem kimliği kalıcıdır; yeniden gönderim kurallarca reddedilirse sunucuda varlığı denetlenir → "zaten uygulanmış".
-import { goruntu, fark, tabanaIsle, bosTaban, islemlereBol, islemDogrula, islemKimligi, kararliJSON, ozetle, kayitTemizle, kayitBirlestir, ozetUygula } from './cekirdek.mjs';
+import { goruntu, fark, tabanaIsle, bosTaban, islemlereBol, islemDogrula, islemKimligi, kararliJSON, ozetle, kayitTemizle, kayitBirlestir, ozetUygula, anahtarCoz } from './cekirdek.mjs';
 
 export function motorOlustur(o) {
   const { adaptor, depo, cihaz, alanlar, kancalar = {} } = o;
@@ -16,6 +16,7 @@ export function motorOlustur(o) {
   const kul = typeof o.kul === 'function' ? o.kul : () => o.kul;
   const izinli = o.izinli || (() => true);
   const dbAl = o.dbAl, simdi = o.simdi || (() => Date.now());
+  const onbellek = o.degisimDamgasi ? { damga: o.degisimDamgasi, harita: new Map() } : null;   // büyük veride yakalama hızı (bkz. cekirdek.goruntu)
   const ANAHTAR = { taban: 'iq_b2_taban', kuyruk: 'iq_b2_kuyruk', son: 'iq_b2_son', sonZ: 'iq_b2_sonZ' };
   const oku = (k, v) => { try { const s = depo.oku(ANAHTAR[k]); return s ? JSON.parse(s) : v; } catch (e) { return v; } };
   let taban = oku('taban', null), kuyruk = oku('kuyruk', []), son = oku('son', []), sonZ = oku('sonZ', null);   // sonZ: görülen en yeni sunucu zamanı (yalnız sonrası dinlenir)
@@ -37,7 +38,7 @@ export function motorOlustur(o) {
   // ---- 1) YAKALA: uygulama verisindeki değişikliği işleme çevir ----
   function yakala(aciklama = '', ek = {}) {
     if (kapali || uyguluyor || !taban) return [];
-    const db = dbAl(); const g = goruntu(db, alanlar); durum.kimliksiz = g.kimliksiz; const f = fark(taban, g, izinli); if (f.bos) return [];
+    const db = dbAl(); const g = goruntu(db, alanlar, onbellek); durum.kimliksiz = g.kimliksiz; const f = fark(taban, g, izinli); if (f.bos) return [];
     const ops = islemlereBol(f, { id: ek.id || islemKimligi(cihaz, simdi()), kul: kul(), cihaz, tarih: simdi(), aciklama, lokId: ek.lokId || null, tur: ek.tur, kesik: ek.kesik, cariAnahtar: ek.cariAnahtar, kasaAnahtar: ek.kasaAnahtar });
     for (const op of ops) { const h = islemDogrula(op); op.durum = h.length ? 'hata' : 'bekliyor'; op.hata = h.length ? h.join(' · ') : null; op.deneme = 0; kuyruk.push(op); }
     tabanaIsle(taban, f); kaydet();
@@ -73,16 +74,24 @@ export function motorOlustur(o) {
     for (const t of ['ozet', 'kayit', 'skaler']) for (const x of paket[t] || []) if (x.z && (!sonZ || x.z > sonZ)) sonZ = x.z;
     uyguluyor = true;
     try {
-      for (const x of paket.kayit || []) { const liste = db[x.L] = Array.isArray(db[x.L]) ? db[x.L] : []; const i = liste.findIndex(r => r && String(r.id) === String(x.id));
+      // Pakete özgü dizin (liste → kimlik → konum): büyük katılımda kayıt başına liste taraması yapılmaz
+      const dizin = {}; const konum = (L) => { if (!dizin[L]) { const m = new Map(); (db[L] || []).forEach((r, i) => { if (r && r.id != null) m.set(String(r.id), i); }); dizin[L] = m; } return dizin[L]; };
+      const silinen = new Set();
+      for (const x of paket.kayit || []) { const liste = db[x.L] = Array.isArray(db[x.L]) ? db[x.L] : []; const kd = konum(x.L), i = kd.has(String(x.id)) ? kd.get(String(x.id)) : -1;
         taban.kayit[x.L] = taban.kayit[x.L] || {};
-        if (x.j == null) { if (i >= 0) { liste.splice(i, 1); n++; degisen.add(x.L); } delete taban.kayit[x.L][x.id]; continue; }
+        if (x.j == null) { if (i >= 0) { liste[i] = null; kd.delete(String(x.id)); silinen.add(x.L); n++; degisen.add(x.L); } delete taban.kayit[x.L][x.id]; continue; }
         const gelenR = JSON.parse(x.j); const yeni = kayitBirlestir(x.L, i >= 0 ? liste[i] : null, gelenR);
-        if (i >= 0) liste[i] = yeni; else liste.push(yeni); n++; degisen.add(x.L);
-        taban.kayit[x.L][x.id] = ozetle(kararliJSON(kayitTemizle(x.L, yeni))); }
-      for (const x of paket.skaler || []) { const v = JSON.parse(x.j); db[x.ad] = v; taban.skaler[x.ad] = ozetle(kararliJSON(v)); n++; degisen.add(x.ad); }
+        if (i >= 0) liste[i] = yeni; else { kd.set(String(x.id), liste.length); liste.push(yeni); } n++; degisen.add(x.L);
+        const jj = kararliJSON(kayitTemizle(x.L, yeni)), hh = ozetle(jj); taban.kayit[x.L][x.id] = hh;
+        if (onbellek) { const d = onbellek.damga(x.L, yeni); if (d != null) onbellek.harita.set(x.L + '\u0000' + x.id, { d, v: { h: hh, j: jj } }); else onbellek.harita.delete(x.L + '\u0000' + x.id); } }
+      for (const L of silinen) db[L] = db[L].filter(r => r !== null);   // mezar taşları paketin sonunda topluca çıkarılır (konumlar bozulmasın)
+      // Ayar alanı: varsayılan son yazan kazanır; kancalar.skalerBirlestir(ad, yerel, gelen) ile alana özel birleşim (ör. sayaçlarda BÜYÜK olan).
+      // Taban GELEN değere çekilir → birleşim gelenden farklıysa (yerel daha ileri) sonraki yakalama düzeltilmiş değeri buluta gönderir.
+      for (const x of paket.skaler || []) { const v = JSON.parse(x.j); db[x.ad] = kancalar.skalerBirlestir ? kancalar.skalerBirlestir(x.ad, db[x.ad], v) : v; taban.skaler[x.ad] = ozetle(kararliJSON(v)); n++; degisen.add(x.ad); }
       for (const x of paket.ozet || []) bekleyenOzet[x.k] = x.v;
+      const kdizin = {}; for (const L of ['cariler', 'hesaplar', 'urunler', 'hammadde']) if (Array.isArray(db[L])) { const m = new Map(); db[L].forEach(r => { if (r && r.id != null) m.set(String(r.id), r); }); kdizin[L] = m; }
       for (const k of Object.keys(bekleyenOzet)) { const v = bekleyenOzet[k];
-        if (ozetUygula(db, k, v)) { if (v) taban.ozet[k] = v; else delete taban.ozet[k]; delete bekleyenOzet[k]; n++; degisen.add('ozet'); } }
+        if (ozetUygula(db, k, v, kdizin)) { if (onbellek) { const a = anahtarCoz(k); if (a) onbellek.harita.delete('o\u0000' + a.L + '\u0000' + a.id); } /* gelen değer kaydı değiştirdi, damgası DEĞİŞMEDİ → özet önbelleği geçersiz */ if (v) taban.ozet[k] = v; else delete taban.ozet[k]; delete bekleyenOzet[k]; n++; degisen.add('ozet'); } }
       durum.beklemedeOzet = Object.keys(bekleyenOzet).length;
       if (n && kancalar.uygulandi) kancalar.uygulandi([...degisen]);
     } finally { uyguluyor = false; }

@@ -1046,9 +1046,15 @@ const _B2_TUR={transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCir
 function _b2TurBagla(){Object.keys(_B2_TUR).forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;const tur=_B2_TUR[ad];
   const s=function(){const once=_b2Baglam;let t='genel';try{t=typeof tur==='function'?tur.apply(null,arguments):tur}catch(e){}
     _b2Baglam={tur:t,aciklama:t+' · '+ad};try{return f.apply(this,arguments)}finally{_b2Baglam=once}};s.__b2Tur=1;window[ad]=s;});}
+// Kayıt numarası sayaçları (seq) GERİ GİTMEZ: buluttan gelen ile yereldeki anahtar bazında büyük olan alınır (aksi halde cihaz kendi eski kimliğini yeniden üretebilir)
+function _b2SkalerBirlestir(ad,yerel,gelen){if(ad!=='seq'||!yerel||typeof yerel!=='object'||!gelen||typeof gelen!=='object')return gelen;
+  const o={...gelen};Object.keys(yerel).forEach(k=>{if((+yerel[k]||0)>(+o[k]||0))o[k]=yerel[k];});return o;}
 function _b2CihazKimligi(){try{let k=localStorage.getItem('iq_b2_cihaz');if(!k){k='c'+CIHAZ_NO+'-'+Math.random().toString(36).slice(2,8);localStorage.setItem('iq_b2_cihaz',k);}return k}catch(e){return 'c'+CIHAZ_NO}}
 // Gelen veri uygulandıktan sonra: stok izdüşümü, damga tabanı, yerel kayıt (save → yakala BOŞ döner: motor uygularken yakalamaz), ekran
-function _b2Uygulandi(){db.ornek=false;try{stokProjYukle()}catch(e){}try{_mSnapInit()}catch(e){}save();clearTimeout(_b2RenderT);_b2RenderT=setTimeout(()=>{try{render()}catch(e){}},150);}
+function _b2Uygulandi(){db.ornek=false;
+  /* katılan cihaz: buluttan lokasyonlar gelince cihazın KENDİ seçtiği mağaza/depo yeniden uygulanır (açılışta henüz yoktu → ana lokasyona düşmüştü) */
+  try{const v=localStorage.getItem('iq_aktifLok');if(v&&v!==aktifLok&&lok(v)&&!lok(v).pasif)aktifLok=v;}catch(e){}
+  try{stokProjYukle()}catch(e){}try{_mSnapInit()}catch(e){}save();clearTimeout(_b2RenderT);_b2RenderT=setTimeout(()=>{try{render()}catch(e){}},150);}
 async function bulut2Baslat(o){o=o||{};
   if(_b2)return true;if(_b2Basliyor)return _b2Basliyor;if(!bulut2Aktif()||!_kurtarmaYazabilir())return false;
   const test=typeof window.__b2TestAdaptor==='function'; /* yalnız otomatik testler: bellek sunucusu (gerçek bulut değil) */
@@ -1058,8 +1064,8 @@ async function bulut2Baslat(o){o=o||{};
     const rol=canliRol(),alan=_b2Alanlar();
     const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol)});
     const kul=()=>{try{return test?(window.__b2TestKul||'test'):firebase.auth().currentUser.uid}catch(e){return null}};
-    const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,
-      kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi}});
+    const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,degisimDamgasi:(L,r)=>r._m,/* save() → _damgala her içerik değişikliğinde _m'yi yeniler → değişmeyen kayıt yeniden işlenmez */
+      kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi,skalerBirlestir:_b2SkalerBirlestir}});
     m.dinle(d=>{_b2Durum=d;try{b2RozetCiz()}catch(e){}});
     _b2={m,C,rol};db.canliBulut=true;db.senkronOldu=true;_b2TurBagla();
     const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
@@ -1341,7 +1347,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-177'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-178'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */

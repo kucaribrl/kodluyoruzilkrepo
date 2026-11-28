@@ -56,24 +56,28 @@ export function anahtarCoz(k) {
 export const olcekAl = (k) => (String(k)[0] === 'c' || String(k)[0] === 'h') ? OLCEK.para : OLCEK.miktar;
 
 // ---------- uygulama verisinden ÖZET çıkar (sıfırlar yazılmaz) ----------
-export function ozetCikar(db) {
-  const o = {}; const koy = (k, v) => { if (v) o[k] = (o[k] || 0) + v; };
+// onbellek (isteğe bağlı, goruntu ile aynı): damgası değişmeyen kaydın özet anahtarları yeniden hesaplanmaz
+export function ozetCikar(db, onbellek) {
+  const o = {}; let hedef = null; const koy = (k, v) => { if (v) { o[k] = (o[k] || 0) + v; if (hedef) hedef.push([k, v]); } };
+  const kayitla = (L, r, f) => { const d = onbellek ? onbellek.damga(L, r) : undefined; if (d == null) { hedef = null; f(); return; }
+    const ka = 'o\u0000' + L + '\u0000' + r.id, e = onbellek.harita.get(ka); if (e && e.d === d) { for (const [k, v] of e.v) o[k] = (o[k] || 0) + v; return; }
+    hedef = []; f(); onbellek.harita.set(ka, { d, v: hedef }); hedef = null; };
   for (const L of ['cariler', 'hesaplar']) for (const r of (Array.isArray(db[L]) ? db[L] : [])) { if (!r || r.id == null) continue;
-    for (const f of Object.keys(OZET_ALAN[L])) koy(`${KOD[L]}|${parca(r.id)}|${f}`, tam(r[f], OLCEK.para)); }
-  for (const L of Object.keys(STOK_LISTE)) for (const u of (Array.isArray(db[L]) ? db[L] : [])) { if (!u || u.id == null) continue; const kod = STOK_LISTE[L], id = parca(u.id);
+    kayitla(L, r, () => { for (const f of Object.keys(OZET_ALAN[L])) koy(`${KOD[L]}|${parca(r.id)}|${f}`, tam(r[f], OLCEK.para)); }); }
+  for (const L of Object.keys(STOK_LISTE)) for (const u of (Array.isArray(db[L]) ? db[L] : [])) { if (!u || u.id == null) continue; kayitla(L, u, () => { const kod = STOK_LISTE[L], id = parca(u.id);
     const rr = renkler(u);
     if (rr.length) for (const r of rr) { const v = parca(varyantKimligi(r));
       if (r.loklar && typeof r.loklar === 'object' && Object.keys(r.loklar).length) { for (const lk of Object.keys(r.loklar)) koy(`${kod}|${id}|${v}|${parca(lk)}`, tam(r.loklar[lk], OLCEK.miktar)); }
       else koy(`${kod}|${id}|${v}|-`, tam(r.stok, OLCEK.miktar)); }
     else if (u.loklar && typeof u.loklar === 'object' && Object.keys(u.loklar).length) { for (const lk of Object.keys(u.loklar)) koy(`${kod}|${id}|-|${parca(lk)}`, tam(u.loklar[lk], OLCEK.miktar)); }
-    else koy(`${kod}|${id}|-|-`, tam(u.stok, OLCEK.miktar)); }
+    else koy(`${kod}|${id}|-|-`, tam(u.stok, OLCEK.miktar)); }); }
   return o;
 }
 
-// Özet değerini uygulama verisine yaz. Kayıt (henüz) yoksa false döner → çağıran bekletir.
-export function ozetUygula(db, k, deger) {
+// Özet değerini uygulama verisine yaz. Kayıt (henüz) yoksa false döner → çağıran bekletir. dizin: { L: Map(id → kayıt) } (büyük pakette hız)
+export function ozetUygula(db, k, deger, dizin) {
   const a = anahtarCoz(k); if (!a) return false; const liste = Array.isArray(db[a.L]) ? db[a.L] : null; if (!liste) return false;
-  const r = liste.find(x => x && String(x.id) === a.id); if (!r) return false;
+  const r = dizin && dizin[a.L] ? dizin[a.L].get(a.id) : liste.find(x => x && String(x.id) === a.id); if (!r) return false;
   if (a.tur === 'para') { r[a.alan] = +((deger || 0) / OLCEK.para).toFixed(2); return true; }
   const v = +((deger || 0) / OLCEK.miktar).toFixed(3);
   if (a.varyant == null) { if (a.lok == null) r.stok = v; else { r.loklar = r.loklar && typeof r.loklar === 'object' ? r.loklar : {}; r.loklar[a.lok] = v; } return true; }
@@ -83,8 +87,9 @@ export function ozetUygula(db, k, deger) {
 }
 
 // ---------- KAYIT: sayaç alanları çıkarılmış kopya ----------
+// _m (uygulamanın yerel değişiklik damgası) da yazılmaz: bakiye değişince damga değişir → aksi halde her tahsilatta cari/kasa KAYDI boşuna yeniden yazılırdı
 export function kayitTemizle(L, r) {
-  const c = JSON.parse(JSON.stringify(r));
+  const c = JSON.parse(JSON.stringify(r)); delete c._m;
   if (OZET_ALAN[L]) for (const f of Object.keys(OZET_ALAN[L])) delete c[f];
   if (STOK_LISTE[L]) { delete c.stok; delete c.loklar; if (Array.isArray(c.renkler)) c.renkler.forEach(x => { if (x && typeof x === 'object') { delete x.stok; delete x.loklar; } }); }
   return c;
@@ -94,6 +99,7 @@ export function kayitBirlestir(L, yerel, gelen) {
   const r = JSON.parse(JSON.stringify(gelen));
   // Yeni gelen kayıtta sayaç 0'dan başlar (özeti gelince düzelir; rolün okuyamadığı özet hiç gelmez → yerel işlemler doğru FARKI üretir)
   if (!yerel) { if (OZET_ALAN[L]) for (const f of Object.keys(OZET_ALAN[L])) if (r[f] === undefined) r[f] = 0; return r; }
+  if (yerel._m !== undefined) r._m = yerel._m;
   if (OZET_ALAN[L]) for (const f of Object.keys(OZET_ALAN[L])) if (yerel[f] !== undefined) r[f] = yerel[f];
   if (STOK_LISTE[L]) { if (yerel.stok !== undefined) r.stok = yerel.stok; if (yerel.loklar !== undefined) r.loklar = JSON.parse(JSON.stringify(yerel.loklar));
     const yr = renkler(yerel); renkler(r).forEach(x => { const e = yr.find(z => varyantKimligi(z) === varyantKimligi(x)); if (e) { if (e.stok !== undefined) x.stok = e.stok; if (e.loklar !== undefined) x.loklar = JSON.parse(JSON.stringify(e.loklar)); } }); }
@@ -103,11 +109,15 @@ export function kayitBirlestir(L, yerel, gelen) {
 // ---------- ANLIK GÖRÜNTÜ ve FARK ----------
 // alanlar: { listeler: [kayıt listeleri — her öğe kendi belgesi], skalerler: [tek değer olarak saklanan alanlar] }
 // Kayıt listesinde kimliksiz öğe varsa o öğe GÖNDERİLMEZ ve g.kimliksiz'de sayılır (durum ekranında görünür).
-export function goruntu(db, alanlar) {
-  const g = { ozet: ozetCikar(db), kayit: {}, skaler: {}, kimliksiz: {} };
+// onbellek (isteğe bağlı): { damga(L, r) → değişiklik damgası, harita: Map } — damgası değişmeyen kayıt yeniden JSON'a çevrilmez (büyük veride hız).
+// Damga, kaydın HER içerik değişikliğinde değişmeli (uygulamada save() → _damgala bunu yapar); gelen kayıt uygulanınca motor önbelleği günceller.
+export function goruntu(db, alanlar, onbellek) {
+  const g = { ozet: ozetCikar(db, onbellek), kayit: {}, skaler: {}, kimliksiz: {} };
   for (const ad of alanlar.listeler) { const v = db[ad]; if (!Array.isArray(v)) continue; const m = {};
     for (const r of v) { if (!r || typeof r !== 'object' || r.id == null) { g.kimliksiz[ad] = (g.kimliksiz[ad] || 0) + 1; continue; }
-      const j = kararliJSON(kayitTemizle(ad, r)); m[String(r.id)] = { h: ozetle(j), j }; }
+      const ka = ad + '\u0000' + r.id, d = onbellek ? onbellek.damga(ad, r) : undefined, e = onbellek && d != null ? onbellek.harita.get(ka) : null;
+      if (e && e.d === d) { m[String(r.id)] = e.v; continue; }
+      const j = kararliJSON(kayitTemizle(ad, r)); m[String(r.id)] = { h: ozetle(j), j }; if (onbellek && d != null) onbellek.harita.set(ka, { d, v: m[String(r.id)] }); }
     g.kayit[ad] = m; }
   for (const ad of alanlar.skalerler) { const v = db[ad]; if (v === undefined) continue; const j = kararliJSON(v); g.skaler[ad] = { h: ozetle(j), j }; }
   return g;
