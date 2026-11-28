@@ -98,9 +98,15 @@ export const mutabakat = onCall({ region: BOLGE }, async (req) => {
   if (!k.exists || !['admin', 'ortak'].includes(k.data().rol) || k.data().onay !== true) throw new HttpsError('permission-denied', 'yalnız yönetici');
   const iid = String((req.data && req.data.iid) || 'iqbasics').replace(/[^A-Za-z0-9_-]/g, '');
   const kok = vt.collection('isletme').doc(iid);
-  const [is, oz] = await Promise.all([kok.collection('islemler').get(), kok.collection('ozet').get()]);
+  const [is, oz, ev] = await Promise.all([kok.collection('islemler').get(), kok.collection('ozet').get(), kok.collection('veri').select('bulutMimariZaman').get()]);
+  // ESKİ YOL DENETİMİ (geçiş gözlemi): eski 8 belgenin son yazım zamanı; geçişten (veri/ayar.bulutMimariZaman) 1 dk sonra yazılmış belge
+  // → hâlâ eski kipte çalışan bir cihaz var (docs/GECIS-PLANI-bulut2.md adım 5). Yalnız zaman alanı okunur (1 MB'lık içerik indirilmez).
+  const gecis = (() => { const a = ev.docs.find((d) => d.id === 'ayar'); const z = a && a.get('bulutMimariZaman'); return typeof z === 'number' ? z : null; })();
+  const eskiYollar = ev.docs.map((d) => ({ domen: d.id, z: d.updateTime ? d.updateTime.toMillis() : null }));
+  const pay = req.data && Number.isFinite(+req.data.pay) ? Math.max(0, Math.min(3600000, +req.data.pay)) : 60000;   // saat farkı payı (cihaz saati ↔ sunucu)
+  const eskiYazim = gecis == null ? [] : eskiYollar.filter((x) => x.z != null && x.z > gecis + pay).map((x) => x.domen);
   const ozet = {}; oz.docs.forEach((d) => { const v = +d.data().deger || 0; if (v) ozet[d.id] = v; });
   const r = dogrula(is.docs.map((d) => ({ id: d.id, etki: d.data().etki || {} })), ozet);
   await kok.collection('denetim').doc('_mutabakat').set({ tamam: r.tamam, sorun: r.sorun.slice(0, 200), ciftIslem: r.ciftIslem, islemSayisi: r.islemSayisi, anahtarSayisi: r.anahtarSayisi, isteyen: req.auth.uid, z: FieldValue.serverTimestamp() });
-  return { tamam: r.tamam, sorunSayisi: r.sorun.length, islemSayisi: r.islemSayisi };
+  return { tamam: r.tamam, sorunSayisi: r.sorun.length, islemSayisi: r.islemSayisi, gecis, eskiYollar, eskiYazim };
 });

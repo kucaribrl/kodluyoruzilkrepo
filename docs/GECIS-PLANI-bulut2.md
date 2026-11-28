@@ -1,0 +1,46 @@
+# BULUT 2 — güvenli geçiş ve eski belge yollarını kapatma planı
+
+Bu plan, eski senkrondan (8 büyük belge: `isletme/{iid}/veri/stok|cari|satis|kasa|cek|uretim|ayar|yonetim`) Bulut 2'ye
+(`isletme/{iid}/islemler|ozet|k_*|ayar`) **veri kaybı ve çift kayıt olmadan** geçmek içindir.
+Her adımı **işletme sahibi** yapar (Firebase Console / kendi bilgisayarı). Uygulama hiçbir adımı kendiliğinden yapmaz.
+
+> Hiçbir adım eski belgeleri SİLMEZ. Her adımın bir geri dönüşü vardır (aşağıdaki tablo).
+
+## Neden kapatma gerekli?
+Bulut 2'ye geçen cihaz eski belgelere hiç yazmaz (kodda kapalı, test 41 A2 / 40f). Ama:
+- güncellenmemiş **eski sürüm** bir cihaz (ör. aylarca açılmamış bir tablet) açılırsa eski belgelere yazmaya devam eder;
+- bir cihaz elle "Bulut 2'yi kapat" derse eski senkrona dönebilir.
+Bu durumda aynı satış/tahsilat iki sisteme yazılabilir ve iki sistem farklı bakiye gösterebilir. Kalıcı çözüm **sunucu tarafında**:
+işletme belgesindeki `eskiKapali: true` işareti ile Firestore kuralları eski belgelere **her yazımı reddeder** (yönetici dahil).
+Okuma açık kalır (inceleme ve gerekirse geri dönüş için).
+
+## Adımlar
+
+| # | Adım | Kim / nerede | Kontrol | Geri dönüş |
+|---|---|---|---|---|
+| 0 | **Yedek**: Ayarlar → yedek indir (her mağaza cihazında bir kez). İsteğe bağlı: Firestore dışa aktarma (Console → Firestore → Import/Export). | Sahip | Yedek dosyası bilgisayarda | — |
+| 1 | **Bütün cihazları v181'e güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-181` ya da sonrası). | Her cihaz | Ayarlar'daki sürüm | — |
+| 2 | **Kuralları yayınla**: `firestore.v2.rules` içeriğini Console → Firestore → Rules'a yapıştır → Publish. Dizinler: `firestore.v2.indexes.json`. Bu dosya eski kuralların TAMAMINI içerir; `eskiKapali` işareti olmadığı sürece eski senkron aynen çalışır. | Sahip, Console | Uygulama eskisi gibi çalışıyor | Eski `firestore.rules` içeriğini yeniden yapıştır |
+| 3 | (Önerilen) **Sunucu katmanını yayınla**: `node functions/hazirla.mjs`, sonra `firebase deploy --only functions` (Blaze planı gerekir). Henüz `sunucuZorunlu` AÇMA. | Sahip, kendi bilgisayarı | Console → Functions'da `islemUygula`, `islemDenetle`, `mutabakat` | `firebase functions:delete …` |
+| 4 | **Geçiş**: yönetici cihazında Ayarlar → Canlı Bulut → "Bütün cihazları Bulut 2'ye geçir". Yedek alınır, veri yeni yapıya yüklenir, eski ayar belgesine `bulutMimari: 2` yazılır; öteki cihazlar açılınca kendiliğinden geçer. | Yönetici | Bulut 2 durum ekranı: bekleyen 0, reddedilen 0 · "🧮 Hareketler ↔ Bakiyeler" doğrulaması ✅ | Her cihazda "Bulut 2'yi kapat" (adım 6'dan önce mümkün); veri yedekten |
+| 5 | **Gözlem (en az 7 gün)**: her cihazın Bulut 2 rozetini gör. Yönetici cihazında Bulut 2 durum ekranı → "🔎 Sunucu mutabakatı + eski yol denetimi" (adım 3 gerekir): eski 8 belgenin son yazım zamanı listelenir; geçişten **sonra** yazılan belge kırmızı uyarı verir → o belge türüne yazan cihaz (ör. cari → mağaza) hâlâ eski kipte: uygulamayı kapatıp açtır. Ayrıca bütün işlemlerden bakiye/stok yeniden hesaplanır. | Sahip / yönetici | "✓ Geçişten sonra eski belgelere yazım yok" | Adım 4'ün geri dönüşü |
+| 6 | **Eski yolları kapat**: Console → Firestore → `isletme/{iid}` belgesine `eskiKapali` (boolean) = `true` ekle. | Sahip, Console | Bir cihazda "Bulut 2'yi kapat" denenince uygulama "eski senkron kapatıldı" der | Alanı `false` yap (eski yol yeniden yazılabilir) |
+| 7 | (İsteğe bağlı, adım 3 yapıldıysa) **Güvenilir sunucu kipi**: aynı belgeye `sunucuZorunlu` = `true`. Bütün işlemler sunucuda doğrulanıp atomik uygulanır; istemci doğrudan işlem yazamaz. | Sahip, Console | Bir tahsilat → durum ekranında gönderildi; `denetim` koleksiyonunda kayıt | Alanı `false` yap |
+| 8 | (Aylar sonra, ayrı onaylı iş) Eski senkron kodunun uygulamadan kaldırılması ve eski `veri/*` belgelerinin dışa aktarılıp arşivlenmesi. | Geliştirme + sahip | — | Arşivden geri yükleme |
+
+## `eskiKapali: true` olunca ne olur?
+- Kurallar: `isletme/{iid}/veri/*` belgelerine **yazım reddedilir** (yönetici dahil), okuma açık. Bulut 2 işlemleri etkilenmez
+  (emülatör testi `test/emulator/40e` E10: V28–V30).
+- Uygulama (v181+): işletme belgesini her Bulut 2 açılışında okur ve işareti cihazda saklar. İşaret varken:
+  "Bulut 2'yi kapat" reddedilir; eski senkron başlatılmak istenirse cihaz Bulut 2'ye geri döner (test 45 E6).
+  Bulut 2'de olmayan bir cihaz eski senkronu açarken işareti okursa kendiliğinden Bulut 2'ye geçer.
+- Eski sürüm (v181 öncesi) bir cihaz: eski belgelere yazamaz (veri bozamaz); "izin yok" hatası alır → güncellenmesi gerekir.
+
+## Riskler ve önlemler
+| Risk | Önlem |
+|---|---|
+| Geçiş sırasında bir cihaz çevrimdışıydı, eski kipte satış yaptı | Adım 5 gözlemi: `veri/*` son güncelleme zamanı. Cihaz açılınca `bulutMimari: 2` işaretini görür ve geçer; geçişten önceki yerel değişiklikleri yedekte kalır, elle kontrol edilmeli. |
+| Kurallar yayınlanmadan geçiş yapıldı | Yeni yollara yazım reddedilir; durum ekranında "reddedilen" görünür, veri cihazda bekler. Önce adım 2. |
+| `eskiKapali` erken açıldı (bir cihaz hâlâ eski kipte) | O cihazın yazımları reddedilir (veri bozulmaz, cihazda kalır). Cihazı güncelle/aç; gerekirse işareti geçici `false` yap. |
+| Firestore belge sınırı (1 MB) | Bulut 2'de her kayıt ayrı belge; gömülü fotoğraflı büyük kayıt bekletilir ve fotoğraflar Storage'a taşınır (durum ekranı "📷"). |
+| Maliyet | Eski: her işlemde ~1–2 MB belge yazımı. Bulut 2: işlem başına 3–5 küçük belge (~1 KB) — test 44 BİLGİ satırları. |

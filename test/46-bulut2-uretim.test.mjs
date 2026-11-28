@@ -80,7 +80,7 @@ const isEmriAc = (C, id, kumas) => C.p.evaluate(([id, kumas]) => { const k = db.
     malzeme: [], durum: 'devam', tarih: Date.now() });
   b2Etiket({ tur: 'uretim', aciklama: 'iş emri açılışı #' + id }); save(); }, [id, kumas]);
 const teslim = (C, id, x, adet) => C.p.evaluate(([id, x, adet]) => { durakTeslimAl(id, x); $('t-adet').value = String(adet); if ($('t-defo')) $('t-defo').value = '0'; durakTeslimKaydet(id, x); try { closeM(); } catch (e) { /* kapalı */ } }, [id, x, adet]);
-const stokla = (C, id, lok) => C.p.evaluate(([id, lok]) => { isEmriTamamlaGoster(id); document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el => { el.value = el.getAttribute('data-ad') === 'Siyah' ? '10' : '0'; }); if ($('ta-lok')) $('ta-lok').value = lok; isEmriStokla(id); try { closeM(); } catch (e) { /* kapalı */ } }, [id, lok]);
+const stokla = (C, id, lok, adet = 10) => C.p.evaluate(([id, lok, adet]) => { isEmriTamamlaGoster(id); document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el => { el.value = el.getAttribute('data-ad') === 'Siyah' ? String(adet) : '0'; }); if ($('ta-lok')) $('ta-lok').value = lok; isEmriStokla(id); try { closeM(); } catch (e) { /* kapalı */ } }, [id, lok, adet]);
 const RL = (lok) => RIDK + lok;
 sunucu = bellekSunucu();
 const A = await cihaz('A', { db: veri(), rol: 'admin', lok: 'L-ana', no: 11 }); await sakin(A); const F = await cihaz('F', { rol: 'fasontakip', lok: 'L-dep', no: 51 }); await sakin(A, F); await bekle(300);
@@ -118,6 +118,22 @@ for (const C of [A, F]) await C.p.evaluate(() => { isEmriIptal(7102); if ($('kk-
 await agAc(A); await sakin(A); await agAc(F); await sakin(A, F); await bekle(300);
 const ip = [sunucu.ozet.get('m|7001|-|-'), await F.p.evaluate(() => db.hammadde[0].stok), await A.p.evaluate(() => db.isemirleri.find(i => i.id === 7102).durum)];
 T('Ü5 iş emri iptali iki cihazda → kumaş BİR kez geri geldi: 75 − 15 + 15 = 75', ip.join() === '75000,75,iptal', ip);
+// 5b) GERÇEK iş emri açılış formundan (formIsEmri + kaydetIsEmri) mamul girişine kadar uçtan uca
+const n5 = A.ops.length;
+const yeniIe0 = await A.p.evaluate(() => { const once = new Set(db.isemirleri.map(i => i.id)); formIsEmri(); ieUrunId = 9201; $('ie-ad').value = 'Sentetik Ürün'; $('ie-kod').value = 'SNT41';
+  ieKumasSecId(7001); ieRenk = [{ ad: 'Siyah', adet: 5 }]; $('ie-birim').value = 'adet'; $('ie-kumas-tuk').value = '1500';   /* kumaş seçimi renk listesini yeniden kurar → renk SONRA */ $('dk-kesim-fas').value = 'Sentetik Fason Kesim'; $('dk-kesim-uc').value = '3';
+  const _t = []; const _ot = window.toast; window.toast = (m) => { _t.push(m); }; try { kaydetIsEmri(); } finally { window.toast = _ot; } window.__ieToast = _t; try { closeM(); } catch (e) { /* kapalı */ } const i = db.isemirleri.find(x => !once.has(x.id)); return i ? { id: i.id, k: db.hammadde[0].stok, f: i.duraklar[0].fasonId, uc: i.duraklar[0].ucret, tuk: i.kumasTukToplam } : null; });
+const yeniIe = yeniIe0;
+await sakin(A, F);
+T('Ü8 gerçek iş emri formu: iş emri açıldı, kesim fasonu ve ücreti atandı, kumaş 75 − 5 × 1,5 kg = 67,5 kg (bulut + fason takipçi)', !!yeniIe && yeniIe.f === 9005 && yeniIe.uc === 3 && yeniIe.k === 67.5 && sunucu.ozet.get('m|7001|-|-') === 67500 && await F.p.evaluate(() => db.hammadde[0].stok) === 67.5, { yeniIe, toast: await A.p.evaluate(() => window.__ieToast) });
+await teslim(F, yeniIe.id, 0, 5); await sakin(A, F);
+const k9 = sunucu.ozet.get('c|9005|bakiye');
+T('Ü8 kesim teslimi (fason takipçi, gerçek form): kesim fasonuna 5 × 3 = 15 TL borç', k9 === 600 + 1500, k9);
+await stokla(A, yeniIe.id, 'L-dep', 5); await sakin(A, F);
+T('Ü8 mamul depoya giriş (gerçek isEmriTamamlaGoster + isEmriStokla): depo 28 + 5 = 33; iş emri tamam; iki cihazda aynı', sunucu.ozet.get(RL('L-dep')) === 33000 && await F.p.evaluate((id) => db.isemirleri.find(i => i.id === id).durum === 'tamam' && db.urunler[0].renkler[0].loklar['L-dep'] === 33, yeniIe.id), sunucu.ozet.get(RL('L-dep')));
+const zincir = A.ops.slice(n5).concat(F.ops.filter(o => /İE #/.test(o.aciklama || '') && o.aciklama.includes(String(yeniIe.id))));
+T(`Ü8 zincirin bütün işlemleri (${zincir.length}) "uretim" türünde ve sunucu denetiminden geçti`, zincir.length >= 3 && zincir.every(o => o.tur === 'uretim' && den(o).sonuc === 'tamam'), zincir.map(o => o.tur + ':' + o.aciklama + ':' + den(o).sonuc));
+
 // 6) denetim
 const uops = ops0().filter(o => o.tur === 'uretim');
 const sonuc = uops.map(o => ({ a: o.aciklama, r: den(o) }));

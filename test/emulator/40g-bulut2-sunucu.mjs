@@ -68,7 +68,7 @@ const acilKapanis = async (e) => { console.log('DUR: beklenmeyen hata — ' + St
 process.on('uncaughtException', acilKapanis); process.on('unhandledRejection', acilKapanis);
 let hazir = false; for (let i = 0; i < 240 && !emuBitti; i++) { if (/All emulators ready/.test(emuCikti) && await acikMi(P.firestore) && await acikMi(P.auth) && await acikMi(P.functions)) { hazir = true; break; } await bekle(500); }
 if (!hazir) { console.log(emuCikti.slice(-2500)); await emuDurdur(); fs.rmSync(GECICI, { recursive: true, force: true }); dur('emülatör başlatılamadı (kural sözdizimi hatası olabilir)'); }
-T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi; functions yüklendi (islemDenetle, mutabakat)', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti) && /islemDenetle/.test(emuCikti) && /mutabakat/.test(emuCikti), emuCikti.slice(-1500));
+T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi; functions yüklendi (islemDenetle, mutabakat)', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti.split('\n').filter(l => !/Picked up JAVA_TOOL_OPTIONS/.test(l)).join('\n')) && /islemDenetle/.test(emuCikti) && /mutabakat/.test(emuCikti), emuCikti.slice(-1500));
 const istek = (port, yol, yontem = 'GET', govde, yetki = 'Bearer owner') => new Promise((ok, no) => { const h = { 'Content-Type': 'application/json' }; if (yetki) h.Authorization = yetki;
   const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
 const DOK = `/v1/projects/${PROJE}/databases/(default)/documents`, KOK = `${DOK}/isletme/iqbasics`;
@@ -187,6 +187,12 @@ T('G4 yönetici mutabakatı: bütün işlemlerden yeniden hesaplanan özetler su
 await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent('c|9002|bakiye')}?updateMask.fieldPaths=deger`, 'PATCH', JSON.stringify({ fields: { deger: { integerValue: '1' } } }));
 const m2 = await cagir(A, 'mutabakat', { iid: 'iqbasics' });
 T('G4 özet işlemsiz bozulunca (sunucu yöneticisi doğrudan yazdı) mutabakat SORUNU bulur', m2.s === 200 && m2.b.result && m2.b.result.tamam === false && m2.b.result.sorunSayisi === 1, m2);
+T('G4 eski yol denetimi: geçiş zamanı yokken uyarı yok', m1.b.result && m1.b.result.gecis === null && Array.isArray(m1.b.result.eskiYazim) && m1.b.result.eskiYazim.length === 0, m1.b.result);
+// eski belge geçişten ÖNCE yazılmış (stok) → geçiş işareti (ayar, cihaz saati 2 sn ileride) → geçişten SONRA eski kipteki cihaz cari'ye yazar
+await sunucuYaz('isletme/iqbasics/veri/stok', { urunler: [] }); const gz = Date.now() + 2000;
+await sunucuYaz('isletme/iqbasics/veri/ayar', { bulutMimari: 2, bulutMimariZaman: gz }); await bekle(Math.max(0, gz - Date.now()) + 300); await sunucuYaz('isletme/iqbasics/veri/cari', { cariler: [] });
+const m4 = await cagir(A, 'mutabakat', { iid: 'iqbasics', pay: 0 }); const r4 = (m4.b && m4.b.result) || {};
+T('G4 eski yol denetimi: geçişten SONRA eski belgeye yazan cihaz bulunur (yalnız cari); geçiş öncesi stok ve geçiş işaretinin kendisi uyarı vermez', m4.s === 200 && JSON.stringify(r4.eskiYazim) === '["cari"]' && (r4.eskiYollar || []).length === 3 && r4.gecis === gz, r4);
 const m3 = await cagir(M, 'mutabakat', { iid: 'iqbasics' });
 T('G4 mağaza mutabakat çağıramaz (yetki yok)', m3.s === 403 || (m3.b.error && /PERMISSION_DENIED/.test(m3.b.error.status)), m3);
 await kapat(A, M);

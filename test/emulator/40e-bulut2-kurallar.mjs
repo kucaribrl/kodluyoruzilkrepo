@@ -48,7 +48,7 @@ const acilKapanis = async (e) => { console.log('DUR: beklenmeyen hata — ' + St
 process.on('uncaughtException', acilKapanis); process.on('unhandledRejection', acilKapanis);
 let hazir = false; for (let i = 0; i < 120 && !emuBitti; i++) { if (/All emulators ready/.test(emuCikti) && await acikMi(P.firestore) && await acikMi(P.auth)) { hazir = true; break; } await bekle(500); }
 if (!hazir) { console.log(emuCikti.slice(-2500)); await emuDurdur(); fs.rmSync(GECICI, { recursive: true, force: true }); dur('emülatör başlatılamadı (kural sözdizimi hatası olabilir)'); }
-T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti), emuCikti.match(/.*rules.*/gi));
+T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti.split('\n').filter(l => !/Picked up JAVA_TOOL_OPTIONS/.test(l)).join('\n')), emuCikti.match(/.*rules.*/gi));
 const istek = (port, yol, yontem = 'GET', govde, yetki = 'Bearer owner') => new Promise((ok, no) => { const h = { 'Content-Type': 'application/json' }; if (yetki) h.Authorization = yetki;
   const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
 const DOK = `/v1/projects/${PROJE}/databases/(default)/documents`, KOK = `${DOK}/isletme/iqbasics`;
@@ -259,6 +259,25 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   const s = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await ozetOku('h|9102|bakiye')];
   T('V16 reddedilen hiçbir girişim sunucuda iz bırakmadı (yalnız izinli işlemler uygulandı: V8, V13, V19, V21)', s.join() === '48200,101500,20000' && await ozetOku('c|9001|kesikToplam') === 100, s);
   await kapatCihaz(A, M, D, X); }
+
+// ================= E10 eski belge yollarının (veri/*) kapatılması — geçiş sonrası çift kayıt engeli =================
+if (secili('E10')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
+  const A = await cihaz('admin', { db: veri(), mod: 'yukle' }); await sakinlik(A); const M = await cihaz('magaza', { mod: 'katil' }); await sakinlik(M);
+  const dene = (C, f) => C.p.evaluate(`(${f.toString()})().then(() => 'izin', e => e && e.code === 'permission-denied' ? 'red' : 'hata:' + (e && e.code) + ' ' + String(e).slice(0, 100))`);
+  const eskiYaz = (d) => new Function(`return fs.collection('isletme').doc('iqbasics').collection('veri').doc('${d}').set({ guncelleme: Date.now(), cariler: [] }, { merge: true })`);
+  const eskiOku = (d) => new Function(`return fs.collection('isletme').doc('iqbasics').collection('veri').doc('${d}').get()`);
+  T('V28 geçiş ÖNCESİ (bayrak yok): eski kip veri/cari ve veri/stok yazabilir (geri dönüş yolu açık)', await dene(A, eskiYaz('cari')) === 'izin' && await dene(M, eskiYaz('stok')) === 'izin');
+  T('V28 kapatma bayrağı istemciden AÇILAMAZ (işletme belgesi salt okunur)', await dene(A, new Function(`return fs.collection('isletme').doc('iqbasics').set({ eskiKapali: false }, { merge: true })`)) === 'red');
+  if (!(await sunucuYaz('isletme/iqbasics', { eskiKapali: true }))) throw new Error('bayrak yazılamadı');
+  const sonuc = {}; for (const d of ['stok', 'cari', 'satis', 'kasa', 'cek', 'uretim', 'ayar', 'yonetim', 'baska']) sonuc[d] = await dene(A, eskiYaz(d));
+  T('V29 eskiKapali=true: YÖNETİCİ dahil eski 8 belgenin HİÇBİRİNE yazılamaz (stok/cari/satış/kasa/çek/üretim/ayar/yönetim/diğer)', Object.values(sonuc).every(x => x === 'red'), sonuc);
+  T('V29 eskiKapali=true: mağaza da eski stok/cari/ayar belgesine yazamaz', await dene(M, eskiYaz('stok')) === 'red' && await dene(M, eskiYaz('cari')) === 'red' && await dene(M, eskiYaz('ayar')) === 'red');
+  T('V29 eskiKapali=true: eski belgeler OKUNABİLİR kalır (inceleme / geri dönüş için)', await dene(A, eskiOku('cari')) === 'izin' && await dene(M, eskiOku('stok')) === 'izin');
+  const n0 = await say('islemler'); const b0 = await ozetOku('c|9001|bakiye'); await A.p.evaluate(() => is.tahsilat(9001, 9101, 25)); await sakinlik(A);
+  T('V30 eskiKapali=true iken Bulut 2 işlemleri ÇALIŞMAYA devam eder (tahsilat 1 işlem, bakiye −25)', await say('islemler') === n0 + 1 && await ozetOku('c|9001|bakiye') === b0 - 2500 && await bak(A, () => m.durum().reddedilen) === 0);
+  await sunucuYaz('isletme/iqbasics', { eskiKapali: false });
+  T('V30 bayrak kapatılınca (sahip geri dönüş kararı) eski yol yeniden yazılabilir', await dene(A, eskiYaz('cari')) === 'izin');
+  await kapatCihaz(A, M); }
 
 // ================= E9 büyük veri =================
 if (secili('E9')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();

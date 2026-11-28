@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v180
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v181
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -128,17 +128,36 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   şişirilmiş fason borcu RED (hiçbir şey yazılmaz) · G7 iki cihaz çevrimdışı aynı teslim → bir kez · G8 gerçek defolu iade, stoğu düşmeyen
   sahte iade RED · G9 fason ödemesi. Test 46 (CI) 18/18 — defolu iade ve fason ödemesi iki cihaz.
 
+## Büyük veri hızı, fotoğraflar, eski yolların kapatılması (v181)
+- **Artımlı yakalama** (`cekirdek.artimliFark`): `save()` her seferinde 16 000 kaydı ve 12 000 özeti baştan taramıyor; damgası (`_m`) ve nesnesi
+  değişmeyen kayıt atlanır, yalnız değişen/yeni/silinen kayıtların JSON'u ve özet anahtarları hesaplanır. Tam tarama (`goruntu`+`fark`) başvuru
+  olarak kaldı; test 40 C14 300 rastgele değişiklikte (bakiye, stok, lokasyon, yeni/silinen kayıt, renk ekleme, ayar), ilk çalıştırmada ve
+  yedekten dönüşte (aynı damga, yeni nesne) iki yöntemin BİREBİR aynı sonucu verdiğini, C15 iki cihazda sunucu = A = B olduğunu sınar.
+  `_damgala` artık kesin artan damga verir (aynı milisaniyedeki iki kayıt da görünür).
+  Ölçüm (test 44 verisi, 2000 ürün × 2 renk × 3 lokasyon + 10 000 hareket + 4 000 satış): değişiklik yokken yakalama 82 → 11 ms,
+  değişiklikle 104 → 35 ms; `save()` Bulut 2 açık 185 → 108 ms (kapalı 66–80 ms; kalan fark çoğunlukla localStorage yazımı ve eski `_damgala`).
+- **Taban günlüğü**: her kayıtta 1+ MB'lık taban kopyası yerine küçük değişiklik günlüğü yazılır (3 sn sonra / 200 kayıtta tam kopya);
+  çökme sonrası günlükten kurulur, aynı değişiklik ikinci kez gönderilmez (C13).
+- **Belge sınırı**: 1 MiB'ı aşan kayıt (gömülü base64 fotoğraf) işlemden AYRILIR ve bekletilir; işlemin stok/bakiye etkisi gider. Uygulama
+  fotoğrafları sessizce Firebase Storage'a (ya da Cloudinary) taşır, kayıtta bağlantı kalır, bekletilen kayıt küçülünce kendiliğinden gider
+  (rozet "📷", durum ekranında "Fotoğrafları buluta taşı"). 40f F6: Storage emülatöründe depodaki `storage.rules` ile uçtan uca.
+- **Eski yolların kalıcı kapatılması**: `firestore.v2.rules` → işletme belgesinde `eskiKapali: true` iken eski 8 belgeye (`veri/*`) yazım
+  REDDEDİLİR (yönetici dahil; okuma açık). Eski sürüm cihaz ya da eski kipe dönmeye çalışan cihaz Bulut 2 işlemlerini eski belgelere ikinci kez
+  yazamaz (40e E10 V28–V30). Uygulama işareti okuyup saklar: "Bulut 2'yi kapat" reddedilir, eski senkron başlatılırsa cihaz Bulut 2'ye döner (45 E6).
+- **Geçiş gözlemi**: `functions/mutabakat` eski belgelerin son yazım zamanını da döner; geçişten (`veri/ayar.bulutMimariZaman`) sonra yazılan
+  belge "hâlâ eski kipte cihaz var" uyarısı verir (40g G4; yönetici ekranı 45 E5b). Adım adım plan: `docs/GECIS-PLANI-bulut2.md`.
+- Üretim uçtan uca: test 46 Ü8 GERÇEK iş emri açılış formundan (formIsEmri → kaydetIsEmri) durak teslimine ve mamul depoya girişe kadar.
+
 ## Bilinen sınırlar (bilerek)
 - Satışın kalem toplamı ↔ cari etkisi, stok etkisinin satış kalemleriyle eşleşmesi kurallarla denetlenemez (kural dilinde döngü yok):
   tam güven için sunucu katmanı (Cloud Functions) gerekir — henüz yok.
 - Yönetici dışı rolde iade, satış düzeltmesi (cariyi azaltan) ve kasadan para çıkışı REDDEDİLİR → yöneticiye kalır (bilinçli iş kuralı).
 - Aynı kayıt (ör. cari adı) iki cihazda aynı anda düzenlenirse kayıt düzeyinde son yazan kazanır (sayaçlar etkilenmez).
-- Büyük veride her `save()` tam tarama yapar (3000 ürün + 12000 hareket ≈ 130 ms); kirli-kayıt izlemesi ileride.
+- `save()` Bulut 2 açıkken hâlâ ≈ 30–40 ms fazla (büyük veride); eski `_damgala` taraması (≈ 27 ms) ile birleştirilebilir.
 
 ## Sıradaki adımlar
-1. İş emri açılışının (kaydetIsEmri) çok adımlı formu testte atlandı (kayıt doğrudan kuruldu); formun kendisi test 45'te yalnız açılıyor.
-2. Fason ödemesi (fason carisine kasadan ödeme) ve fason defolu iade akışları için ayrı tür ve denetim.
-3. save() süresi büyük veride ≈ 2 kat: eski `_damgala` ile Bulut 2 taraması birleştirilebilir (tek JSON geçişi).
-4. Eski `veri/*` belgelerinin geçişten sonra salt okunur yapılması (kural) ve eski senkron kodunun kaldırılması (bütün cihazlar geçince).
-5. Canlıya geçmeden önce (SAHİP yapar): `firestore.v2.rules` + `firestore.v2.indexes.json` yayını, `functions/` yayını (`node functions/hazirla.mjs`
-   sonra deploy), yönetici cihazından "Bütün cihazları Bulut 2'ye geçir", her cihazda giriş; ilk gün doğrulama ekranı + mutabakat.
+1. Canlıya geçmeden önce (SAHİP yapar, `docs/GECIS-PLANI-bulut2.md`): yedek → bütün cihazlar v181+ → `firestore.v2.rules` + `firestore.v2.indexes.json`
+   yayını → `functions/` yayını (`node functions/hazirla.mjs`, sonra deploy) → "Bütün cihazları Bulut 2'ye geçir" → 7 gün gözlem (mutabakat +
+   eski yol denetimi) → `eskiKapali: true` → isteğe bağlı `sunucuZorunlu: true`.
+2. Eski senkron kodunun uygulamadan kaldırılması (bütün cihazlar geçip eski yollar kapandıktan sonra, ayrı onaylı iş).
+3. Satış kalemleri ↔ cari/stok etkisinin sunucuda kalem kalem doğrulanması (şu an K1–K8 denetimleri; satış için tür sınırı).

@@ -12,11 +12,14 @@ const KEY = 'oztekstil_v2';
 const srv = http.createServer((req, res) => { const y = decodeURIComponent(req.url.split('?')[0]);
   if (y.includes('sw.js')) { res.writeHead(404); return res.end(); }
   if (y === '/hazirla') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>hazırlık</title>'); }
+  /* functions/mutabakat'ın yanıt biçimi (gerçek işlev 40g emülatör testinde sınanır) — burada yalnız yönetici ekranının yanıtı doğru gösterdiği */
+  if (y === '/fn/mutabakat') { let g = ''; req.on('data', c => { g += c; }); req.on('end', () => { MUT.push({ yetki: req.headers.authorization, govde: JSON.parse(g || '{}') }); res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ result: { tamam: true, sorunSayisi: 0, islemSayisi: 12, gecis: 1790000000000, eskiYollar: [{ domen: 'ayar', z: 1790000000500 }, { domen: 'cari', z: 1790000900000 }], eskiYazim: ['cari'] } })); }); return; }
   const p = path.join(ROOT, y === '/' ? 'index.html' : y); if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   try { const d = fs.readFileSync(p); res.writeHead(200, { 'Content-Type': /\.m?js$/.test(p) ? 'text/javascript' : p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); res.end(d); } catch { res.writeHead(404); res.end(); } }).listen(0);
 await new Promise(r => srv.once('listening', r));
 const U = `http://localhost:${srv.address().port}`;
-let ok = 0, fail = 0;
+let ok = 0, fail = 0; const MUT = [];
 const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 600) : '')); } };
 const bekle = (ms) => new Promise(r => setTimeout(r, ms));
 const br = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {}) });
@@ -93,6 +96,18 @@ const gor = await B.p.evaluate(() => ({ cari: db.cariler.some(c => c.ad === 'E2E
 T('E4 ikinci cihaz yeni cariyi, yeni kasayı (açılış bakiyesiyle) ve hammaddeyi gördü', gor.cari && gor.kasa === 250 && gor.ham, gor);
 const gezB = await B.p.evaluate((G) => { const r = {}; for (const v of G) { try { go(v); r[v] = 'tamam'; } catch (e) { r[v] = 'HATA ' + e.message; } } return r; }, GORUNUM);
 T('E5 ikinci cihazda (katılan) bütün görünümler açıldı', Object.values(gezB).every(x => x === 'tamam'), gezB);
+// E5b yönetici: sunucu mutabakatı + eski yol denetimi ekranı (geçişten sonra eski belgeye yazan cihaz uyarısı)
+const mu = await A.p.evaluate(async () => { window.__b2FnKok = location.origin + '/fn'; await bulut2Mutabakat(); for (let i = 0; i < 40 && !/mutabakat/i.test((document.getElementById('ov') || {}).innerText || ''); i++) await new Promise(z => setTimeout(z, 50));
+  const t = (document.getElementById('ov') || {}).innerText || ''; closeM(); return t; });
+T('E5b yönetici mutabakat ekranı: 12 işlem tamam, geçişten SONRA yazılan eski belge (cari) uyarısı görünür, istek işletme kimliğiyle gider', /12 işlem/.test(mu) && /cari: .*geçişten SONRA/.test(mu) && /hâlâ eski kipte/.test(mu) && MUT.length === 1 && MUT[0].govde.data && MUT[0].govde.data.iid, { mu: mu.slice(0, 400), MUT });
+// E6 eski yollar kapatıldı (isletme.eskiKapali → cihazda iq_b2_eskiKapali): cihaz eski senkrona DÖNEMEZ
+const ek = await B.p.evaluate(async () => { localStorage.setItem('iq_b2_eskiKapali', '1'); bulut2Kapat(); const ov = (document.getElementById('ov') || {}).innerText || '';
+  const kaldi = !!_b2 && bulut2Aktif(); closeM();
+  /* eski sürümün yaptığı gibi Bulut 2 bayrağını elle sil, sonra eski senkronu başlatmayı dene */
+  try { _b2.m.durdur(); } catch (e) { /* yok */ } _b2 = null; localStorage.removeItem('iq_bulutMimari'); const r = canliBaslat(true);
+  for (let i = 0; i < 100 && !_b2; i++) await new Promise(z => setTimeout(z, 50));
+  return { ov: /kapatıldı/.test(ov), kaldi, r, geri: !!_b2 && bulut2Aktif(), eski: canliAcik }; });
+T('E6 eski yollar kapatıldıysa: "Bulut 2\'yi kapat" reddedilir, eski senkron başlatılmak istenince cihaz Bulut 2\'ye geri döner (eski kip AÇILMAZ)', ek.ov && ek.kaldi && ek.r === false && ek.geri && ek.eski === false, ek);
 T('Z hiçbir cihazda sayfa hatası yok', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 8));
 await kapat(A, B); await br.close(); srv.close();
 console.log(`${ok} PASS, ${fail} FAIL`);

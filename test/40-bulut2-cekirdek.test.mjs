@@ -5,7 +5,7 @@
 // büyük veri (binlerce ürün/hareket), hareket ↔ bakiye doğrulaması, büyük kayıt reddi, kimliksiz kayıt bildirimi.
 import { motorOlustur } from '../js/bulut2/motor.mjs';
 import { bellekSunucu, bellekDepo } from '../js/bulut2/bellek-sunucu.mjs';
-import { ozetCikar, ozetUygula, anahtarCoz, kayitTemizle, kayitBirlestir, fark, goruntu, bosTaban, tabanaIsle, dogrula, islemlereBol, islemDogrula, parca, PARCA_SINIRI } from '../js/bulut2/cekirdek.mjs';
+import { ozetCikar, ozetUygula, anahtarCoz, kayitTemizle, kayitBirlestir, fark, goruntu, artimliFark, bosTaban, tabanaIsle, dogrula, islemlereBol, islemDogrula, parca, PARCA_SINIRI } from '../js/bulut2/cekirdek.mjs';
 
 let ok = 0, fail = 0;
 const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 600) : '')); } };
@@ -125,9 +125,11 @@ async function ikiCihaz() { const s = bellekSunucu(); const A = cihaz(s, 'A'); a
   T('K1 reddedilen işlem durum ekranında AÇIKÇA görünür (hata nedeniyle)', d.reddedilen === 1 && d.kuyruk.some(x => x.durum === 'reddedildi' && /sentetik red/.test(x.hata)), d);
   reddet = false; A.m.yenidenDene(); await sakin();
   T('K2 neden giderilince "yeniden dene" ile uygulandı, bir kez (9001=460, kasa=1060)', sOzet(s, 'c|9001|bakiye') === 46000 && sOzet(s, 'h|9101|bakiye') === 106000 && A.m.durum().reddedilen === 0, s.ozetNesne());
-  A.db.urunler[0].foto = 'data:image/jpeg;base64,' + 'A'.repeat(950000); A.m.yakala('büyük foto'); await sakin();
-  const d2 = A.m.durum();
-  T('K3 1 MiB sınırını aşan kayıt gönderilmez, durum ekranında "çok büyük" hatasıyla görünür', d2.hatali === 1 && d2.kuyruk.some(x => /çok büyük/.test(x.hata || '')), d2.kuyruk);
+  const st0 = sOzet(s, 'u|9201|r%3Ar_s|L1'); A.db.urunler[0].foto = 'data:image/jpeg;base64,' + 'A'.repeat(950000); A.db.urunler[0].renkler[0].loklar.L1 -= 1; A.m.yakala('büyük foto + stok'); await sakin();
+  const d2 = A.m.durum(), uSun = s.kayit.get('urunler\u00009201');
+  T('K3 1 MiB sınırını aşan kayıt BEKLETİLİR (durumda görünür), aynı işlemdeki stok farkı GİDER', d2.hatali === 0 && d2.buyukKayit['urunler/9201'] > 900000 && sOzet(s, 'u|9201|r%3Ar_s|L1') === st0 - 1000 && !/AAAA/.test(uSun.j), { d2: d2.buyukKayit, st0, st: sOzet(s, 'u|9201|r%3Ar_s|L1') });
+  A.db.urunler[0].foto = 'https://ornek.test/foto.jpg'; A.m.yakala('foto bağlantıya çevrildi'); await sakin();
+  T('K3 kayıt küçülünce (fotoğraf bağlantı olunca) kendiliğinden gönderilir, bekleyen büyük kayıt kalmaz', /ornek\.test\/foto\.jpg/.test(s.kayit.get('urunler\u00009201').j) && !Object.keys(A.m.durum().buyukKayit).length);
   A.db.hareketler.push({ ad: 'kimliksiz' }); A.m.yakala('kimliksiz'); T('K4 kimliksiz kayıt gönderilmez ve sayılır', A.m.durum().kimliksiz.hareketler === 1);
 }
 
@@ -166,6 +168,64 @@ async function ikiCihaz() { const s = bellekSunucu(); const A = cihaz(s, 'A'); a
   const n = s.islemler.size; B.db.cariler[1].bakiye += 30; B.db.cariler[1]._m = 2; B.m.yakala('B yalnız 9002'); await sakin();
   const son = [...s.islemler.values()].pop();
   T('C12 damga önbelleği: gelen bakiye (damga değişmeden) sonrası B\'nin işlemi YALNIZ kendi farkını taşır (hayalet fark yok)', s.islemler.size === n + 1 && Object.keys(son.etki).join() === 'c|9002|bakiye' && son.etki['c|9002|bakiye'] === 3000 && sOzet(s, 'c|9001|bakiye') === 40000, son.etki);
+}
+
+// ================= 5c) taban günlüğü: tam kopya YAZILMADAN çökme → değişiklik kaybolmaz, iki kez gönderilmez =================
+{ const s = bellekSunucu(); const depo = bellekDepo(); const A = cihaz(s, 'A', { depo }); await A.m.baslat(); await sakin();
+  const tamOnce = depo.oku('iq_b2_taban');
+  islem.tahsilat(A.db, 9001, 15); A.m.yakala('günlükte'); await sakin();
+  const tamSonra = depo.oku('iq_b2_taban'), gun = JSON.parse(depo.oku('iq_b2_gunluk') || '[]');
+  A.adaptor.kapat(); const dbK = JSON.parse(JSON.stringify(A.db)); const n0 = s.islemler.size;
+  const A2 = cihaz(s, 'A', { depo, db: dbK }); await A2.m.baslat(); await sakin(); A2.m.yakala('yeniden açılış sonrası'); await sakin();
+  T('C13 tahsilattan sonra tam kopya (1+ MB olabilir) YAZILMADI, yalnız küçük günlük yazıldı', tamOnce === tamSonra && gun.length >= 1, { ayni: tamOnce === tamSonra, g: gun.length });
+  T('C13 "çökme" sonrası yeni oturum tabanı günlükten kurdu: aynı değişiklik İKİNCİ KEZ gönderilmedi; bakiye bir kez düştü', s.islemler.size === n0 && sOzet(s, 'c|9001|bakiye') === 48500, { n: s.islemler.size - n0, v: sOzet(s, 'c|9001|bakiye') });
+}
+
+// ================= 5d) artımlı fark = tam tarama (büyük veride kayıt hızı) =================
+{ let tohum = 7; const rnd = (n) => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return tohum % n; };
+  const db = veri(); let m = 1; const dam = (r) => { r._m = ++m; }; for (const L of ALANLAR.listeler) db[L].forEach(dam);
+  for (let i = 0; i < 40; i++) { const c = { id: 8000 + i, ad: 'C' + i, bakiye: i * 3 }; dam(c); db.cariler.push(c); const u = { id: 9300 + i, ad: 'U' + i, renkler: [{ ad: 'R', rid: 'r' + i, stok: i, loklar: { L1: i, L2: 1 } }] }; dam(u); db.urunler.push(u); }
+  const taban = bosTaban(); const ob = { damga: (L, r) => r._m, harita: new Map() }; const norm = (f) => JSON.stringify({ e: Object.entries(f.etki).sort(), k: f.kayitlar.map(x => x.L + '/' + x.id + '/' + x.h).sort(), s: f.skalerler.map(x => x.ad + x.h).sort() });
+  let ayni = 0, farkli = null; const turler = [];
+  for (let tur = 0; tur < 300; tur++) { const t = rnd(9); turler.push(t);
+    if (t === 0) { const c = db.cariler[rnd(db.cariler.length)]; c.bakiye += rnd(500) - 250; dam(c); }
+    else if (t === 1) { const u = db.urunler[rnd(db.urunler.length)]; const r = u.renkler[rnd(u.renkler.length)]; const lk = ['L1', 'L2', 'L3'][rnd(3)]; if (r.loklar) r.loklar[lk] = (r.loklar[lk] || 0) + rnd(9) - 4; else r.stok += 1; dam(u); }
+    else if (t === 2) { const c = { id: 'n' + tur, ad: 'Yeni', bakiye: rnd(100) }; dam(c); db.cariler.push(c); }
+    else if (t === 3 && db.cariler.length > 3) db.cariler.splice(rnd(db.cariler.length), 1);
+    else if (t === 4 && db.urunler.length > 3) db.urunler.splice(rnd(db.urunler.length), 1);
+    else if (t === 5) { const h = { id: 'hr' + tur, cariId: 9001, tutar: rnd(50) }; dam(h); db.hareketler.push(h); }
+    else if (t === 6) { const u = db.urunler[rnd(db.urunler.length)]; u.renkler.push({ ad: 'Ek' + tur, rid: 'e' + tur, stok: 2 }); dam(u); }
+    else if (t === 7) { db.kurUSD = 40 + rnd(5); }
+    else { const u = db.urunler[rnd(db.urunler.length)]; delete u.renkler[0].loklar; u.renkler[0].stok = rnd(7); dam(u); }
+    const tam = fark(taban, goruntu(db, ALANLAR)), art = artimliFark(db, ALANLAR, taban, ob);
+    if (norm(tam) === norm(art)) ayni++; else if (!farkli) farkli = { tur, t, tam: norm(tam).slice(0, 300), art: norm(art).slice(0, 300) };
+    tabanaIsle(taban, art); }   // motor gibi: yakalanan fark tabana işlenir (gönderim kuyrukta beklese bile)
+  T('C14 artımlı fark 300 rastgele değişiklikte (bakiye, stok, lokasyon, yeni/silinen kayıt, renk ekleme, ayar) TAM TARAMA ile birebir aynı', ayni === 300 && !farkli, farkli);
+  // tabanda olup veride hiç olmayan kayıt (ilk çalıştırma) ve damgasız kayıt
+  const db2 = veri(); const t2 = bosTaban(); tabanaIsle(t2, fark(t2, goruntu(db2, ALANLAR))); db2.cariler.pop(); db2.urunler[0].renkler[0].loklar.L1 = 3;
+  const a2 = artimliFark(db2, ALANLAR, t2, { damga: (L, r) => r._m, harita: new Map() }), f2 = fark(t2, goruntu(db2, ALANLAR));
+  T('C14 ilk çalıştırma: silinmiş kayıt + damgasız değişiklik de tam tarama ile aynı', norm(a2) === norm(f2) && a2.etki['c|9002|bakiye'] === -30000, { a: norm(a2), f: norm(f2) });
+  // veri toptan değişti (yedekten dönüş): kayıtlar AYNI damgayla ama yeni nesne ve farklı içerikle gelir → önbellek kullanılmamalı
+  const ob3 = { damga: (L, r) => r._m, harita: new Map() }; const db3 = veri(); db3.cariler.forEach(r => { r._m = 5; }); const t3 = bosTaban(); tabanaIsle(t3, artimliFark(db3, ALANLAR, t3, ob3));
+  const db3b = JSON.parse(JSON.stringify(db3)); db3b.cariler[0].bakiye = 777; db3b.cariler[1].not = 'geri yüklendi'; const a3 = artimliFark(db3b, ALANLAR, t3, ob3), f3 = fark(t3, goruntu(db3b, ALANLAR));
+  T('C14 yedekten dönüş (aynı damga, yeni nesne): bakiye ve kayıt değişikliği kaçmaz, tam tarama ile aynı', norm(a3) === norm(f3) && a3.etki['c|9001|bakiye'] === 27700 && a3.kayitlar.length === 1, { a: norm(a3), f: norm(f3) });
+}
+
+// ================= 5e) artımlı yakalama ile iki cihaz rastgele işlemler → sunucu, iki cihaz ve hareket doğrulaması tutarlı =================
+{ const s = bellekSunucu(); let m = 1; const yap = (ad, db) => { const C = cihaz(s, ad, { db }); C.m = motorOlustur({ adaptor: C.adaptor, depo: C.depo, cihaz: ad, kul: 'uid-' + ad, alanlar: ALANLAR, dbAl: () => C.db, degisimDamgasi: (L, r) => r._m }); return C; };
+  const d0 = veri(); for (const L of ALANLAR.listeler) d0[L].forEach(r => { r._m = ++m; });
+  const A = yap('A', d0); await A.m.baslat(); await sakin(); const B = yap('B', { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [] }); await B.m.baslat(); await sakin();
+  const damgala = (db) => { for (const L of ALANLAR.listeler) for (const r of db[L]) if (r && r._m == null) r._m = ++m; };
+  let tohum = 3; const rnd = (n) => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return tohum % n; };
+  for (let i = 0; i < 60; i++) { const C = rnd(2) ? A : B; const cid = rnd(2) ? 9001 : 9002;
+    if (rnd(2)) { islem.tahsilat(C.db, cid, 1 + rnd(9)); C.db.cariler.find(x => x.id === cid)._m = ++m; C.db.hesaplar[0]._m = ++m; }
+    else { islem.satis(C.db, rnd(2) ? 'L1' : 'L2', 'r_s', 1, cid); C.db.urunler[0]._m = ++m; C.db.cariler.find(x => x.id === cid)._m = ++m; }
+    damgala(C.db); C.m.yakala('rastgele ' + i); if (rnd(3) === 0) { await sakin(); await bekle(1); } }
+  for (let i = 0; i < 4; i++) { await sakin(); await bekle(5); A.m.yakala('son'); B.m.yakala('son'); }
+  const dg = dogrula(await A.adaptor.islemleriOku(), s.ozetNesne());
+  const esit = ['cariler', 'hesaplar'].every(L => A.db[L].every(r => { const b = B.db[L].find(x => x.id === r.id); return b && b.bakiye === r.bakiye && Math.round(r.bakiye * 100) === sOzet(s, (L === 'cariler' ? 'c|' : 'h|') + r.id + '|bakiye'); }));
+  const stok = A.db.urunler[0].renkler[0].loklar.L1 === B.db.urunler[0].renkler[0].loklar.L1 && Math.round(A.db.urunler[0].renkler[0].loklar.L1 * 1000) === sOzet(s, 'u|9201|r%3Ar_s|L1');
+  T('C15 artımlı yakalamalı iki cihaz 60 rastgele tahsilat/satış: sunucu = A = B (bakiye, kasa, stok) ve işlem toplamı = özet', dg.tamam && esit && stok && A.m.durum().beklemedeOzet === 0, { dg: dg.tamam, esit, stok, a: A.db.cariler.map(x => x.bakiye), b: B.db.cariler.map(x => x.bakiye) });
 }
 
 // ================= 5b) ayar birleştirme kancası: sayaç geri gitmez =================
