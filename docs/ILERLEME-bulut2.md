@@ -25,14 +25,14 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v182)
+## Testler (son sonuç, v183)
 - CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
-  44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62.
-- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 62/62 · 40f gerçek uygulama 21/21 · 40g Cloud Functions 32/32 (G10 satış).
-  Not: 40g'nin ilk koşusu sıralı gönderim değişikliğinin kuyruk dışı (doğrudan) gönderimi yok saydığını yakaladı (G6, G8, G10 sahte işlem
-  testleri) — düzeltildi, test 40 C16 eklendi, yeniden koşu 32/32.
-- Eski paket 01–39: 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti; 30 T34 ve 38 R10 sürüm beklentisi 182'ye
-  güncellendi (her sürümde yapılan güncelleme).
+  44 performans 6/6 (save() Bulut 2 açık 110 ms, kapalı 66 ms — v181 hızı korundu) · 45 ekranlar 8/8 · 46 üretim 22/22 ·
+  47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 59/59.
+- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 71/71 (V31–V35 dahil) · 40f gerçek uygulama 21/21 ·
+  40g Cloud Functions 36/36 (G10 eşzamanlı son stok → sipariş, G11 eşzamanlı numara).
+- Eski paket 01–39: 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti; 15 güncellendi (yukarıda, v183);
+  30 T34 ve 38 R10 sürüm beklentisi 183'e güncellendi.
 
 ## Uygulamaya bağlama (index.html v176)
 - Cihaz bayrağı `iq_bulutMimari=2`; yönetici "Bütün cihazları Bulut 2'ye geçir" (Ayarlar → Canlı Bulut) → yedek alınır, eski ayar belgesine
