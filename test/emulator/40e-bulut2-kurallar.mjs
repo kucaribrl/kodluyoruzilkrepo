@@ -258,6 +258,20 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   await kapatCihaz(FT);
   const s = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await ozetOku('h|9102|bakiye')];
   T('V16 reddedilen hiçbir girişim sunucuda iz bırakmadı (yalnız izinli işlemler uygulandı: V8, V13, V19, V21)', s.join() === '48200,101500,20000' && await ozetOku('c|9001|kesikToplam') === 100, s);
+  // ---- v183: FİZİKSEL STOK EKSİYE DÜŞMEZ (kural), rezerve kovası lokasyon yetkisi, kırık parça (beden) kovası ----
+  const SK1 = 'u|9201|r%3Ar_s|L1', st1 = await ozetOku(SK1);
+  T(`V31 YÖNETİCİ bile stoğu eksiye düşüremez (L1 ${st1 / 1000} → −1) → RED`, await uyg(A, { [SK1]: -(st1 + 1000) }, [], { tur: 'stok' }) === 'red' && await ozetOku(SK1) === st1);
+  T('V31 stoğun tamamı düşülebilir (→ 0) ve geri girilebilir', await uyg(A, { [SK1]: -st1 }, [], { tur: 'stok' }) === 'tamam' && await ozetOku(SK1) === 0 && await uyg(A, { [SK1]: st1 }, [], { tur: 'stok' }) === 'tamam');
+  const SP = (id, lok) => [{ L: 'musSiparis', id, j: JSON.stringify({ id, tip: 'siparis', lokId: lok, mid: 9001, satirlar: [{ uid: 9201, renk: 'Siyah', rid: 'r_s', istenen: 1, teslim: 0, rezerve: 1, fiyat: 100 }], durum: 'hazir' }) }];
+  T('V32 mağaza KENDİ lokasyonunda (L1) stoğu siparişe ayırabilir (L1 → L1~R)', await uyg(M, { [SK1]: -1000, 'u|9201|r%3Ar_s|L1~R': 1000 }, SP('sp-1', 'L1'), { tur: 'siparis' }) === 'tamam');
+  T('V33 mağaza BAŞKA lokasyonun (L2) rezerve kovasına yazamaz', await uyg(M, { 'u|9201|r%3Ar_s|L2': -1000, 'u|9201|r%3Ar_s|L2~R': 1000 }, SP('sp-2', 'L2'), { tur: 'siparis' }) === 'red');
+  T('V33 rezerve kovası da eksiye düşmez (rezervede 1 varken 2 teslim) → RED', await uyg(A, { 'u|9201|r%3Ar_s|L1~R': -2000 }, [], { tur: 'satis' }) === 'red');
+  const KK = 'u|9201|r%3Ar_s|~K%3AM';
+  T('V34 kırık parça (beden M) kovası: giriş kabul, eldekinden fazla çıkış RED', await uyg(A, { [KK]: 2000 }, [], { tur: 'stok' }) === 'tamam' && await uyg(M, { [KK]: -3000 }, [], { tur: 'satis' }) === 'red' && await ozetOku(KK) === 2000);
+  const EK = 'u|9999|-|L1';
+  T('V35 yöneticinin TOPLU İLK YÜKLEMESİ eski eksi stoğu (−3) yeni anahtar olarak taşıyabilir (sıfırlanmaz)', await uyg(A, { [EK]: -3000 }, [], { aciklama: 'ilk yükleme' }) === 'tamam' && await ozetOku(EK) === -3000);
+  T('V35 eksideki eski stok AZALTILAMAZ (−3 → −4) ama ARTABİLİR (−3 → −2)', await uyg(A, { [EK]: -1000 }, [], { tur: 'stok' }) === 'red' && await uyg(A, { [EK]: 1000 }, [], { tur: 'stok' }) === 'tamam' && await ozetOku(EK) === -2000);
+  T('V35 mağaza "ilk yükleme" diyerek eksi stok OLUŞTURAMAZ', await uyg(M, { 'u|9998|-|L1': -1000 }, [], { aciklama: 'ilk yükleme' }) === 'red');
   await kapatCihaz(A, M, D, X); }
 
 // ================= E10 eski belge yollarının (veri/*) kapatılması — geçiş sonrası çift kayıt engeli =================

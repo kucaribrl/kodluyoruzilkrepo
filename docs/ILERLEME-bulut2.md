@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v182
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v183
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -161,8 +161,7 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
     karşılaştırılır; açıklanamayan her anahtar (başka cari, hammadde, başka lokasyon) RED. Aktif satış kaydı silinemez.
   - **Eşzamanlı değişiklik / kimlik çakışması**: cihaz her kaydı gördüğü önceki sürümle (özet) gönderir; sunucudaki sürüm farklıysa satış
     değişikliği reddedilir (aynı satışı iki cihaz farklı değiştirirse ikincisi; aynı numarayla başka satış). Cihaz red sonrası buluttaki hale döner.
-  - **Eksi stok**: uygulamadaki kural korunur — satış stok yüzünden REDDEDİLMEZ (kullanıcı onaylı "ön sipariş"). İşaretsiz eksiye düşüş
-    (iki cihaz aynı anda son stoğu sattı) kabul edilir ve yöneticiye "eksi stok" UYARISI olarak denetim belgesine yazılır (durum ekranında görünür).
+  - **Eksi stok** (v182): o sürümde eksiye düşüren satış kabul edilip uyarı üretiliyordu — **v183'te iş kararıyla değişti**: stok eksiye düşmez (aşağıda).
 - İşlem türleri: `satisDuzelt`, `satisIptal`, `satisGeriAl`, `iadeIptal` (kurallar + yetki aynı para kuralıyla); onay penceresinden sonra kaydedilen
   işlemlerde tür bağlamı korunur. Sunucu kipinde işlemler SIRAYLA gönderilir (önceki halle denetim ardışık değişikliklerde haksız red vermesin).
 - Testler: **47** (CI) 62/62 — 44 saf senaryo (veresiye, kısmi, döviz, iskonto/KDV/taşıma/ekstra, kesik, çek, POS, düzeltme, iptal, geri alma,
@@ -173,6 +172,63 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   ikisi kabul + eksi stok uyarısı. Mevcut akışlar (41, 43, 45, 46) sunucu denetimi açıkken de haksız ret almadan geçti.
 - Yayın öncesi kontrol listesi: `docs/YAYIN-ONCESI-KONTROL.md`.
 
+## Stok, bekleyen sipariş, satış numarası, beden bazlı stok (v183)
+**İş kararı: fiziksel stok hiçbir ürün, renk, beden ya da lokasyon için eksiye düşmez.** Eski "ön sipariş" (stoğu eksiye düşüren satış) kaldırıldı.
+
+Veri modeli (yeni / değişen):
+| Alan | Ne | Nerede |
+|---|---|---|
+| `u\|ürün\|renk\|<lok>` | satılabilir (kullanılabilir) stok | özet (değişmedi) |
+| `u\|ürün\|renk\|<lok>~R` | o lokasyonun REZERVE stoğu (siparişe ayrılmış) — kayıtta `renk.rezerve[lok]` | özet (yeni kova) |
+| `u\|ürün\|renk\|~K:<beden>` | KIRIK PARÇA (seriden kopmuş tek beden) — kayıtta `renk.kirik[beden]`; uygulamanın veri modelinde lokasyonsuz | özet (yeni kova; önceden yalnız kayıt içindeydi, sunucu göremiyordu) |
+| `musSiparis/{id}` | bekleyen sipariş: müşteri, lokasyon, satırlar {ürün, renk/rid, beden?, fiyat, istenen, teslim, rezerve}, ön ödeme, teslimler, durum | kayıt (satış domeni) |
+| `satislar.no`, `noZaman` | mağazaya özel kesin satış numarası (yalnız sunucu yazar) | kayıt |
+| `satislar.siparisId` | siparişten teslimle oluşan satış | kayıt |
+| `hareketler.siparisId` | siparişe bağlı ön ödeme tahsilatı | kayıt |
+| `sayac/{lok}-{yıl}[-I]`, `sayac/_onek` | numara sayaçları ve mağaza önekleri (M01, M02…) — istemci okuyamaz/yazamaz | sunucu |
+
+Kurallar / sunucu (atomik, reddedilen işlem hiçbir şey bırakmaz):
+- `firestore.v2.rules`: ürün stok anahtarı (fiziksel, rezerve, kırık) **yönetici dahil** eksiye düşürülemez; eksideki eski stok yalnız artabilir;
+  tek istisna yöneticinin toplu ilk yüklemesi (eski veri olduğu gibi taşınır, sıfırlanmaz). Rezerve kovası lokasyon yetkisine bağlı.
+  `functions/islemUygula` aynı kuralı transaction içinde önceki değeri okuyarak uygular ve `kod: 'stok'` ile reddeder.
+- **K10** (`js/bulut2/siparis.mjs`): sipariş satırları geçerli (ürün, renk ad+rid, beden, seri tam sayı), müşteri/lokasyon/satırlar değişmez,
+  teslim yalnız artar ve aynı işlemde siparişe BAĞLI satış kaydıyla olur, rezerve ≤ kalan ve rezerve kovasındaki fark = satırların rezerve farkı,
+  ön ödeme = bağlı tahsilat, durum satırlardan hesaplanan, iptal geri alınmaz / iptal edilen değişmez, sipariş silinmez.
+- **K9** genişledi: siparişten gelen satış rezerveden düşebilir; **kırık seri kesin**: çıkışta seri `rr.boz` kadar düşer, her beden
+  `boz × seri içeriği − satılan` kadar değişir; iptalde bozulan seri en çok `rr.boz` kadar yeniden tamamlanır. Kırık satırda beden bazlı iade.
+
+Durum geçişleri: `bekliyor` → (rezerve) `kismen_hazir` / `hazir` → (teslim) `kismen_teslim` → `tamamlandi`; her aşamadan `iptal`
+(rezerve satılabilir stoğa döner; ön ödeme müşteri ALACAĞI olarak kalır). Satış = teslim edilmiş mal: borç ve stok düşümü yalnız teslim kadar.
+
+Akışlar (gerçek ekranlar):
+- Satış ekranı: renk satırında "kullanılabilir · rezerve"; stok yetmezse onay penceresi → stokta olan SATIŞ, kalanı BEKLEYEN SİPARİŞ (aynı kayıtta);
+  hiç stok yoksa yalnız sipariş (+ tek satır nakit/havale ön ödeme); "🕒 Sipariş olarak kaydet" düğmesi. Düzeltmede stok yetmezse kaydedilmez.
+- Satışlar → "🕒 Bekleyen Siparişler": liste, detay (istenen / teslim / rezerve / kalan / şimdi karşılanabilir, ön ödeme, müşteri bakiyesi),
+  🔒 Rezerve et, 🔓 Rezervi bırak, 🚚 Teslim et (kısmi), 💵 Ön ödeme al, ✕ İptal; "+ Yeni sipariş (beden bazlı)".
+- Müşteri kartı: sipariş geçmişi. "⚠️ Eksi stok" raporu: eski eksi stoklar silinmez/sıfırlanmaz, listelenir; düzeltme = sayım (stok girişi).
+- Çevrimdışı satış bağlanınca stok yetmediği için reddedilirse KAYBOLMAZ: cihaz onu sunucudaki gerçek stokla bekleyen siparişe çevirir, hemen
+  verilebilen kısmı teslim eder, nakit/havale ödemesini ön ödeme yapar (çek/kart ödemesi yeniden alınmalı — kullanıcıya söylenir).
+
+Mağazaya özel satış numarası (`js/bulut2/numara.mjs`): teknik kimlik cihazda üretilir ve değişmez; görünen numara `M01-2026-000001`
+(iade `M01-2026-I00001`) yalnız güvenilir sunucuda, satışın kesinleştiği transaction içinde mağaza + yıl sayacından verilir (yıl İstanbul saatiyle
+kesinleşme anına göre). Tekrar gönderimde "zaten" (ikinci numara yok), var olan numara korunur, iptal edilen numara başkasına verilmez,
+reddedilen işlem numara harcamaz, numarasız eski satışlar ve toplu ilk yükleme numaralanmaz. Bağlantı gelene kadar ekranda "⏳ geçici #kimlik".
+
+Beden bazlı stok: beden başına kullanılabilir = kırık parça + tam seri × serideki adet (tam seri gerekirse bozulur). Dağıtım beden beden
+(`bedenDagit`): 3S 10M 2L 5XL / stok S4 M8 L2 XL0 → 13 teslim, 7 bekler; bir beden yetmese ötekiler kaybolmaz.
+
+Testler: **48** (CI) 59/59 — saf (numara: iki mağaza, aynı mağaza iki cihaz, tekrar, iptal, iade serisi, düzeltmede koruma, yıl değişimi, eski satış;
+stok: eksiye düşmez, eski eksi yalnız artar; K10: oluşturma, rezerve, çifte ayırma engeli, siparişsiz rezerve, durum, bağlı satışsız teslim, kısmi teslim,
+tekrar, fazla teslim, ön ödeme, değişmezlik, iptal, silme; beden: kırık satış, yanlış beden, seri bozma ve iptalde tamamlama, beden iadesi, fazla iade)
++ gerçek ekranlar iki cihaz (E1–E10). Denetim kapatılınca 12 K10 testi kırmızıya döner. 47 eski "eksi stok kabul + uyarı" senaryoları yeni kurala
+göre güncellendi (bilinçli iş kuralı değişikliği). 40e V31–V35 (kurallar), 40g G10–G11 (gerçek işlev: eşzamanlı son stok → sipariş, eşzamanlı numara).
+Güncellenen eski testler (davranış iş kararıyla değişti, rapor edildi): **15** ÖS1–ÖS2 (stoğu eksiye düşüren "ön sipariş" satışı) → YS1–YS6
+(stokta olan satış, kalanı sipariş, stok 0, mal gelince teslim); ÖS3–ÖS14 (eski ön sipariş kilitleri) silinmedi — eski veride bu kayıtlar var, aynen
+sınanıyor (kayıt eski yolla, değişmeyen applySatis ile kurulur). **47** N1–N2/Ç1 (eksi stok kabul + uyarı) → stok reddi ve siparişe dönüşme.
+Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu taşıyamıyordu (kurala yönetici toplu yükleme istisnası); bölme hesabı
+lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
+test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
+
 ## Bilinen sınırlar (bilerek)
 - Satış satırı ↔ cari/kasa/stok eşleşmesi kural dilinde denetlenemez; K9 bunu SUNUCU İŞLEVİNDE yapar. İşlevler yayınlanıp `sunucuZorunlu`
   açılmadan (Blaze gerekir) tutarsız satış yalnız SONRADAN denetim belgesinde görünür, reddedilmez.
@@ -180,8 +236,15 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   geçerliliği); dövizli ödeme satırının kuru (ör. USD ödeme × kur) satış anındaki cihaz kuruyla kaydedilir, sunucu kuru yeniden doğrulamaz;
   satır fiyatının liste fiyatına eşitliği denetlenmez (müşteriye özel fiyat iş kuralı); portal siparişi kuralı (0,5 TL yuvarlama, katalogda
   olmayan ürün) uygulamadaki gibi esnek.
-- Kimlik çakışması: iki cihaz aynı satış numarasını üretirse (cihaz no 1–99 rastgele, aynı sıra) ikinci satış reddedilir, öteki satışın üzerine
-  yazılmaz; ama reddedilen satış o cihazda buluttaki (öteki) kayıtla değişir — içerik yalnız durum ekranındaki reddedilen işlemde kalır.
+- Teknik kimlik çakışması: iki cihaz aynı TEKNİK satış kimliğini üretirse (cihaz no 1–99 rastgele, aynı sıra) ikinci satış reddedilir, öteki satışın
+  üzerine yazılmaz; reddedilen satış o cihazda buluttaki kayıtla değişir — içerik durum ekranındaki reddedilen işlemde kalır. (Görünen satış
+  numarası v183'te sunucuda verildiği için çakışmaz; bu risk yalnız teknik kimlikte.)
+- Kırık parça stoğu lokasyonsuz (uygulamanın veri modeli; `kirikStokUygula` parmak iziyle korunuyor): kırık parça transfer edilemez, mağaza
+  ayrımı yok. Bedenli sipariş satırı rezerve edilemez (yalnız teslim). Rezerve tam seri/adet stoğu içindir.
+- Satış düzeltmesinde stok yetmezse sipariş bölünmez, kaydedilmez (fazla adet için ayrı sipariş). Portal onayı (parmak izli `portalOnay`)
+  stok yetmezse sunucuda reddedilir ve çevrimdışı satış gibi siparişe çevrilir.
+- Satış numarası ve çevrimdışı satışın sunucuda siparişe çevrilmesi güvenilir sunucu kipini (`sunucuZorunlu`, Blaze) gerektirir; yalnız kurallarla
+  çalışan kipte satışlar numarasız kalır, stok kuralı yine geçerlidir (red → cihaz yine siparişe çevirir).
 - Yönetici dışı rolde iade, satış düzeltmesi (cariyi azaltan) ve kasadan para çıkışı REDDEDİLİR → yöneticiye kalır (bilinçli iş kuralı).
 - Aynı kayıt (ör. cari adı) iki cihazda aynı anda düzenlenirse kayıt düzeyinde son yazan kazanır (sayaçlar etkilenmez).
 - `save()` Bulut 2 açıkken hâlâ ≈ 30–40 ms fazla (büyük veride); eski `_damgala` taraması (≈ 27 ms) ile birleştirilebilir.

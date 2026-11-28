@@ -84,7 +84,9 @@ export function motorOlustur(o) {
     // Okunamayan özet (rolün göremediği) yalnız RED'de tersine çevrilir ('zaten' kendi tekrar gönderimimiz olabilir).
     if ((r.sonuc === 'red' || r.sonuc === 'zaten') && adaptor.yenidenOku) { try { const p = await adaptor.yenidenOku(op);
       if (r.sonuc === 'red') { const gelenK = new Set(p.ozet.map(x => x.k)); for (const [k, d] of Object.entries(op.etki)) if (!gelenK.has(k)) p.ozet.push({ k, v: (taban.ozet[k] || 0) - d }); }
-      gelen(p, { zorla: true }); } catch (e) { /* bir sonraki dinleyici olayı düzeltir */ } }
+      gelen(p, { zorla: true });
+      // Uygulama reddedilen işlemi kaybetmeden yeniden planlayabilsin (ör. çevrimdışı satış stok yetmediği için → bekleyen sipariş): sunucudaki değerlerle
+      if (r.sonuc === 'red' && kancalar.reddedildi) { try { kancalar.reddedildi(op, r, p); } catch (e) { /* uygulama hatası motoru durdurmaz */ } } } catch (e) { /* bir sonraki dinleyici olayı düzeltir */ } }
     if (sirali && kuyruk.length && r.sonuc !== 'gecici' && !kapali) { const sonraki = kuyruk.find(x => x.durum === 'bekliyor'); if (sonraki) gonder(sonraki); }
     return r;
   }

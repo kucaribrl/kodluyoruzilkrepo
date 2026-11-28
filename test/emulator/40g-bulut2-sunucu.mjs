@@ -39,7 +39,7 @@ fs.copyFileSync(path.join(ROOT, 'firestore.v2.rules'), path.join(GECICI, 'test.r
 // functions: depodaki kod + ortak saf mantığın kopyası (hazirla.mjs ile aynı) + geçici klasördeki bağımlılıklar (bağlantı)
 fs.mkdirSync(path.join(GECICI, 'functions/bulut2'), { recursive: true });
 for (const f of ['index.js', 'package.json']) fs.copyFileSync(path.join(ROOT, 'functions', f), path.join(GECICI, 'functions', f));
-for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
+for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs', 'siparis.mjs', 'numara.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
 fs.symlinkSync(path.join(FN, 'node_modules'), path.join(GECICI, 'functions/node_modules'));
 fs.writeFileSync(path.join(GECICI, 'firebase.json'), JSON.stringify({ firestore: { rules: 'test.rules' }, functions: { source: 'functions' },
   emulators: { firestore: { host: '127.0.0.1', port: P.firestore, websocketPort: P.ws }, auth: { host: '127.0.0.1', port: P.auth }, functions: { host: '127.0.0.1', port: P.functions }, eventarc: { host: '127.0.0.1', port: P.eventarc }, tasks: { host: '127.0.0.1', port: P.tasks }, hub: { host: '127.0.0.1', port: P.hub }, logging: { host: '127.0.0.1', port: P.logging }, ui: { enabled: false }, singleProjectMode: true } }));
@@ -275,16 +275,42 @@ const kotuIade = await S1.p.evaluate(async (sid) => { const s = db.satislar.find
     etki: { ['c|' + s.mid + '|bakiye']: -50000, [key]: 5000 }, anahtarlar: ['c|' + s.mid + '|bakiye', key], kayitlar: [{ L: 'satislar', id: '987602', j: JSON.stringify(i), o: null }], skalerler: [] };
   return _b2.m.gonder(op); }, g10.id);
 T('G10 3 adet satılan üründen 5 adet iade (fazla iade) SUNUCUDA reddedildi (kaynak satış sorgusu)', kotuIade && kotuIade.sonuc === 'red' && /iade/.test(kotuIade.mesaj || '') && !(await kayitVar('satislar', 987602)), kotuIade);
-// iki cihaz çevrimdışı aynı anda son stoğu satar → ikisi de kabul (iş kuralı), ikincisi yöneticiye eksi stok uyarısı
+// iki cihaz çevrimdışı aynı anda son stoğu satar → sunucu ilkini uygular, ikincisini STOK nedeniyle (hiçbir şey yazmadan) reddeder; ikinci cihaz
+// satışı KAYBETMEZ: gerçek sunucu stoğuyla bekleyen siparişe çevirir (v183: fiziksel stok eksiye düşmez)
 const S2 = await uygulama('admin2', { no: 13, sunucu: true }); await sakin(S1, S2); await bekle(800);
 const kalan = (await ozetOku(RK + 'L-ana')) / 1000;
 await S1.ctx.setOffline(true); await S2.ctx.setOffline(true);
 const sa = await ekrandanSatis(S1, 'Sentetik Müşteri A', kalan); const sb = await ekrandanSatis(S2, 'Sentetik Müşteri B', kalan);
 await S1.ctx.setOffline(false); await S1.p.evaluate(() => _b2.m.yenidenDene()); await sakin(S1); await bekle(800);
-await S2.ctx.setOffline(false); await S2.p.evaluate(() => _b2.m.yenidenDene()); await sakin(S1, S2); await bekle(1500);
-const dB = await denetimOku(await sonOp(S2));
-T(`G10 iki cihaz çevrimdışı son ${kalan} adedi aynı anda sattı → ikisi de sunucuda kabul; stok ${-kalan}; ikinci satış "eksi stok" uyarısıyla denetim belgesinde`,
-  !sa.eksikStok && !sb.eksikStok && await ozetOku(RK + 'L-ana') === -kalan * 1000 && dB && dB.sonuc === 'uyari' && dB.uyari >= 1 && (await durum(S1)).r === 0 && (await durum(S2)).r === 0, { dB, st: await ozetOku(RK + 'L-ana') });
+const cB0 = await ozetOku('c|9002|bakiye');
+await S2.ctx.setOffline(false); await S2.p.evaluate(() => _b2.m.yenidenDene()); await sakin(S1, S2); await bekle(2500); await sakin(S1, S2);
+const spB = await S2.p.evaluate((sid) => JSON.parse(JSON.stringify((db.musSiparis || []).find(o => o.kaynakSatisId === sid) || null)), sb.id);
+T(`G10 iki cihaz çevrimdışı son ${kalan} adedi aynı anda sattı → stok 0 (EKSİYE DÜŞMEDİ); ilk satış kabul, ikincisi satış olarak YOK, bekleyen SİPARİŞE döndü (borç yazılmadı)`,
+  await ozetOku(RK + 'L-ana') === 0 && await kayitVar('satislar', sa.id) && !(await kayitVar('satislar', sb.id)) && spB && spB.satirlar[0].istenen === kalan && await kayitVar('musSiparis', spB.id)
+  && await ozetOku('c|9002|bakiye') === cB0 && (await durum(S2)).r === 0, { st: await ozetOku(RK + 'L-ana'), spB, d: await durum(S2) });
+// ================= G11 MAĞAZAYA ÖZEL SATIŞ NUMARASI (gerçek işlev, transaction) =================
+const satisNo = async (id) => { const r = await istek(P.firestore, `${KOK}/k_satislar/${id}`); if (r.s !== 200) return null; const f = JSON.parse(r.b).fields || {}; return f.j ? (JSON.parse(f.j.stringValue).no || null) : null; };
+T('G11 G10\'daki satışlar sunucuda mağazaya özel numara aldı (M01-…)', /^M01-\d{4}-\d{6}$/.test(await satisNo(g10.id) || '') && /^M01-/.test(await satisNo(sa.id) || ''), [await satisNo(g10.id), await satisNo(sa.id)]);
+const stokEkle = (C, lok, n) => C.p.evaluate(([lok, n]) => { const r = db.urunler.find(x => x.id === 9201).renkler[0]; r.loklar[lok] = (+r.loklar[lok] || 0) + n; if (lok === aktifLok) r.stok = (+r.stok || 0) + n; syncStok(db.urunler.find(x => x.id === 9201)); b2Etiket({ tur: 'stok', aciklama: 'stok girişi ' + lok }); save(); }, [lok, n]);
+await stokEkle(S1, 'L-ana', 4); await stokEkle(S1, 'L-dep', 2); await sakin(S1, S2); await bekle(800);
+const satisOp = (C, id, lok) => C.p.evaluate(async ([id, lok]) => { const u = db.urunler.find(x => x.id === 9201), r = u.renkler[0], k = 'u|9201|' + encodeURIComponent('r:' + r.rid) + '|' + lok;
+  const s = { id, tip: 'satis', lokId: lok, mid: 9001, mus: 'x', kalemler: [{ uid: 9201, urun: u.ad, mik: 1, birim: 'adet', fiyat: 100, renkler: [{ ad: r.ad, rid: r.rid, mik: 1 }] }], araToplam: 100, iskonto: 0, vadeFarki: 0, kdv: 0, kdvTutar: 0, tasima: 0, tutar: 100, odenen: 0, kesik: 0, pb: 'TL', satisKur: 1, durum: 'tamam', ekstralar: [], odemeler: [] };
+  const op = { id: 'i-no-' + id, grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'numara testi', tur: 'satis',
+    etki: { 'c|9001|bakiye': 10000, [k]: -1000 }, anahtarlar: ['c|9001|bakiye', k], kayitlar: [{ L: 'satislar', id: String(id), j: JSON.stringify(s), o: null }], skalerler: [] };
+  window.__sonOp = op; return _b2.m.gonder(op); }, [id, lok]);
+const [ra, rb, rc] = await Promise.all([satisOp(S1, 987701, 'L-ana'), satisOp(S2, 987702, 'L-ana'), satisOp(S2, 987703, 'L-dep')]);
+const na = await satisNo(987701), nb = await satisNo(987702), nc = await satisNo(987703);
+const sira = (n) => +String(n).split('-').pop();
+T(`G11 iki cihaz AYNI mağazada AYNI ANDA → farklı ve ardışık numaralar (${na}, ${nb}); depo/öteki mağaza AYRI seri (${nc})`, [ra, rb, rc].every(r => r && r.sonuc === 'tamam') && na && nb && na !== nb && Math.abs(sira(na) - sira(nb)) === 1
+  && na.split('-')[0] === nb.split('-')[0] && nc && nc.split('-')[0] !== na.split('-')[0] && sira(nc) === 1, { ra, rb, rc, na, nb, nc });
+const sayacOku = async () => (await istek(P.firestore, `${KOK}/sayac?pageSize=50`)).b;
+const sy0 = await sayacOku(); const rtek = await S1.p.evaluate(() => _b2.m.gonder(window.__sonOp));
+T('G11 aynı işlem tekrar gönderildi → "zaten", ikinci numara yok, sayaç değişmedi', rtek && rtek.sonuc === 'zaten' && await sayacOku() === sy0 && await satisNo(987701) === na, rtek);
+const fazla = await S1.p.evaluate(async () => { const u = db.urunler.find(x => x.id === 9201), r = u.renkler[0], k = 'u|9201|' + encodeURIComponent('r:' + r.rid) + '|L-dep';
+  const s = { id: 987704, tip: 'satis', lokId: 'L-dep', mid: 9001, mus: 'x', kalemler: [{ uid: 9201, urun: u.ad, mik: 50, birim: 'adet', fiyat: 100, renkler: [{ ad: r.ad, rid: r.rid, mik: 50 }] }], araToplam: 5000, iskonto: 0, vadeFarki: 0, kdv: 0, kdvTutar: 0, tasima: 0, tutar: 5000, odenen: 0, kesik: 0, pb: 'TL', satisKur: 1, durum: 'tamam', ekstralar: [], odemeler: [] };
+  return _b2.m.gonder({ id: 'i-fazla-' + Date.now(), grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'stoktan fazla', tur: 'satis',
+    etki: { 'c|9001|bakiye': 500000, [k]: -50000 }, anahtarlar: ['c|9001|bakiye', k], kayitlar: [{ L: 'satislar', id: '987704', j: JSON.stringify(s), o: null }], skalerler: [] }); });
+T('G11 stoktan fazla satış SUNUCUDA "stok" nedeniyle reddedildi: satış kaydı, numara, cari, stok hiçbiri yazılmadı', fazla && fazla.sonuc === 'red' && /stok/.test((fazla.kod || '') + (fazla.mesaj || '')) && !(await kayitVar('satislar', 987704)) && await sayacOku() === sy0, fazla);
 await kapat(S1, F1, S2);
 await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 

@@ -8,7 +8,7 @@
 //  (b) ETKİ: satış kaydının ÖNCEKİ (sunucudaki) hali ile YENİ hali arasındaki geçişten beklenen cari / kesik / kasa / stok farkı ve çek
 //      kayıtları; işlemin bildirdiği fark bununla karşılaştırılır. Geçişler: yeni satış, düzeltme, iptal, iptali geri alma, iade, iade geri alma.
 // Önceki hal yalnız güvenilir sunucuda bilinir (once) → (b) yalnız orada; (a) her yerde çalışır.
-import { parca } from './cekirdek.mjs';
+import { parca, KIR, kovaCoz } from './cekirdek.mjs';
 
 const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
 const sayi = (x) => typeof x === 'number' && isFinite(x);
@@ -29,7 +29,12 @@ function renkCoz(u, rr) { const rs = renkler(u);
   if (rr.rid !== undefined) { const a = rs.filter(x => x.rid === rr.rid); if (a.length !== 1) return { ro: null, hata: 'renk kimliği (rid) ' + (a.length ? 'birden fazla' : 'bulunamadı') };
     if (a[0].ad !== rr.ad) return { ro: a[0], hata: 'renk kimliği ile renk adı uyuşmuyor (' + rr.ad + ' ↔ ' + a[0].ad + ')' }; return { ro: a[0] }; }
   const a = rs.filter(x => x.ad === rr.ad); return { ro: a[0] || null, hata: a.length > 1 ? 'aynı adla birden fazla renk' : a.length ? null : 'renk üründe yok' }; }
-const varyant = (ro, ad) => ro ? (ro.rid ? 'r:' + ro.rid : 'a:' + ro.ad) : 'a:' + ad;
+export const varyant = (ro, ad) => ro ? (ro.rid ? 'r:' + ro.rid : 'a:' + ro.ad) : 'a:' + ad;
+export { renkCoz };
+// seri içeriği (beden → bir serideki adet), uygulamadaki seriIcerik ile aynı
+export const seriIcerik = (u) => { const o = {}; for (const x of (u && u.bedenler) || []) { const b = typeof x === 'object' ? x.beden : x, a = typeof x === 'object' ? (+x.adet || 1) : 1; if (b) o[b] = (o[b] || 0) + a; } return o; };
+// stok grubu: ürün + renk (fiziksel lokasyonlar ve rezerve aynı grupta, birim seri/adet) · kırık parça her beden ayrı grup (birim parça)
+export const stokGrubu = (k) => { const p = k.split('|'); const kv = kovaCoz(p[3] == null || p[3] === '-' ? null : decodeURIComponent(p[3])); return p.slice(0, 3).join('|') + (kv.tur === 'kirik' ? '|' + parca(KIR + kv.beden) : ''); };
 
 // ---------- (a) SATIR / TOPLAM ----------
 // s: satış kaydı · urunBul(id) · once (önceki hal, düzeltmede) · Dönen: hata listesi
@@ -97,14 +102,20 @@ export function iadeSatirDenetle(r, kaynak, digerIadeler = []) {
   const div = satisKuru(kaynak) || 1; if (Math.abs((+r.satisKur || 1) - div) > 1e-9) bir('iade kuru kaynak satışın kuruyla aynı olmalı');
   if ((+r.iskonto || 0) !== (+kaynak.iskonto || 0) || (+r.kdv || 0) !== (+kaynak.kdv || 0)) bir('iade iskonto / KDV oranı kaynak satışla aynı olmalı');
   const satilan = {}, iadeli = {}; const anah = (k, ad) => k.uid + '\u0000' + (ad == null ? '_' : ad);
-  for (const k of kaynak.kalemler || []) { if (!k || k.kirik) continue; if (k.renkler && k.renkler.length) for (const x of k.renkler) satilan[anah(k, x.ad)] = (satilan[anah(k, x.ad)] || 0) + (+x.mik || 0); else satilan[anah(k)] = (satilan[anah(k)] || 0) + (+k.mik || 0); }
-  for (const d of digerIadeler) if (d && !d.iptal && String(d.id) !== String(r.id)) for (const k of d.kalemler || []) { if (k.renkler && k.renkler.length) for (const x of k.renkler) iadeli[anah(k, x.ad)] = (iadeli[anah(k, x.ad)] || 0) + (+x.mik || 0); else iadeli[anah(k)] = (iadeli[anah(k)] || 0) + (+k.mik || 0); }
+  // kırık seri satırı beden beden sayılır (anahtar: renk|beden)
+  const say = (m, k) => { if (!k) return; const ek = (a, v) => { m[a] = (m[a] || 0) + v; };
+    if (k.kirik) { for (const x of k.renkler || []) for (const [b, q] of Object.entries(x.beden || {})) ek(anah(k, x.ad + '|' + b), +q || 0); }
+    else if (k.renkler && k.renkler.length) for (const x of k.renkler) ek(anah(k, x.ad), +x.mik || 0); else ek(anah(k), +k.mik || 0); };
+  for (const k of kaynak.kalemler || []) say(satilan, k);
+  for (const d of digerIadeler) if (d && !d.iptal && String(d.id) !== String(r.id)) for (const k of d.kalemler || []) say(iadeli, k);
   let ara = 0; const bu = {};
   for (const [i, k] of (r.kalemler || []).entries()) { const sira = (i + 1) + '. iade satırı';
-    const kk = (kaynak.kalemler || []).find(z => z && z.uid === k.uid && !z.kirik); if (!kk) { bir(sira + ': ürün kaynak satışta yok'); continue; }
+    const kk = (kaynak.kalemler || []).find(z => z && z.uid === k.uid && !!z.kirik === !!k.kirik); if (!kk) { bir(sira + ': ürün kaynak satışta yok'); continue; }
     if (!sayi(k.fiyat) || Math.abs(k.fiyat - kk.fiyat) > KUCUK) bir(sira + ': fiyat kaynak satıştaki fiyattan farklı');
     if (!sayi(k.mik) || k.mik <= 0) { bir(sira + ': adet geçersiz'); continue; }
-    if (k.renkler && k.renkler.length) { let t = 0; for (const x of k.renkler) { if (!sayi(x.mik) || x.mik <= 0) { bir(sira + ' · ' + x.ad + ': adet geçersiz'); continue; } t += x.mik; bu[anah(k, x.ad)] = (bu[anah(k, x.ad)] || 0) + x.mik; }
+    if (k.kirik) { let t = 0; for (const x of k.renkler || []) for (const [b, q] of Object.entries(x.beden || {})) { if (!Number.isInteger(q) || q <= 0) { bir(sira + ' · ' + x.ad + ' ' + b + ': adet geçersiz'); continue; } t += q; bu[anah(k, x.ad + '|' + b)] = (bu[anah(k, x.ad + '|' + b)] || 0) + q; }
+      if (t !== k.mik) bir(sira + ': beden adetleri toplamı satır adedine eşit değil'); }
+    else if (k.renkler && k.renkler.length) { let t = 0; for (const x of k.renkler) { if (!sayi(x.mik) || x.mik <= 0) { bir(sira + ' · ' + x.ad + ': adet geçersiz'); continue; } t += x.mik; bu[anah(k, x.ad)] = (bu[anah(k, x.ad)] || 0) + x.mik; }
       if (Math.abs(t - k.mik) > 1e-9) bir(sira + ': renk adetleri toplamı satır adedine eşit değil'); }
     else bu[anah(k)] = (bu[anah(k)] || 0) + k.mik;
     ara += (+k.mik || 0) * (+k.fiyat || 0); }
@@ -121,11 +132,16 @@ export function iadeSatirDenetle(r, kaynak, digerIadeler = []) {
 // Stok, lokasyon ayrımı gözetmeden ürün+renk GRUBU ('u|ürün|renk') olarak verilir: tek lokasyonlu eski veride ilk satış özet anahtarını
 // 'u|…|-' den 'u|…|lok' a taşır (toplam aynı kalır); lokasyon ayrıca denetlenir.
 function etkiHesapla(s, yon, urunBul, ek = {}) {
-  const e = { etki: {}, stokLok: s.lokId || null, cek: { ekle: [], sil: [] }, kasaHareketsiz: {}, hareket: [], atla: [] };
+  const e = { etki: {}, stokLok: s.lokId || null, rezLok: s.siparisId != null && s.lokId ? s.lokId + '~R' : null, cek: { ekle: [], sil: [] }, kasaHareketsiz: {}, hareket: [], atla: [], kirikGeri: [] };
   const ekle = (k, v) => { if (v) e.etki[k] = (e.etki[k] || 0) + v; };
   const div = satisKuru(s); if (!sayi(div) || div <= 0) { e.atla.push('kur geçersiz'); return e; }
   const stok = (isaret) => { for (const k of s.kalemler || []) { if (!k) continue; const u = urunBul(k.uid); if (!u) { e.atla.push('ürün bulunamadı ' + k.uid); continue; }
-    if (k.kirik) { e.atla.push('kırık seri (beden stoğu ürün kaydında)'); e.kirik = true; continue; }
+    if (k.kirik) {   // kırık seri (kirikStokUygula): çıkışta önce tek parça, yetmezse tam seri bozulur (rr.boz kaydedilir); girişte parça döner, bozulan seri en çok rr.boz kadar yeniden tamamlanır
+      const ic = seriIcerik(u); for (const rr of k.renkler || []) { const c = renkCoz(u, rr), g = `u|${parca(u.id)}|${parca(varyant(c.ro, rr.ad))}`, q = rr.beden || {};
+        const kg = (b) => g + '|' + parca(KIR + b), bedenler = [...new Set([...Object.keys(ic), ...Object.keys(q)])];
+        if (isaret < 0) { const boz = +rr.boz || 0; ekle(g, -binde(boz)); for (const b of bedenler) ekle(kg(b), binde((ic[b] || 0) * boz - (+q[b] || 0))); }
+        else { for (const b of Object.keys(q)) ekle(kg(b), binde(+q[b] || 0)); if (+rr.boz > 0) e.kirikGeri.push({ g, ic, kg, bozMax: +rr.boz || 0 }); } }
+      continue; }
     if (Array.isArray(k.renkler) && k.renkler.length && renkler(u).length) for (const rr of k.renkler) { const c = renkCoz(u, rr); ekle(`u|${parca(u.id)}|${parca(varyant(c.ro, rr.ad))}`, isaret * binde(rr.mik)); }
     else ekle(`u|${parca(u.id)}|-`, isaret * binde(k.mik)); } };
   const cari = s.mid != null ? `c|${parca(s.mid)}|` : null;
@@ -148,9 +164,9 @@ function etkiHesapla(s, yon, urunBul, ek = {}) {
 }
 
 // Ana denetim. kayitlar: [{ L, id, j }] (op'un yazdığı) · once: { L: { id: önceki | null } } · bul: { urun, satis(id), iadeler(kaynakId) → [], onceHash(L,id) }
-// Dönen: { aktif, kontrol, bulgu, atlanan, uyari, kasaHareketsiz }
+// Dönen: { aktif, kontrol, bulgu, atlanan, kasaHareketsiz }
 export function satisDenetle(op, kayitlar, bul = {}, once = null) {
-  const sonuc = { aktif: false, kontrol: [], bulgu: [], atlanan: [], uyari: [], kasaHareketsiz: {} };
+  const sonuc = { aktif: false, kontrol: [], bulgu: [], atlanan: [], kasaHareketsiz: {} };
   const coz = (x) => { try { return x.j ? JSON.parse(x.j) : null; } catch (e) { return undefined; } };
   const satis = (kayitlar || []).filter(x => x.L === 'satislar'); if (!satis.length) return sonuc;
   const opKayit = (L, id) => { const x = (kayitlar || []).find(y => y.L === L && String(y.id) === String(id)); return x ? coz(x) : undefined; };
@@ -169,14 +185,15 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
   if (!once) { if (sonuc.aktif) sonuc.atlanan.push('K9: satışın önceki hali bilinmiyor — etki kesin denetimi yalnız güvenilir sunucuda'); return sonuc; }
 
   // (b) etki: önceki hal → yeni hal
-  const bek = { etki: {}, lok: {}, cekEkle: [], cekSil: [], hareket: [] }; let gecis = 0, atla = [];
+  const bek = { etki: {}, lok: {}, cekEkle: [], cekSil: [], hareket: [], kirikGeri: [] }; let gecis = 0, atla = [];
   const topla = (e, isaret = 1) => { for (const [k, v] of Object.entries(e.etki)) bek.etki[k] = (bek.etki[k] || 0) + isaret * v;
-    for (const k of Object.keys(e.etki)) if (k[0] === 'u') (bek.lok[k] = bek.lok[k] || new Set()).add(e.stokLok);
+    for (const k of Object.keys(e.etki)) if (k[0] === 'u') { const st = (bek.lok[k] = bek.lok[k] || new Set()); st.add(e.stokLok); if (e.rezLok) st.add(e.rezLok); }
+    bek.kirikGeri.push(...e.kirikGeri);
     bek.cekEkle.push(...e.cek.ekle); bek.cekSil.push(...e.cek.sil); bek.hareket.push(...e.hareket); atla.push(...e.atla);
     for (const [k, v] of Object.entries(e.kasaHareketsiz)) sonuc.kasaHareketsiz[k] = (sonuc.kasaHareketsiz[k] || 0) + v; };
   for (const x of satis) { const s = coz(x); if (s === undefined) continue; const o = (once.satislar || {})[String(x.id)] || null;
     // eşzamanlı değişiklik / kimlik çakışması: işlemi hazırlayan cihazın gördüğü önceki sürüm sunucudakiyle aynı olmalı
-    if (bul.onceHash && x.o !== undefined) { const gercek = o ? bul.onceHash('satislar', x.id) : null; if ((x.o || null) !== (gercek || null))
+    if (bul.onceHash && x.o !== undefined) { const gercek = o ? [].concat(bul.onceHash('satislar', x.id) || []) : []; if (x.o ? !gercek.includes(x.o) : gercek.length)
       B('K9 eşzamanlı değişiklik', 'satislar/' + x.id, 'cihazın gördüğü sürüm', o ? 'sunucuda başka sürüm' : 'kayıt sunucuda yok',
         !x.o && o ? 'bu satış kimliği sunucuda BAŞKA bir satışa ait (kimlik çakışması) — üzerine yazılmaz' : 'satış bu cihaz görmeden başka cihazda değişmiş — yeniden açıp tekrar deneyin'); }
     if (s === null) { if (aktif(o)) B('K9 satış silinemez', 'satislar/' + x.id, 'iptal', 'silme', 'satış kaydı fiziksel silinmez; iptal edilir'); continue; }
@@ -184,7 +201,7 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
     gecis++; sonuc.aktif = true;
     if (o && iadeMi(o) !== iadeMi(s)) { B('K9 satış türü değişmez', 'satislar/' + x.id, o.tip || 'satis', s.tip || 'satis'); continue; }
     if (iadeMi(s)) { if (!o && aktif(s)) topla(etkiHesapla(s, +1, urunOnce));
-      else if (o && aktif(o) && !aktif(s)) topla(etkiHesapla(o, -1, urunOnce));
+      else if (o && aktif(o) && !aktif(s)) topla(etkiHesapla(s, -1, urunOnce));   /* iadeSil kırık satırda bozduğu seriyi yeni kayda yazar */
       else if (o && aktif(o) && aktif(s)) B('K9 iade değiştirilemez', 'satislar/' + x.id, 'değişmez', 'değişti', 'iade fişi düzeltilmez; geri alınıp yeniden yapılır');
       else if (o && !aktif(o) && aktif(s)) B('K9 iade geri alması geri alınamaz', 'satislar/' + x.id, 'iptal', 'aktif');
       continue; }
@@ -209,13 +226,14 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
   const pay = 2; const paraAnah = new Set([...Object.keys(bek.etki).filter(k => k[0] === 'c' || k[0] === 'h'), ...Object.keys(etki).filter(k => k[0] === 'c' || k[0] === 'h')]);
   for (const k of paraAnah) { const b = bek.etki[k] || 0, g = etki[k] || 0; if (Math.abs(b - g) > pay) B(ad, k, b, g); }
   // stok: ürün+renk grubu toplamı; grup dışı stok anahtarı yasak; lokasyon satışın lokasyonu (ya da eski tek lokasyon '-') olmalı
-  const kirikVar = atla.some(a => /kırık/.test(a)), kirikUrun = new Set();
-  if (kirikVar) for (const x of satis) for (const s of [coz(x), (once.satislar || {})[String(x.id)]]) for (const k of (s && s.kalemler) || []) if (k && k.kirik) kirikUrun.add(`u|${parca(k.uid)}|`);
-  const grup = (k) => k.split('|').slice(0, 3).join('|');
-  const gGercek = {}; for (const [k, v] of Object.entries(etki)) if (k[0] === 'u') { gGercek[grup(k)] = (gGercek[grup(k)] || 0) + v;
-    const lk = decodeURIComponent(k.split('|')[3] || '-'), izin = bek.lok[grup(k)];
-    if (v && lk !== '-' && izin && !izin.has(null) && !izin.has(lk) && ![...kirikUrun].some(p => k.startsWith(p))) B(ad + ' (lokasyon)', k, 0, v, 'stok satışın lokasyonundan düşmeli'); }
-  for (const g of new Set([...Object.keys(bek.etki).filter(k => k[0] === 'u'), ...Object.keys(gGercek)])) { if ([...kirikUrun].some(p => (g + '|').startsWith(p))) continue;
+  const gGercek = {}; for (const [k, v] of Object.entries(etki)) if (k[0] === 'u') { const g = stokGrubu(k); gGercek[g] = (gGercek[g] || 0) + v;
+    const lk = decodeURIComponent(k.split('|')[3] || '-'), izin = bek.lok[g];
+    if (v && lk !== '-' && kovaCoz(lk).tur !== 'kirik' && izin && !izin.has(null) && !izin.has(lk)) B(ad + ' (lokasyon)', k, 0, v, 'stok satışın lokasyonundan düşmeli'); }
+  // kırık seri geri dönüşü: kaç seri yeniden tamamlandı (m) gerçek seri farkından okunur; 0 ≤ m ≤ bozulan seri, parçalar m × içerik kadar azalır
+  for (const kg of bek.kirikGeri) { const art = (gGercek[kg.g] || 0) - (bek.etki[kg.g] || 0), m = art / 1000;
+    if (!Number.isInteger(m) || m < 0 || m > kg.bozMax) { B(ad + ' (kırık seri)', kg.g, `0…${kg.bozMax} seri yeniden tamamlanır`, m); continue; }
+    if (m) { bek.etki[kg.g] = (bek.etki[kg.g] || 0) + art; for (const b of Object.keys(kg.ic)) bek.etki[kg.kg(b)] = (bek.etki[kg.kg(b)] || 0) - binde(kg.ic[b] * m); } }
+  for (const g of new Set([...Object.keys(bek.etki).filter(k => k[0] === 'u'), ...Object.keys(gGercek)])) {
     const b = bek.etki[g] || 0, r = gGercek[g] || 0; if (Math.abs(b - r) > 1) B(ad + ' (stok)', g, b, r); }
   for (const k of Object.keys(etki)) if (k[0] === 'm' && etki[k]) B(ad, k, 0, etki[k], 'satış hammaddeye dokunamaz');
   // kasa hareketleri: her nakit/havale ödeme satırı için aynı kasada aynı tutarda hareket kaydı
@@ -233,16 +251,4 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
   for (const x of cekler) { if (bek.cekEkle.some(c => String(c.id) === String(x.id)) || bek.cekSil.some(c => String(c.id) === String(x.id))) continue;
     B(ad + ' (çek/POS)', 'cekler/' + x.id, 'dokunulmaz', 'değişti', 'satış işlemi ilgisiz çek kaydını değiştiremez'); }
   return sonuc;
-}
-
-// Eksi stok politikası (uygulamadaki kaydetSatis): satış stok yetmese de YAPILABİLİR, ama kullanıcı onayıyla "ön sipariş" (eksikStok)
-// olarak işaretlenir. Sunucu bu politikayı DEĞİŞTİRMEZ: eksiye düşüren satışı reddetmez; işaretsizse (ör. iki cihaz aynı anda son stoğu
-// sattı) yöneticiye UYARI üretir. ozetOnce(k) → işlemden önceki özet değeri (binde).
-export function eksiStokUyarisi(op, kayitlar, ozetOnce) {
-  const u = []; if (!ozetOnce) return u;
-  const satis = (kayitlar || []).filter(x => x.L === 'satislar').map(x => { try { return x.j ? JSON.parse(x.j) : null; } catch (e) { return null; } }).filter(s => aktif(s) && !iadeMi(s));
-  if (!satis.length) return u; const isaretli = satis.some(s => s.eksikStok);
-  for (const [k, d] of Object.entries(op.etki || {})) { if (k[0] !== 'u' || d >= 0) continue; const once = +ozetOnce(k) || 0, sonra = once + d;
-    if (sonra < 0) u.push({ kontrol: 'eksi stok', anahtar: k, once, sonra, isaretli, not: isaretli ? 'ön sipariş olarak işaretli satış (kullanıcı onaylı)' : 'stok satıştan önce yeterliydi sanıldı (eşzamanlı satış olabilir) — satış ön sipariş işaretsiz' }); }
-  return u;
 }

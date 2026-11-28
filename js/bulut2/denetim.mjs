@@ -11,8 +11,10 @@
 //  K4 tür     : türün dokunamayacağı anahtar (ör. üretimde kasa) ya da açıklanamayan fark.
 //  K9 satış   : satır / toplam / ödeme tutarlılığı (her yerde) + önceki halle satış etkisi (yeni, düzeltme, iptal, geri alma, taksit, iade,
 //               iade geri alma; cari, kesik, kasa, stok, çek/POS, kasa hareketi) ve eşzamanlı değişiklik / kimlik çakışması (yalnız sunucuda). satis.mjs
+//  K10 sipariş: bekleyen sipariş yapısı, durum geçişleri, rezerve kovası, teslim = bağlı satış, ön ödeme = bağlı tahsilat. siparis.mjs
 import { anahtarCoz, parca } from './cekirdek.mjs';
-import { satisDenetle, eksiStokUyarisi } from './satis.mjs';
+import { satisDenetle } from './satis.mjs';
+import { siparisDenetle } from './siparis.mjs';
 
 const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
 const PARA_TURLERI_CARI = ['tahsilat', 'tahsilatCek', 'alim', 'cekCiro', 'satis', 'iade', 'fasonOdeme'];
@@ -40,7 +42,8 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
   // ---- K9 satış bütünlüğü (önceki hal biliniyorsa K2/K3'ün satış kısmının yerini alır) ----
   const k9 = satisDenetle(op, kayitlar, bul, once); kontrol.push(...k9.kontrol); bulgu.push(...k9.bulgu); atlanan.push(...k9.atlanan);
   const k9Etki = !!once && k9.kontrol.includes('K9 satış etkisi = satış kaydı');
-  const uyari = eksiStokUyarisi(op, kayitlar, bul.ozet);
+  // ---- K10 bekleyen sipariş: durum geçişleri, rezerve kovası, teslim = siparişe bağlı satış, ön ödeme = bağlı tahsilat ----
+  { const k10 = siparisDenetle(op, kayitlar, bul, once); kontrol.push(...k10.kontrol); bulgu.push(...k10.bulgu); atlanan.push(...k10.atlanan); }
 
   // ---- K1 kasa ----
   const hareket = kay.hareketler || [];
@@ -130,9 +133,9 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
   if (tur === 'ortakHarcama') { const b = {}; for (const o of liste('ortakHarcama')) if (o.hesapId != null) ekle(b, `h|${parca(o.hesapId)}|bakiye`, -kurus(o.tutar)); karsilastir('K6 ortak harcama = kasa çıkışı', b, k => k[0] === 'h'); }
 
   // ---- K4 tür sınırları ----
-  const yasak = { uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], gunSonu: ['c', 'h', 'u', 'm'], gider: ['c', 'u', 'm'], gelir: ['c', 'u', 'm'], ortakHarcama: ['c', 'u', 'm'] }[tur];
+  const yasak = { siparis: ['c', 'h', 'm'], uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], gunSonu: ['c', 'h', 'u', 'm'], gider: ['c', 'u', 'm'], gelir: ['c', 'u', 'm'], ortakHarcama: ['c', 'u', 'm'] }[tur];
   if (yasak && yasak.length) { kontrol.push('K4 tür sınırı'); for (const k of Object.keys(etki)) if (yasak.includes(k[0])) bulgu.push({ kontrol: 'K4 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: `"${tur}" işlemi bu anahtara dokunamaz` }); }
   for (const k of Object.keys(etki)) if (!anahtarCoz(k)) bulgu.push({ kontrol: 'anahtar biçimi', anahtar: k, beklenen: 0, gercek: etki[k] });
 
-  return { sonuc: bulgu.length ? 'uyusmaz' : uyari.length ? 'uyari' : kontrol.length ? 'tamam' : 'kontrolsuz', kontrol, bulgu, atlanan, uyari };
+  return { sonuc: bulgu.length ? 'uyusmaz' : kontrol.length ? 'tamam' : 'kontrolsuz', kontrol, bulgu, atlanan };
 }

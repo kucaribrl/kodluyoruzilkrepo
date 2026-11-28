@@ -2,11 +2,11 @@
 // firestore.v2.rules'un temel değişmezlerini aynen uygular: işlem kimliği yalnız BİR KEZ oluşturulur; özet yalnız işlemdeki
 // fark kadar değişir (increment); toplu yazım atomiktir (biri reddedilirse hiçbiri uygulanmaz). Ağ kesintisi ve hata enjeksiyonu var.
 import { denetle } from './denetim.mjs';
-import { ozetle } from './cekirdek.mjs';
+import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './numara.mjs';
 // sunucuDenetim: true → GÜVENİLİR SUNUCU KİPİNİN (functions/islemUygula) içerik denetimi aynen uygulanır: kayıtların ÖNCEKİ hali, kaynak satış,
 // öteki iadeler, cihazın gördüğü sürüm (eşzamanlı değişiklik) ve stokların önceki değeriyle denetle(); uyuşmazsa HİÇBİR ŞEY yazılmaz.
-export function bellekSunucu({ izin = () => null, sunucuDenetim = false } = {}) {
-  const denetimler = [];
+export function bellekSunucu({ izin = () => null, sunucuDenetim = false, saat = () => Date.now() } = {}) {
+  const denetimler = [], sayac = new Map();
   const islemler = new Map(), ozet = new Map(), kayit = new Map(), ayar = new Map(); let surum = 0; const degisim = [];   // degisim: {s, t, anahtar}
   const istemciler = new Set(); const enjeksiyon = [];
   const not = (t, a) => degisim.push({ s: ++surum, t, a });
@@ -14,14 +14,22 @@ export function bellekSunucu({ izin = () => null, sunucuDenetim = false } = {}) 
     for (const f of enjeksiyon) { const r = f(op); if (r) return r; }
     if (islemler.has(op.id)) return { hata: 'permission-denied', mesaj: 'işlem zaten var' };
     const red = izin(op); if (red) return { hata: 'permission-denied', mesaj: red };
+    // kurallarla aynı: ürün stoğu (fiziksel / rezerve / kırık) eksiye düşmez; eksideki eski stok yalnız artabilir
+    const toplu = (op.parcaSayisi || 1) > 1 || /ilk yükleme/.test(op.aciklama || '');   /* yöneticinin toplu ilk yüklemesi eski eksi stoğu YENİ anahtar olarak taşır */
+    const eksi = Object.entries(op.etki).filter(([k, d]) => k[0] === 'u' && d < 0 && (ozet.get(k) || 0) + d < 0 && !(toplu && !ozet.has(k)));
+    if (eksi.length) return { hata: sunucuDenetim ? 'stok' : 'permission-denied', mesaj: 'stok eksiye düşer: ' + eksi.slice(0, 5).map(([k, d]) => k + ' (' + (ozet.get(k) || 0) / 1000 + ' → ' + ((ozet.get(k) || 0) + d) / 1000 + ')').join(', ') };
     if (sunucuDenetim) { const oku = (L, id) => { const v = kayit.get(L + '\u0000' + String(id)); return v && v.j ? v : null; };
-      const once = {}, onceH = {}; for (const x of op.kayitlar) { const v = oku(x.L, x.id); (once[x.L] = once[x.L] || {})[String(x.id)] = v ? JSON.parse(v.j) : null; if (v) onceH[x.L + '/' + x.id] = ozetle(v.j); }
+      const once = {}, onceH = {}; for (const x of op.kayitlar) { const v = oku(x.L, x.id); (once[x.L] = once[x.L] || {})[String(x.id)] = v ? JSON.parse(v.j) : null; if (v) onceH[x.L + '/' + x.id] = surumOzetleri(v.j); }
       const kb = (L) => (id) => { const x = op.kayitlar.find(y => y.L === L && String(y.id) === String(id)); if (x && x.j) return JSON.parse(x.j); const v = oku(L, id); return v ? JSON.parse(v.j) : null; };
       const iadeler = (kid) => [...kayit.values()].filter(v => v.L === 'satislar' && v.j).map(v => JSON.parse(v.j)).filter(r => r.tip === 'iade' && String(r.kaynakId) === String(kid));
       const r = denetle(op, op.kayitlar.map(x => ({ L: x.L, id: String(x.id), j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), { urun: kb('urunler'), cari: kb('cariler'),
-        satis: (id) => (once.satislar || {})[String(id)] || (oku('satislar', id) ? JSON.parse(oku('satislar', id).j) : null), iadeler, onceHash: (L, id) => onceH[L + '/' + id] || null, ozet: (k) => ozet.get(k) || 0 }, once);
-      denetimler.push({ id: op.id, tur: op.tur, aciklama: op.aciklama, sonuc: r.sonuc, kontrol: r.kontrol, bulgu: r.bulgu, atlanan: r.atlanan, uyari: r.uyari });
-      if (r.sonuc === 'uyusmaz') return { hata: 'denetim', mesaj: r.bulgu.slice(0, 3).map(b => b.kontrol + ': ' + b.anahtar + (b.not ? ' — ' + b.not : '')).join(' · ') }; }
+        satis: (id) => (once.satislar || {})[String(id)] || (oku('satislar', id) ? JSON.parse(oku('satislar', id).j) : null), iadeler, onceHash: (L, id) => onceH[L + '/' + id] || null }, once);
+      denetimler.push({ id: op.id, tur: op.tur, aciklama: op.aciklama, sonuc: r.sonuc, kontrol: r.kontrol, bulgu: r.bulgu, atlanan: r.atlanan });
+      if (r.sonuc === 'uyusmaz') return { hata: 'denetim', mesaj: r.bulgu.slice(0, 3).map(b => b.kontrol + ': ' + b.anahtar + (b.not ? ' — ' + b.not : '')).join(' · ') };
+      // satış numarası (islemUygula ile aynı): yeni satışa mağaza + yıl sayacından, var olan numara korunur
+      const simdi = saat(), plan = numaraPlani(op, once, simdi);
+      if (plan.length) { const sy = {}; for (const id of sayacGerek(plan)) sy[id] = sayac.has(id) ? JSON.parse(JSON.stringify(sayac.get(id))) : null;
+        const n = numaraUygula(op, plan, sy, simdi); for (const [id, v] of Object.entries(n.yaz)) sayac.set(id, v); denetimler[denetimler.length - 1].numaralar = n.verilen; } }
     for (const [k, d] of Object.entries(op.etki)) if (!Number.isInteger(d)) return { hata: 'permission-denied', mesaj: 'fark tamsayı değil ' + k };
     if (op.anahtarlar.length !== Object.keys(op.etki).length) return { hata: 'permission-denied', mesaj: 'anahtar listesi' };
     islemler.set(op.id, JSON.parse(JSON.stringify({ id: op.id, etki: op.etki, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama, anahtarlar: op.anahtarlar })));
@@ -66,7 +74,7 @@ export function bellekSunucu({ izin = () => null, sunucuDenetim = false } = {}) 
     };
     istemciler.add(c); return c;
   }
-  return { denetimler, istemci, hataEkle: (f) => enjeksiyon.push(f), hataTemizle: () => { enjeksiyon.length = 0; },
+  return { denetimler, sayac, istemci, hataEkle: (f) => enjeksiyon.push(f), hataTemizle: () => { enjeksiyon.length = 0; },
     islemler, ozet, kayit, ayar, get surum() { return surum; },
     ozetNesne: () => Object.fromEntries([...ozet.entries()].filter(([, v]) => v)) };
 }

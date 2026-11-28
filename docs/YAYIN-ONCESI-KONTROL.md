@@ -7,7 +7,8 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 
 ## 1. Firebase planı ve maliyet
 - ☐ **ENGEL** Proje **Blaze** (kullandıkça öde) planında. Sunucu işlevleri (Cloud Functions) ücretsiz planda çalışmaz.
-  Blaze olmadan güvenilir sunucu kipi (`sunucuZorunlu`) AÇILAMAZ; o durumda satış/fason denetimi yalnız sonradan uyarı verir, reddetmez.
+  Blaze olmadan güvenilir sunucu kipi (`sunucuZorunlu`) AÇILAMAZ; o durumda satış/fason/sipariş denetimi yalnız sonradan uyarı verir,
+  reddetmez ve **mağazaya özel satış numarası verilmez** (satışlar "geçici" kalır). Stok eksiye düşmez kuralı kurallarda olduğu için yine geçerlidir.
 - ☐ Google Cloud Console → Faturalandırma → **Bütçe ve uyarı**: aylık bir üst sınır (ör. 10 $) ve %50 / %90 / %100 e-posta uyarısı.
 - ☐ Beklenen kullanım: işlem başına 3–5 küçük belge yazımı (~1 KB) + 1 işlev çağrısı. Eski sistemde her işlem 1–2 MB yazıyordu (test 44).
   Yeni cihaz katılımı bütün kayıtları bir kez okur (16 000 kayıtta ≈ 16 000 okuma).
@@ -44,8 +45,21 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 - ☐ (Önerilir) Firestore **zamana nokta geri dönüş (PITR)** açık: son 7 günün her dakikasına dönülebilir.
 - ☐ Yedekten **prova**: dışa aktarılan veriyi emülatöre yükleyip (`firebase emulators:start --import`) uygulamayı onunla aç; mutabakat ✅.
 
+## 6b. Eksi stok ve stok politikası (v183)
+- ☐ **ENGEL** Geçişten önce yönetici cihazında Satışlar → "⚠️ Eksi stok" raporu incelendi. Eski "ön sipariş" kuralıyla eksiye düşmüş stoklar
+  SİLİNMEZ / SIFIRLANMAZ; yeni kuralda bu satırlardan satış yapılamaz, yalnız stok girişi / sayım düzeltmesi yapılabilir. Her satır için gerçek
+  sayım girilmeli (ürün kartı). Eski "ön sipariş" satışlar (mal bekleniyor) listesi ayrıca gözden geçirilmeli.
+- ☐ Personele anlatıldı: stok yetmezse satış ekranı eksik kısmı **bekleyen siparişe** alır (stoktan düşmez, borç yazılmaz); siparişler
+  Satışlar → "🕒 Bekleyen Siparişler" ekranından rezerve edilir, teslim edilir (teslim edilen kadar satış ve borç yazılır), iptal edilir.
+- ☐ Kırık parça (tek beden) stoğu lokasyonsuz tutulur (mevcut veri modeli) — mağazalar arası kırık parça ayrımı yok; bilinçli kabul.
+
+## 6c. Satış numarası (v183)
+- ☐ Güvenilir sunucu kipi açıldıktan sonra yapılan ilk satışların numarası `M01-<yıl>-000001` biçiminde geldi (Ayarlar'dan değil, satış fişinde görünür).
+  Mağaza önekleri (M01, M02 …) ilk satış sırasına göre kalıcı atanır; istenirse sahip `sayac/_onek` belgesinde Console'dan değiştirebilir (ilk satıştan ÖNCE).
+- ☐ Eski satışlar numarasız kalır (kendiliğinden numaralanmaz). Bağlantısız satışlar "⏳ geçici" görünür; bağlanınca kesin numara gelir.
+
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-182` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-183` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)

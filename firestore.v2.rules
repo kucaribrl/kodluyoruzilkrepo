@@ -160,7 +160,7 @@ service cloud.firestore {
         return L in ['urunler','hammadde','malSiparis','malKat','transferler'] ? 'stok'
           : L == 'cariler' ? 'cari'
           : L in ['hesaplar','hareketler','ortakHarcama','gunSonu','poslar'] ? 'kasa'
-          : L in ['satislar','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'] ? 'satis'
+          : L in ['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'] ? 'satis'
           : L == 'cekler' ? 'cek'
           : L in ['isemirleri','maliyetler'] ? 'uretim'
           : L == 'rolAyar' ? 'yonetim' : 'ayar';
@@ -196,7 +196,7 @@ service cloud.firestore {
           && (d().anahtarlar.size() <= 12 || yonetici()) && d().anahtarlar.size() <= 400
           && d().kayitlar is list && d().skalerler is list
           && d().zaman == request.time
-          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','satisDuzelt','satisIptal','satisGeriAl','iade','iadeIptal','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman','gunSonu','gider','gelir','ortakHarcama','fasonOdeme','fasonIade'])
+          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','satisDuzelt','satisIptal','satisGeriAl','siparis','iade','iadeIptal','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman','gunSonu','gider','gelir','ortakHarcama','fasonOdeme','fasonIade'])
           && (!('tur' in d()) || !(d().tur in ['tahsilat','tahsilatCek'])
               || (d().kesik is int && d().kesik >= 0 && d().cariAnahtar in d().anahtarlar
                   && (d().tur == 'tahsilatCek' ? d().kasaAnahtar == null && d().kayitlar.size() >= 1 : d().kasaAnahtar in d().anahtarlar)))
@@ -212,21 +212,24 @@ service cloud.firestore {
         function p() { return k.split('[|]'); }
         function turDomen(t) { return t == 'c' ? 'cari' : t == 'h' ? 'kasa' : t in ['u','m'] ? 'stok' : 'yok'; }
         function ozetDomen() { return turDomen(p()[0]); }
+        // stok anahtarının lokasyon kısmı: '<lok>' fiziksel · '<lok>~R' o lokasyonun rezervesi · '~K:<beden>' kırık parça (lokasyonsuz)
+        function uLok() { return p()[3].split('~')[0]; }
+        function uLokIzin() { return p().size() == 4 && p()[3] != '-' && (uLok() == '' || lokIzin(uLok())); }
         function anahtarYetki() {
           return yonetici()
             || (p()[0] == 'c' && rolAd() == 'magaza')
             || (p()[0] == 'h' && rolAd() == 'magaza' && lokIzin(get(/databases/$(database)/documents/isletme/$(iid)/k_hesaplar/$(p()[1])).data.q_lokId))
-            || (p()[0] == 'u' && rolAd() in ['magaza','depocu'] && p().size() == 4 && p()[3] != '-' && lokIzin(p()[3]))
+            || (p()[0] == 'u' && rolAd() in ['magaza','depocu'] && uLokIzin())
             || (p()[0] == 'm' && rolAd() == 'depocu')
             // FASON TAKİPÇİ (en az yetki): yalnız ÜRETİM işleminde — hammadde düşümü (iptalde geri), kendi lokasyonuna mamul girişi,
             // ve yalnız FASON tipindeki carinin borcu (iş emri durağı teslimi). Kasa, satış, müşteri carisi YOK.
             || (rolAd() == 'fasontakip' && op().tur == 'uretim' && (
                  p()[0] == 'm'
-              || (p()[0] == 'u' && p().size() == 4 && p()[3] != '-' && lokIzin(p()[3]) && fark() > 0)
+              || (p()[0] == 'u' && uLokIzin() && fark() > 0)
               || (p()[0] == 'c' && p()[2] == 'bakiye' && get(/databases/$(database)/documents/isletme/$(iid)/k_cariler/$(p()[1])).data.q_tip == 'fason' && isEmriYaziyor())))
             // fasona defolu iade (fason takipçi): kendi lokasyonundan mamul DÜŞÜMÜ + fason borcu (iş emri kaydıyla)
             || (rolAd() == 'fasontakip' && op().tur == 'fasonIade' && isEmriYaziyor() && (
-                 (p()[0] == 'u' && p().size() == 4 && p()[3] != '-' && lokIzin(p()[3]) && fark() < 0)
+                 (p()[0] == 'u' && uLokIzin() && fark() < 0)
               || (p()[0] == 'c' && p()[2] == 'bakiye' && get(/databases/$(database)/documents/isletme/$(iid)/k_cariler/$(p()[1])).data.q_tip == 'fason')));
         }
         function onceki() { return resource == null ? 0 : resource.data.deger; }
@@ -260,7 +263,12 @@ service cloud.firestore {
           && request.resource.data.deger is int
           && yeniIslem(request.resource.data.son)
           && request.resource.data.deger == onceki() + getAfter(islemYolu(request.resource.data.son)).data.etki[k]
-          && paraKurali();
+          && paraKurali()
+          // FİZİKSEL STOK EKSİYE DÜŞMEZ (iş kararı v183): ürün stoğu, rezervesi ve kırık parçası hiçbir işlemle 0'ın altına inemez — YÖNETİCİ DAHİL.
+          // Eskiden eksiye düşmüş stok (eski "ön sipariş") yalnız ARTABİLİR (stok girişi / sayım düzeltmesi); azalan işlem reddedilir.
+          // Tek istisna: YÖNETİCİNİN toplu ilk yüklemesi eski veriyi olduğu gibi taşır (yeni anahtar, eski eksi değeriyle) — sessizce sıfırlanmaz, raporlanır.
+          && (p()[0] != 'u' || request.resource.data.deger >= 0 || fark() > 0
+              || (resource == null && yonetici() && (op().parcaSayisi > 1 || op().aciklama.matches('.*ilk yükleme.*'))));
         allow delete: if false;
       }
 

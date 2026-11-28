@@ -140,17 +140,17 @@ const kr = (v) => Math.round(v * 100), bn = (v) => Math.round(v * 1000);
   await red('Ç2 aynı kimlikle BAŞKA bir yeni satış (iki cihaz aynı satış numarası) → RED, öteki satışın üzerine yazılmaz', op('satis', { 'c|9002|bakiye': kr(200), [K(9201, RS, 'L1')]: -bn(2) }, [cakisan]), 'eşzamanlı');
   T('Ç2 ilk satış (106) sunucuda AYNEN duruyor', JSON.parse(S.kayit.get('satislar\u0000106').j).mid === 9001);
 
-  // ---- eksi stok politikası: reddedilmez, işaretsizse uyarı ----
+  // ---- eksi stok politikası (v183 iş kararı): fiziksel stok HİÇBİR işlemle eksiye düşmez — "ön sipariş" işaretli olsa bile ----
   const stok0 = oz(K(9201, RB, 'L1')) / 1000;
   const s7 = satis(107, { kalemler: [{ uid: 9201, urun: 'Polo', mik: stok0 + 2, birim: 'adet', fiyat: 100, renkler: [{ ad: 'Beyaz', rid: 'r_b', mik: stok0 + 2 }] }] });
-  const r7 = await kabul(`N1 stoktan fazla satış (Beyaz L1 ${stok0} adet, ${stok0 + 2} satıldı) KABUL edilir (uygulamadaki ön sipariş kuralı) …`, op('satis', { 'c|9001|bakiye': kr((stok0 + 2) * 100), [K(9201, RB, 'L1')]: -bn(stok0 + 2) }, [kay('satislar', s7)]));
-  T('N1 … ve ön sipariş işaretsiz olduğu için yöneticiye EKSİ STOK UYARISI üretilir', r7.d.sonuc === 'uyari' && (r7.d.uyari || []).some(u => u.anahtar === K(9201, RB, 'L1') && u.sonra === -2000 && !u.isaretli), r7.d.uyari);
-  const s8 = satis(108, { kalemler: [{ uid: 9201, urun: 'Polo', mik: 1, birim: 'adet', fiyat: 100, renkler: [{ ad: 'Beyaz', rid: 'r_b', mik: 1 }] }], eksikStok: true, eksik: [{ uid: 9201, renk: 'Beyaz', adet: 1 }] });
-  const r8 = await kabul('N2 kullanıcı onaylı ön sipariş (eksikStok işaretli) eksiye düşürür → kabul, uyarı "işaretli"', op('satis', { 'c|9001|bakiye': kr(100), [K(9201, RB, 'L1')]: -bn(1) }, [kay('satislar', s8)]));
-  T('N2 uyarı işaretli satış olarak kaydedildi', (r8.d.uyari || []).every(u => u.isaretli), r8.d.uyari);
+  const r7 = await red(`N1 stoktan fazla satış (Beyaz L1 ${stok0} adet, ${stok0 + 2} satıldı) RED — stok eksiye düşmez, hiçbir etki yok`, op('satis', { 'c|9001|bakiye': kr((stok0 + 2) * 100), [K(9201, RB, 'L1')]: -bn(stok0 + 2) }, [kay('satislar', s7)]));
+  T('N1 red nedeni "stok" (cihaz bunu görüp satışı bekleyen siparişe çevirir)', r7.mesaj && /stok eksiye/.test(r7.mesaj), r7.mesaj);
+  const s8 = satis(108, { kalemler: [{ uid: 9201, urun: 'Polo', mik: stok0 + 1, birim: 'adet', fiyat: 100, renkler: [{ ad: 'Beyaz', rid: 'r_b', mik: stok0 + 1 }] }], eksikStok: true, eksik: [{ uid: 9201, renk: 'Beyaz', adet: 1 }] });
+  await red('N2 eski "ön sipariş" işaretli satış da stoğu eksiye düşüremez → RED', op('satis', { 'c|9001|bakiye': kr((stok0 + 1) * 100), [K(9201, RB, 'L1')]: -bn(stok0 + 1) }, [kay('satislar', s8)]));
+  await kabul('N3 stoğun TAMAMI satılabilir (Beyaz L1 → 0) → kabul', op('satis', { 'c|9001|bakiye': kr(stok0 * 100), [K(9201, RB, 'L1')]: -bn(stok0) }, [kay('satislar', satis(109, { kalemler: [{ uid: 9201, urun: 'Polo', mik: stok0, birim: 'adet', fiyat: 100, renkler: [{ ad: 'Beyaz', rid: 'r_b', mik: stok0 }] }] }))]), () => oz(K(9201, RB, 'L1')) === 0);
 
   // ---- son durum: sunucudaki özetler işlemlerin toplamıyla aynı, cari = beklenen ----
-  const beklenenCari = 500 + 300 + 170 + 6000 + 200 - 170 + 170 + 100 - 60 - 100 - 4000 + 100 + (stok0 + 2) * 100 + 100;
+  const beklenenCari = 500 + 300 + 170 + 6000 + 200 - 170 + 170 + 100 - 60 - 100 - 4000 + 100 + stok0 * 100;
   T(`Z1 cari A (${beklenenCari} TL) = kabul edilen işlemlerin toplamı; reddedilenlerin hiçbiri yansımadı`, oz('c|9001|bakiye') === kr(beklenenCari), { sunucu: oz('c|9001|bakiye') / 100, beklenen: beklenenCari });
 }
 
@@ -265,17 +265,19 @@ async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'atta
   T('E7 ekrandan iadenin geri alınması "iadeIptal" olarak kabul: cari +100, stok −1', d7.tur === 'iadeIptal' && d7.sonuc === 'tamam' && so('c|9001|bakiye') === 25000 && so(SK('L-ana')) === 2000, { d7 });
   T('E* ekran akışlarının HİÇBİRİ sunucu denetimince reddedilmedi', sunucu.denetimler.slice(n0).every(d => d.sonuc !== 'uyusmaz') && (await durum(A)).r === 0, sunucu.denetimler.slice(n0).filter(d => d.sonuc === 'uyusmaz'));
 
-  // Ç1 iki cihaz AYNI ANDA (ikisi de çevrimdışı) aynı ürünün son 2 adedini satar
+  // Ç1 iki cihaz AYNI ANDA (ikisi de çevrimdışı) aynı ürünün son 2 adedini satar → ilk ulaşan satılır; ikincisi stok yüzünden REDDEDİLİR ve
+  //    KAYBOLMAZ: cihaz onu sunucudaki gerçek stokla BEKLEYEN SİPARİŞE çevirir (stok eksiye düşmez, borç yazılmaz)
   await agKes(A); await agKes(B); await bekle(100);
   const sa = await ekrandanSatis(A, { mus: 'Sentetik Müşteri A', urun: 'Sentetik Polo', adet: 2 });
   const sb = await ekrandanSatis(B, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Polo', adet: 2 });
-  T('Ç1 iki cihaz çevrimdışı: ikisi de kendi ekranında stok 2 gördü, onay penceresi çıkmadı (ön sipariş işaretsiz)', sa.s && sb.s && !sa.s.eksikStok && !sb.s.eksikStok, { a: sa.toast, b: sb.toast });
-  await agAc(A); await sakin(A); await agAc(B); await sakin(A, B); await bekle(300);
-  const dC = sonDenetim(2);
-  T('Ç1 ikisi de KABUL edildi (mevcut iş kuralı: satış stok yüzünden reddedilmez); sunucuda stok 2 − 4 = −2', dC.every(d => d.sonuc !== 'uyusmaz') && so(SK('L-ana')) === -2000, dC.map(d => d.sonuc));
-  T('Ç1 ikinci satış yöneticiye EKSİ STOK UYARISI üretti (işaretsiz; 0 → −2)', dC[1].sonuc === 'uyari' && dC[1].uyari.some(u => u.anahtar === SK('L-ana') && u.once === 0 && u.sonra === -2000 && !u.isaretli), dC[1]);
-  T('Ç1 iki cihaz ve bulut aynı stokta (−2), iki satış da iki cihazda görünüyor', await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']) === -2 && await B.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']) === -2
-    && await A.p.evaluate(([a, b]) => db.satislar.some(s => s.id === a) && db.satislar.some(s => s.id === b), [sa.s.id, sb.s.id]));
+  T('Ç1 iki cihaz çevrimdışı: ikisi de kendi ekranında stok 2 gördü ve satış yaptı', sa.s && sb.s && sa.s.id !== sb.s.id, { a: sa.toast, b: sb.toast });
+  const cB0 = so('c|9002|bakiye');
+  await agAc(A); await sakin(A); await agAc(B); await sakin(A, B); await bekle(500); await sakin(A, B);
+  T('Ç1 bulutta stok 0 (EKSİYE DÜŞMEDİ); A\'nın satışı bulutta, B\'nin satışı satış olarak YOK', so(SK('L-ana')) === 0 && sunucu.kayit.has('satislar\u0000' + sa.s.id) && !sunucu.kayit.has('satislar\u0000' + sb.s.id), { st: so(SK('L-ana')) });
+  const spB = await B.p.evaluate((sid) => JSON.parse(JSON.stringify((db.musSiparis || []).find(o => o.kaynakSatisId === sid) || null)), sb.s.id);
+  T('Ç1 B\'nin satışı KAYBOLMADI → bekleyen sipariş (2 adet bekliyor, teslim 0), müşteri B\'ye borç YAZILMADI; sipariş bulutta', spB && spB.durum === 'bekliyor' && spB.satirlar[0].istenen === 2 && spB.satirlar[0].teslim === 0
+    && so('c|9002|bakiye') === cB0 && sunucu.kayit.has('musSiparis\u0000' + spB.id) && (await durum(B)).r === 0, { spB, c: so('c|9002|bakiye') - cB0, d: await durum(B) });
+  T('Ç1 iki cihaz ve bulut aynı stokta (0)', await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']) === 0 && await B.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']) === 0);
   // Ç2 iki cihaz aynı satışı çevrimdışı farklı biçimde değiştirir (A iptal, B düzeltme) → ilk ulaşan uygulanır, ikincisi RED, etkisi yok
   await agKes(A); await agKes(B); await bekle(100);
   await A.p.evaluate((id) => silSatis(id), sa.s.id); await kritikOnay(A.p);

@@ -3,5 +3,5 @@
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const bu = path.dirname(fileURLToPath(import.meta.url)), kaynak = path.join(bu, '..', 'js', 'bulut2'), hedef = path.join(bu, 'bulut2');
 fs.mkdirSync(hedef, { recursive: true });
-for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs']) fs.copyFileSync(path.join(kaynak, f), path.join(hedef, f));
+for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs', 'siparis.mjs', 'numara.mjs']) fs.copyFileSync(path.join(kaynak, f), path.join(hedef, f));
 console.log('functions/bulut2 hazır');
