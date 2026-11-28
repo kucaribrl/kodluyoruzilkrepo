@@ -1028,15 +1028,24 @@ function idbOku(){return new Promise(async res=>{try{if(!_idb)_idb=await idbAc()
    yazması, çakışmada bakiye kaybı). Bulut 2'de her kayıt ayrı belge, bakiye/stok artışla değişen özet, her eylem DEĞİŞMEZ işlem.
    Açıkken eski yazım yolları (canliYaz, canliYazHemen, canliGonder, canliBaslat, otoSenkron) işlemsiz döner → aynı işlem iki sisteme yazılmaz.
    Cihaz bayrağı: localStorage iq_bulutMimari=2. Yönetici geçişi başlatınca eski ayar belgesine bulutMimari:2 yazılır → diğer cihazlar da geçer. */
-var _b2=null,_b2Etiket=null,_b2Basliyor=null,_b2Durum=null,_b2RenderT=null;
+var _b2=null,_b2Etiket=null,_b2Baglam=null,_b2Basliyor=null,_b2Durum=null,_b2RenderT=null;
 function bulut2Aktif(){try{return localStorage.getItem('iq_bulutMimari')==='2'}catch(e){return false}}
 // Bir sonraki save() bu TÜRDE işlem olur (tahsilat/satış/iade…) — kurallar yönetici dışı rollerde para farkını türe göre denetler
 function b2Etiket(ek){_b2Etiket=ek||null;}
 function _b2Parca(id){return encodeURIComponent(String(id)).replace(/\./g,'%2E').replace(/\|/g,'%7C');}
 function _b2Anahtar(t,id,alan){return t+'|'+_b2Parca(id)+'|'+alan;}
-function _b2Yakala(){if(!_b2)return;const ek=_b2Etiket;_b2Etiket=null;try{_b2.m.yakala((ek&&ek.aciklama)||'',ek||{});}catch(e){console.warn('bulut2 yakala',e);}}
+function _b2Yakala(){if(!_b2)return;const ek=_b2Etiket||_b2Baglam;_b2Etiket=null;try{_b2.m.yakala((ek&&ek.aciklama)||'',ek||{});}catch(e){console.warn('bulut2 yakala',e);}}
 // Senkronlanan alanlar: kimlikli kayıt listeleri ayrı belge, geri kalan ayar alanları tek değer
 function _b2Alanlar(){const L=MERGE_LISTELER.slice(),S=[];_CTUM.forEach(d=>CANLI_DOMEN[d].forEach(k=>{if(!L.includes(k)&&!S.includes(k))S.push(k)}));return{listeler:L,skalerler:S};}
+// İşlem TÜRÜ bağlamı: aşağıdaki ekran fonksiyonları çalışırken içlerindeki save() bu türle yakalanır (açık b2Etiket önceliklidir).
+// Yalnız Bulut 2 başlayınca kurulur (kapalıyken hiçbir fonksiyon sarılmaz). Tür, sunucu denetçisinin (functions/) beklenen etkiyi hesaplama kuralını seçer.
+const _B2_TUR={transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
+  kaydetHammadde:'stok',silHammadde:'stok',kaydetIsEmri:'uretim',durakEkleKaydet:'uretim',durakKaydet:'uretim',durakTeslimKaydet:'uretim',durakSil:'uretim',
+  _isEmriStoklaCommit:'uretim',isEmriIptal:'uretim',ieMalKaydet:'uretim',ieMalStokEkle:'uretim',durakKontrolTik:'uretim',maliyetKaydet:'uretim',maliyetDuzenleKaydet:'uretim',
+  cekTahsil:(id)=>{const c=(db.cekler||[]).find(x=>x.id===id);return !c?'genel':c.tip==='alinan'?(c.tur==='kk'?'posTahsil':'cekTahsil'):'cekOdeme';}};
+function _b2TurBagla(){Object.keys(_B2_TUR).forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;const tur=_B2_TUR[ad];
+  const s=function(){const once=_b2Baglam;let t='genel';try{t=typeof tur==='function'?tur.apply(null,arguments):tur}catch(e){}
+    _b2Baglam={tur:t,aciklama:t+' · '+ad};try{return f.apply(this,arguments)}finally{_b2Baglam=once}};s.__b2Tur=1;window[ad]=s;});}
 function _b2CihazKimligi(){try{let k=localStorage.getItem('iq_b2_cihaz');if(!k){k='c'+CIHAZ_NO+'-'+Math.random().toString(36).slice(2,8);localStorage.setItem('iq_b2_cihaz',k);}return k}catch(e){return 'c'+CIHAZ_NO}}
 // Gelen veri uygulandıktan sonra: stok izdüşümü, damga tabanı, yerel kayıt (save → yakala BOŞ döner: motor uygularken yakalamaz), ekran
 function _b2Uygulandi(){db.ornek=false;try{stokProjYukle()}catch(e){}try{_mSnapInit()}catch(e){}save();clearTimeout(_b2RenderT);_b2RenderT=setTimeout(()=>{try{render()}catch(e){}},150);}
@@ -1052,9 +1061,12 @@ async function bulut2Baslat(o){o=o||{};
     const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,
       kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi}});
     m.dinle(d=>{_b2Durum=d;try{b2RozetCiz()}catch(e){}});
-    _b2={m,C,rol};db.canliBulut=true;db.senkronOldu=true;
+    _b2={m,C,rol};db.canliBulut=true;db.senkronOldu=true;_b2TurBagla();
     const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
     _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();
+    /* Sunucu denetçisinin (Cloud Functions) bulduğu uyuşmazlıklar — yalnız yönetici okur (kurallar) */
+    if(!test&&['admin','ortak'].includes(rol)){try{const un=_fb.collection('isletme').doc(MAGAZA_ID).collection('denetim').where('sonuc','==','uyusmaz').onSnapshot(q=>{
+      _b2.denetim=q.docs.map(d=>({id:d.id,...d.data()}));try{b2RozetCiz()}catch(e){}},()=>{});const d0=_b2.durdur;_b2.durdur=()=>{try{un()}catch(e){}d0&&d0();};}catch(e){}}
     if(r.mod==='yukle')toast('☁️ Bulut 2: bu cihazın verisi buluta yükleniyor…');else if(r.mod==='katil')toast('☁️ Bulut 2: buluttaki veri alınıyor…');
     return true;
   }catch(e){console.warn('bulut2',e);_b2=null;toast('⚠️ Bulut 2 başlatılamadı: '+((e&&e.message)||e));return false;}finally{_b2Basliyor=null;}})();
@@ -1074,8 +1086,9 @@ function bulut2Kapat(){askConfirm('Bulut 2 bu cihazda kapatılsın mı?\n\nGönd
 function b2RozetCiz(){let e=document.getElementById('b2-rozet');const d=_b2Durum;
   if(!_b2||!d){if(e)e.remove();return;}
   if(!e){e=document.createElement('div');e.id='b2-rozet';e.setAttribute('role','button');e.onclick=bulut2DurumAc;e.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);left:10px;z-index:70;font-size:10px;font-weight:800;padding:3px 9px;border-radius:20px;cursor:pointer;opacity:.94;box-shadow:0 2px 8px rgba(0,0,0,.18)';document.body.appendChild(e);}
-  const sorun=d.reddedilen+d.hatali;
-  if(sorun){e.style.background='#c0392b';e.style.color='#fff';e.textContent='☁️ '+sorun+' işlem GÖNDERİLEMEDİ — dokun';}
+  const sorun=d.reddedilen+d.hatali,den=(_b2.denetim||[]).length;
+  if(den&&!sorun){e.style.background='#8e44ad';e.style.color='#fff';e.textContent='🧮 sunucu denetimi: '+den+' uyuşmaz işlem — dokun';}
+  else if(sorun){e.style.background='#c0392b';e.style.color='#fff';e.textContent='☁️ '+sorun+' işlem GÖNDERİLEMEDİ — dokun';}
   else if(d.cevrimici===false){e.style.background='#7f8c8d';e.style.color='#fff';e.textContent='📴 çevrimdışı'+(d.bekleyen?' · '+d.bekleyen+' işlem bekliyor':'');}
   else if(d.bekleyen){e.style.background='#d59433';e.style.color='#fff';e.textContent='☁️ '+d.bekleyen+' işlem gönderiliyor…';}
   else{e.style.background='#27ae60';e.style.color='#fff';e.textContent='☁️ senkron ✓';}}
@@ -1095,6 +1108,7 @@ function bulut2DurumAc(){
     ${kim.length?`<div class="warnbox" style="margin-top:8px">Kimliksiz kayıt gönderilmedi: ${kim.map(([a,v])=>esc(a)+' ('+v+')').join(', ')}</div>`:''}
     ${d.kuyruk.length?`<div class="mini" style="margin-top:12px;font-weight:800">İşlem kuyruğu</div>${d.kuyruk.slice(-30).reverse().map(satir).join('')}`:'<div class="mini" style="margin-top:10px">✓ Bekleyen işlem yok.</div>'}
     ${d.son.length?`<div class="mini" style="margin-top:12px;font-weight:800">Son gönderilenler</div><div class="mini" style="line-height:1.7">${d.son.slice(-10).reverse().map(x=>'✓ '+esc(x.aciklama||'işlem')+(x.sonuc==='zaten'?' (zaten uygulanmıştı)':x.sonuc==='vazgecildi'?' (vazgeçildi)':'')+' · '+tstr(x.zaman)).join('<br>')}</div>`:''}
+    ${yon&&(_b2.denetim||[]).length?`<div class="warnbox" style="margin-top:12px">🧮 Sunucu denetimi ${(_b2.denetim||[]).length} işlemde UYUŞMAZLIK buldu (işlemin bildirdiği etki kayıtlarla tutmuyor):</div>${(_b2.denetim||[]).slice(0,20).map(x=>`<div class="card" style="padding:8px 11px;margin-top:6px"><b>${esc(x.aciklama||x.tur||'işlem')}</b> <span class="mini">${esc(x.tur||'')} · ${esc(x.cihaz||'')}</span>${(x.bulgu||[]).slice(0,5).map(b=>`<div class="mini">${esc(b.kontrol)}: ${esc(_b2.C.anahtarAdi(b.anahtar))} — beklenen ${b.beklenen}, bildirilen ${b.gercek}</div>`).join('')}</div>`).join('')}`:''}
     ${yon?`<button class="btn" style="margin-top:12px" onclick="bulut2Dogrula()">🧮 Hareketler ↔ bakiyeler doğrula</button>`:''}
     <button class="btn ghost" style="margin-top:8px" onclick="bulut2Kapat()">⏹ Bulut 2'yi bu cihazda kapat</button>`);}
 function bulut2Vazgec(id){askConfirm('Bu işlem buluta GİTMEYECEK. Bu cihazdaki veri bulutla farklı kalır (doğrulama ekranında görünür). Emin misin?',()=>{_b2.m.vazgec(id);bulut2DurumAc();},'Vazgeç');}
@@ -1327,7 +1341,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-176'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-177'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -6501,7 +6515,7 @@ function cekCiroKaydet(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;con
 }
 function cekKarsiliksiz(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;
   askConfirm(`"${c.cari}" çeki (${TL(c.tutar)}) karşılıksız mı çıktı?${c.cariIsle?'\nCariye borç geri eklenecek.':''}`,()=>{
-    c.durum='karsiliksiz';c.islemTarih=Date.now();const cc=cari(c.cariId);
+    c.durum='karsiliksiz';c.islemTarih=Date.now();const cc=cari(c.cariId);if(bulut2Aktif())b2Etiket({tur:'cekKarsiliksiz',aciklama:'Karşılıksız çek #'+(c.cekNo||c.id)});
     if(c.tahsilHesapId){const hh=hesap(c.tahsilHesapId);if(hh){hh.bakiye-=c.tutar;db.hareketler.push({id:nid('hr'),tarih:Date.now(),hesapId:hh.id,yon:'out',tutar:c.tutar,tur:'Karşılıksız Çek',aciklama:'Çek #'+(c.cekNo||c.id)+' · '+(c.cari||'')+' — tahsilat geri alındı',cariId:null});}} // tahsil edilmiş çek karşılıksız çıkınca kasa da düzelir
     if(c.cariIsle&&cc){if(cc.doviz==='USD')cc.bakiyeUSD=(cc.bakiyeUSD||0)+c.tutar/(+c.islemKur||+db.kurUSD||1);else cc.bakiye+=c.tutar}
     save();closeM();rCek();toast('Karşılıksız işlendi'+(c.cariIsle?', borç geri eklendi':''));

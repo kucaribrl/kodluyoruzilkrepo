@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9`
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v177
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -49,6 +49,20 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   (sunucuda öteki anahtarın farkıyla denetlenir); cari yalnız tahsilatla (ya da çek/POS kaydıyla) azalır; lokasyon sınırı (`kullanicilar/{uid}.lokler`).
 - Okuma sınırları: mağaza kasa bakiyesini okuyamaz (hesap listesini okur), başkalarının işlemlerini okuyamaz.
 
+## İşlem türleri ve sunucu denetimi (v177)
+- Her eylem kendi türüyle gider (`ISLEM_TURLERI`): tahsilat, tahsilatCek, satis, iade, transfer, stok, uretim, cekTahsil, posTahsil,
+  cekOdeme, cekCiro, cekKarsiliksiz, alim, kumasAlim, hesapAc, virman, genel. Tür bağlamı `_B2_TUR` tablosuyla ekran fonksiyonlarına
+  bağlanır (yalnız Bulut 2 açıkken; kapalıyken hiçbir fonksiyon sarılmaz).
+- `js/bulut2/denetim.mjs` (saf; istemci, test ve sunucuda AYNI kod) beklenen etkiyi kayıtlardan yeniden hesaplar:
+  K1 kasa = kasa hareketleri (her tür) · K2 cari = tahsilat/ödeme/alım/ciro hareketleri + yeni satış/iade · K2b çek/POS tahsilinde cari
+  yalnız kur farkı kadar · K3 stok = satış/iade/transfer kalemleri (renk adı → rid ürün kaydından) · K4 tür sınırı (ör. üretim kasaya dokunamaz).
+- `functions/index.js` (YAYINLANMADI): `islemDenetle` her yeni işlemi sunucuda denetler → `isletme/{iid}/denetim/{işlem}`
+  (istemci yazamaz, yalnız yönetici okur); `mutabakat` (yalnız onaylı yönetici) bütün işlemlerden özetleri yeniden hesaplar.
+  Uyuşmazlık uygulamada yönetici rozetinde ve durum ekranında görünür. Uyuşmazlık işlemi GERİ ALMAZ (çevrimdışı-öncelikli mimari).
+- Ortak kod `node functions/hazirla.mjs` ile `functions/bulut2/` altına kopyalanır (depoya girmez).
+- Testler: 42 (CI) 20/20 — gerçek uygulama işlemleri denetimden "tamam", bozulmuş işlemler "uyusmaz"; 40g (emülatör: Firestore + Auth +
+  Functions) 17/17 — gerçek uygulama + tetikleyici + mutabakat + yetki; emülatörün dışarı çıkma girişimleri denetimli vekilde reddedildi.
+
 ## Bilinen sınırlar (bilerek)
 - Satışın kalem toplamı ↔ cari etkisi, stok etkisinin satış kalemleriyle eşleşmesi kurallarla denetlenemez (kural dilinde döngü yok):
   tam güven için sunucu katmanı (Cloud Functions) gerekir — henüz yok.
@@ -57,9 +71,10 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - Büyük veride her `save()` tam tarama yapar (3000 ürün + 12000 hareket ≈ 130 ms); kirli-kayıt izlemesi ileride.
 
 ## Sıradaki adımlar
-1. Diğer modüllerin tür etiketleri ve uçtan uca testleri: çek tahsil/ciro, POS valörü, kumaş alımı, üretim (iş emri, fason), gün sonu,
-   ortak harcama, gider — şu an "genel" işlem olarak gider (yönetici/ortak rolünde çalışır; mağaza/depocu rolünde kurallar reddeder ve ekranda görünür).
-2. Sunucu katmanı (Cloud Functions) tasarımı: satış toplamı ↔ cari etkisi, stok ↔ kalem eşleşmesi, iade — kural dilinin denetleyemediği kısım.
+1. Kayıt numarası sayacı (`seq`) buluttan gelince ÜZERİNE yazılıyor → cihazın sayacı geri gidebilir (aynı kimlik yeniden üretilebilir):
+   anahtar bazında BÜYÜK olan kazanmalı (düzeltiliyor).
+2. İki mağaza + depo eşzamanlı uçtan uca test (satış, iade, tahsilat, transfer, üretim, ödeme).
+3. Üretim (iş emri / kesim / fason) için K3 benzeri stok denetimi; gün sonu, ortak harcama, gider türleri.
 3. Büyük veri: kirli-kayıt izlemesiyle `save()` taramasını küçültmek; satış/hareket geçmişini tarih penceresiyle dinlemek.
 4. Eski `veri/*` belgelerinin geçişten sonra salt okunur yapılması (kural) ve eski senkron kodunun kaldırılması (bütün cihazlar geçince).
 5. Canlıya geçmeden önce: kuralları/dizinleri sahibin yayınlaması, eski verinin bir kez Bulut 2'ye yüklenmesi (yönetici cihazı), tüm cihazların geçişi.

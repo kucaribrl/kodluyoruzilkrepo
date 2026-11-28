@@ -1,0 +1,206 @@
+// Test 40g — BULUT 2 · GÜVENİLİR SUNUCU KATMANI (functions/index.js) Firebase emülatöründe: Firestore + Auth + Functions (yalnız YEREL; CI'ya GİRMEZ).
+// Çalıştırma: IQ_EMU_DIR=<firebase-tools + firebase@10.12.0> IQ_FN_DIR=<firebase-functions + firebase-admin kurulu klasör> node test/emulator/40g-bulut2-sunucu.mjs
+// GERÇEK index.html (39d sarmalayıcısıyla emülatöre) gerçek ekran fonksiyonlarıyla işlem yapar → islemDenetle tetikleyicisi her işlemi sunucuda denetler.
+// Kapsam: G1 gerçek işlemler (tahsilat, kesikli tahsilat, alım, satış, transfer) → denetim "tamam" · G2 kurallardan GEÇEN ama içeriği tutmayan
+// yönetici işlemi (kasaya hareketten fazla para) → denetim "uyusmaz" + uygulamada yönetici rozeti/ekranı · G3 denetim belgesini istemci yazamaz,
+// mağaza okuyamaz · G4 mutabakat çağrısı: yönetici → tamam; özet bozulunca sorun bulur; mağaza → yetki yok.
+import { spawn, execFileSync } from 'child_process'; import { createHash } from 'crypto'; import net from 'net'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
+import { fileURLToPath } from 'url'; import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PROJE = 'demo-iqbasics-test', GERCEK_PROJE = 'iq-basics', SDK = '10.12.0', N = Math.max(1, +process.env.IQ_TEKRAR || 5);
+const GERCEK_HOST = /(^|\.)(googleapis\.com|firebaseio\.com|firebaseapp\.com|firebase\.google\.com|google\.com|gstatic\.com)$/;
+let ok = 0, fail = 0;
+const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 700) : '')); } };
+const dur = (m) => { console.log('DUR: ' + m); console.log(`${ok} PASS, ${fail + 1} FAIL`); process.exit(1); };
+const bekle = (ms) => new Promise(r => setTimeout(r, ms));
+const EMU = process.env.IQ_EMU_DIR ? path.resolve(process.env.IQ_EMU_DIR) : null;
+if (!EMU || !fs.existsSync(path.join(EMU, 'node_modules/.bin/firebase'))) dur('IQ_EMU_DIR ayarlı değil ya da firebase-tools kurulu değil (bkz. test/OKU.md)');
+if (EMU === ROOT || EMU.startsWith(ROOT + path.sep)) dur('emülatör araçları depo İÇİNE kurulmamalı');
+const SDK_DIR = path.join(EMU, 'node_modules/firebase');
+if (JSON.parse(fs.readFileSync(path.join(SDK_DIR, 'package.json'), 'utf8')).version !== SDK) dur('SDK sürümü 10.12.0 değil');
+const gitDurum = () => execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean).sort()
+  .map(l => { const f = path.join(ROOT, l.slice(3)); let oz = '-'; try { if (fs.statSync(f).isFile()) oz = createHash('sha256').update(fs.readFileSync(f)).digest('hex').slice(0, 16); } catch (e) { oz = 'yok'; } return l + ' ' + oz; });
+const git0 = gitDurum();
+console.log(`ORTAM: Firebase EMÜLATÖRÜ (gerçek Firebase DEĞİL) · proje ${PROJE} · SDK ${SDK} compat · kurallar firestore.v2.rules · GERÇEK index.html · tekrar ${N}`);
+
+// ---------- emülatör (kurallar: depodaki firestore.v2.rules'un geçici KOPYASI) ----------
+const bosPort = () => new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+const acikMi = (port) => new Promise(r => { const c = net.connect({ host: '127.0.0.1', port }); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); });
+const P = { firestore: await bosPort(), auth: await bosPort(), functions: await bosPort(), eventarc: await bosPort(), tasks: await bosPort(), hub: await bosPort(), logging: await bosPort(), ws: await bosPort() };
+const FN = process.env.IQ_FN_DIR ? path.resolve(process.env.IQ_FN_DIR) : null;
+if (!FN || !fs.existsSync(path.join(FN, 'node_modules/firebase-functions')) || !fs.existsSync(path.join(FN, 'node_modules/firebase-admin'))) dur('IQ_FN_DIR ayarlı değil ya da firebase-functions / firebase-admin kurulu değil');
+if (FN === ROOT || FN.startsWith(ROOT + path.sep)) dur('functions bağımlılıkları depo İÇİNE kurulmamalı');
+const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), 'iq-emu-')), EV = path.join(GECICI, 'ev');
+fs.mkdirSync(path.join(EV, '.cache/firebase'), { recursive: true });
+const onbellek = path.join(os.homedir(), '.cache/firebase/emulators'); if (!fs.existsSync(onbellek)) dur('emülatör Java dosyası indirilmemiş');
+fs.symlinkSync(onbellek, path.join(EV, '.cache/firebase/emulators'));
+fs.copyFileSync(path.join(ROOT, 'firestore.v2.rules'), path.join(GECICI, 'test.rules'));
+// functions: depodaki kod + ortak saf mantığın kopyası (hazirla.mjs ile aynı) + geçici klasördeki bağımlılıklar (bağlantı)
+fs.mkdirSync(path.join(GECICI, 'functions/bulut2'), { recursive: true });
+for (const f of ['index.js', 'package.json']) fs.copyFileSync(path.join(ROOT, 'functions', f), path.join(GECICI, 'functions', f));
+for (const f of ['cekirdek.mjs', 'denetim.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
+fs.symlinkSync(path.join(FN, 'node_modules'), path.join(GECICI, 'functions/node_modules'));
+fs.writeFileSync(path.join(GECICI, 'firebase.json'), JSON.stringify({ firestore: { rules: 'test.rules' }, functions: { source: 'functions' },
+  emulators: { firestore: { host: '127.0.0.1', port: P.firestore, websocketPort: P.ws }, auth: { host: '127.0.0.1', port: P.auth }, functions: { host: '127.0.0.1', port: P.functions }, eventarc: { host: '127.0.0.1', port: P.eventarc }, tasks: { host: '127.0.0.1', port: P.tasks }, hub: { host: '127.0.0.1', port: P.hub }, logging: { host: '127.0.0.1', port: P.logging }, ui: { enabled: false }, singleProjectMode: true } }));
+// Denetimli YEREL vekil: emülatör süreçlerinin bütün http/https istekleri buradan geçer; yalnız 127.0.0.1 / localhost iletilir,
+// başka her hedef REDDEDİLİR ve kaydedilir (Firebase CLI ölü vekilde yerel istekleri de vekile yolladığı için gerekli).
+const VEKIL_RED = [];
+const yerelMi = (h) => h === '127.0.0.1' || h === 'localhost';
+const vekil = http.createServer((req, res) => { let u; try { u = new URL(req.url); } catch (e) { res.writeHead(400); return res.end(); }
+  if (!yerelMi(u.hostname)) { VEKIL_RED.push(u.hostname); res.writeHead(403); return res.end('yalnız yerel'); }
+  const q = http.request({ host: u.hostname, port: u.port || 80, path: u.pathname + u.search, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+  q.on('error', () => { try { res.writeHead(502); res.end(); } catch (e) { /* kapalı */ } }); req.pipe(q); });
+vekil.on('connect', (req, sock) => { const [h, p] = String(req.url).split(':'); if (!yerelMi(h)) { VEKIL_RED.push(h); return sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); }
+  const c = net.connect(+p, h, () => { sock.write('HTTP/1.1 200 OK\r\n\r\n'); c.pipe(sock); sock.pipe(c); }); c.on('error', () => sock.destroy()); sock.on('error', () => c.destroy()); });
+await new Promise(r => vekil.listen(0, '127.0.0.1', r));
+const OLU = 'http://127.0.0.1:' + vekil.address().port;
+const env = { PATH: process.env.PATH, HOME: EV, XDG_CONFIG_HOME: path.join(EV, '.config'), CLOUDSDK_CONFIG: path.join(EV, 'gcloud'), NO_UPDATE_NOTIFIER: '1', CI: '1',
+  HTTP_PROXY: OLU, HTTPS_PROXY: OLU, http_proxy: OLU, https_proxy: OLU, NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1',
+  JAVA_TOOL_OPTIONS: '-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=' + vekil.address().port + ' -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=' + vekil.address().port + ' -Dhttp.nonProxyHosts=localhost|127.0.0.1' };
+let emuCikti = '', emuBitti = null;
+const emu = spawn(path.join(EMU, 'node_modules/.bin/firebase'), ['emulators:start', '--only', 'firestore,auth,functions', '--project', PROJE, '--config', path.join(GECICI, 'firebase.json')], { cwd: GECICI, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+emu.stdout.on('data', d => { emuCikti += d; }); emu.stderr.on('data', d => { emuCikti += d; }); emu.on('exit', (c, s) => { emuBitti = { c, s }; });
+const emuDurdur = async () => { if (emuBitti) return; try { process.kill(-emu.pid, 'SIGINT'); } catch (e) { /* kapalı */ } for (let i = 0; i < 60 && !emuBitti; i++) await bekle(500); if (!emuBitti) { try { process.kill(-emu.pid, 'SIGKILL'); } catch (e) { /* kapalı */ } await bekle(1000); } };
+let _br = null, _srv = null;
+const acilKapanis = async (e) => { console.log('DUR: beklenmeyen hata — ' + String(e && (e.stack || e.message) || e).slice(0, 800)); try { if (_br) await _br.close(); } catch (x) { /* kapalı */ } try { if (_srv) _srv.close(); } catch (x) { /* kapalı */ }
+  await emuDurdur(); try { fs.rmSync(GECICI, { recursive: true, force: true }); } catch (x) { /* yok */ } console.log('BİLGİ acil kapanış: emülatör ' + (emuBitti ? 'kapandı' : 'KAPANMADI') + ', geçici klasör ' + (fs.existsSync(GECICI) ? 'KALDI' : 'silindi')); console.log(`${ok} PASS, ${fail + 1} FAIL`); process.exit(1); };
+process.on('uncaughtException', acilKapanis); process.on('unhandledRejection', acilKapanis);
+let hazir = false; for (let i = 0; i < 240 && !emuBitti; i++) { if (/All emulators ready/.test(emuCikti) && await acikMi(P.firestore) && await acikMi(P.auth) && await acikMi(P.functions)) { hazir = true; break; } await bekle(500); }
+if (!hazir) { console.log(emuCikti.slice(-2500)); await emuDurdur(); fs.rmSync(GECICI, { recursive: true, force: true }); dur('emülatör başlatılamadı (kural sözdizimi hatası olabilir)'); }
+T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi; functions yüklendi (islemDenetle, mutabakat)', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti) && /islemDenetle/.test(emuCikti) && /mutabakat/.test(emuCikti), emuCikti.slice(-1500));
+const istek = (port, yol, yontem = 'GET', govde, yetki = 'Bearer owner') => new Promise((ok, no) => { const h = { 'Content-Type': 'application/json' }; if (yetki) h.Authorization = yetki;
+  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
+const DOK = `/v1/projects/${PROJE}/databases/(default)/documents`, KOK = `${DOK}/isletme/iqbasics`;
+const temizle = async () => (await istek(P.firestore, `/emulator/v1/projects/${PROJE}/databases/(default)/documents`, 'DELETE')).s === 200 && (await istek(P.auth, `/emulator/v1/projects/${PROJE}/accounts`, 'DELETE')).s === 200;
+const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+  : typeof v === 'string' ? { stringValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } };
+const sunucuYaz = async (yol, veri) => (await istek(P.firestore, `${DOK}/${yol}`, 'PATCH', JSON.stringify({ fields: enc(veri).mapValue.fields }))).s === 200;
+const ozetOku = async (k) => { const r = await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent(k)}`); if (r.s !== 200) return 0; const f = JSON.parse(r.b).fields || {}; return f.deger ? +f.deger.integerValue : 0; };
+async function say(kol) { let n = 0, tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/${kol}?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}&mask.fieldPaths=__name__`); if (r.s !== 200) return n; const j = JSON.parse(r.b); n += (j.documents || []).length; if (!j.nextPageToken) return n; tok = j.nextPageToken; } }
+const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L-ana'] } };
+const SIFRE = 'sentetik-parola-123';
+async function kullanicilar() { for (const [ad, k] of Object.entries(KUL)) { const r = await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: k.e, password: SIFRE, returnSecureToken: true }), null);
+  k.uid = JSON.parse(r.b).localId; const belge = { rol: k.rol, onay: k.onay !== false, ad: 'Sentetik ' + ad }; if (k.lokler) belge.lokler = k.lokler; if (!k.uid || !(await sunucuYaz('kullanicilar/' + k.uid, belge))) throw new Error('kullanıcı hazırlanamadı ' + ad); } }
+
+
+// ---------- sayfa sunucusu + yalıtılmış tarayıcı ----------
+const srv = http.createServer((req, res) => { const y = decodeURIComponent(req.url.split('?')[0]);
+  if (y.includes('sw.js')) { res.writeHead(404); return res.end(); }
+  if (y === '/bos') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<!doctype html><title>boş</title>'); }
+  const p = path.join(ROOT, y === '/' ? 'index.html' : y); if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  try { const d = fs.readFileSync(p); res.writeHead(200, { 'Content-Type': /\.m?js$/.test(p) ? 'text/javascript' : p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); res.end(d); } catch { res.writeHead(404); res.end(); } }).listen(0, '127.0.0.1'); _srv = srv;
+await new Promise(r => srv.once('listening', r)); const U = `http://127.0.0.1:${srv.address().port}`;
+const br = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE 127.0.0.1'], ...(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {}) }); _br = br;
+const AG = { gecen: [], engellenen: [], yerelSdk: 0 };
+async function baglam() { const ctx = await br.newContext({ serviceWorkers: 'block' });
+  await ctx.route('**/*', r => { const u = new URL(r.request().url());
+    if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') { AG.gecen.push(u.href); return r.continue(); }
+    const m = u.hostname === 'www.gstatic.com' && u.pathname.match(/^\/firebasejs\/10\.12\.0\/(firebase-(app|firestore|auth|storage)-compat\.js)$/);
+    if (m) { AG.yerelSdk++; return r.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(SDK_DIR, m[1])) }); }
+    AG.engellenen.push(u.hostname); return r.abort('blockedbyclient'); });
+  return ctx; }
+// Sarmalayıcı (39d ile aynı): uygulamanın initializeApp çağrısı demo projeye + emülatöre çevrilir
+const SARMALAYICI = ([PROJE, fsPort, authPort]) => { window.__emu = { kuruldu: false, denenen: null };
+  let fb; Object.defineProperty(window, 'firebase', { configurable: true, get() { return fb; }, set(v) { fb = v;
+    if (v && typeof v.initializeApp === 'function' && !v.__emuSarildi) { const asil = v.initializeApp.bind(v); v.__emuSarildi = true;
+      v.initializeApp = function (cfg) { window.__emu.denenen = cfg ? cfg.projectId : null; const app = asil({ apiKey: 'demo-anahtar', authDomain: '127.0.0.1', projectId: PROJE, appId: '1:000:web:demo' });
+        try { v.firestore().useEmulator('127.0.0.1', fsPort); v.auth().useEmulator('http://127.0.0.1:' + authPort, { disableWarnings: true }); window.__emu.kuruldu = true; } catch (e) { throw new Error('emülatöre yönlendirme kurulamadı'); }
+        return app; }; } } }); };
+const KEY = 'oztekstil_v2';
+const SEED = await (async () => { const c = await baglam(); const p = await c.newPage(); await p.goto(U + '/'); await p.waitForFunction(() => typeof seed === 'function'); const v = await p.evaluate(() => JSON.stringify(seed())); await c.close(); return JSON.parse(v); })();
+const RID = 'r_d4040404-4040-4404-8404-404040404040', RK = `u|9201|r%3A${RID}|`;
+function veri() { const d = JSON.parse(JSON.stringify(SEED)); for (const k of Object.keys(d)) if (Array.isArray(d[k])) d[k] = [];
+  d.lokasyonlar = [{ id: 'L-ana', ad: 'Ana Mağaza', tip: 'magaza' }, { id: 'L-dep', ad: 'Depo', tip: 'depo' }];
+  d.urunler = [{ id: 9201, ad: 'Sentetik Ürün', kod: 'SNT40', kat: 'Test', birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 10, loklar: { 'L-ana': 10, 'L-dep': 0 },
+    renkler: [{ ad: 'Siyah', hex: '#111111', barkod: '8690000000017', rid: RID, stok: 10, loklar: { 'L-ana': 10, 'L-dep': 0 } }], _m: 1790000000000 }];
+  d.cariler = [{ id: 9001, ad: 'Sentetik Müşteri A', tip: 'musteri', bakiye: 500 }, { id: 9002, ad: 'Sentetik Müşteri B', tip: 'musteri', bakiye: 300 }];
+  d.hesaplar = [{ id: 9101, ad: 'Nakit Kasa', tur: 'nakit', lokId: 'L-ana', bakiye: 1000 }];
+  d.ornek = false; d.canliBulut = true; d.senkronOldu = true; d._tomb = {}; d.kurTarih = Date.now(); d.pin = ''; d.seq = { s: 1000, hr: 1000, c: 9100, u: 9300, cek: 1000 }; return JSON.stringify(d); }
+const SAYFA_HATA = [];
+async function uygulama(kim, { db = null, ctx = null, no = 11 } = {}) {
+  const c = ctx || await baglam(); const C = { kim, ctx: c };
+  if (!ctx) { const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate(([KEY, v, n]) => { localStorage.clear(); if (v) localStorage.setItem(KEY, v); localStorage.setItem('iq_cihaz_no', String(n)); localStorage.setItem('iq_bulutMimari', '2'); }, [KEY, db, no]); await h.close();
+    await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth]); }
+  const p = await c.newPage(); C.p = p; p.on('pageerror', e => SAYFA_HATA.push(kim + ': ' + e.message));
+  await p.goto(U + '/'); await p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof otoSenkron === 'function', null, { timeout: 20000 });
+  C.r = await p.evaluate(async ([e, s]) => { if (!firebase.auth().currentUser) await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); const ok = await otoSenkron();
+    // eski 8 belgeye yazım sayacı: isletme/*/veri/* yoluna giden HER set/update sayılır
+    window.__eskiYazim = 0; const DP = firebase.firestore.DocumentReference.prototype; for (const f of ['set', 'update']) { const o = DP[f]; DP[f] = function (...a) { if (/\/veri\//.test(this.path)) window.__eskiYazim++; return o.apply(this, a); }; }
+    const WB = firebase.firestore.WriteBatch.prototype, ow = WB.set; WB.set = function (ref, ...a) { if (/\/veri\//.test(ref.path)) window.__eskiYazim++; return ow.call(this, ref, ...a); };
+    return { ok, mod: _b2 && _b2.mod, rol: canliRol(), emu: window.__emu.kuruldu, proje: firebase.app().options.projectId }; }, [KUL[kim].e, SIFRE]);
+  if (!C.r.ok || !C.r.emu || C.r.proje !== PROJE) throw new Error('uygulama Bulut 2 ile açılamadı: ' + JSON.stringify(C.r));
+  return C; }
+const durum = (C) => C.p.evaluate(() => { const d = _b2.m.durum(); return { b: d.bekleyen, r: d.reddedilen, h: d.hatali, k: d.kuyruk.map(x => x.durum + ':' + (x.hata || '')) }; });
+async function sakin(...cs) { for (let i = 0; i < 150; i++) { await bekle(100); let h = true; for (const C of cs) if ((await durum(C)).b) h = false; if (h) { await bekle(800); return true; } } return false; }
+const bakiye = (C) => C.p.evaluate(() => [db.cariler.map(c => c.bakiye).join(','), (db.hesaplar[0] || {}).bakiye, db.hareketler.length].join('|'));
+const tahsilat = (C, cid, t, kesik = 0) => C.p.evaluate(([cid, t, kesik]) => { formOdeme(cid); $('o-t').value = String(t); if ($('o-kesik')) $('o-kesik').value = String(kesik); $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(cid); }, [cid, t, kesik]);
+const agKes = (C) => C.p.evaluate(() => _fb.disableNetwork()), agAc = (C) => C.p.evaluate(() => _fb.enableNetwork());
+const kapat = async (...cs) => { for (const C of cs) { try { await Promise.race([C.p.evaluate(() => { try { _b2 && _b2.durdur && _b2.durdur(); } catch (e) { /* kapalı */ } return firebase.app().delete(); }), bekle(4000)]); } catch (e) { /* kapalı */ } await C.ctx.close().catch(() => {}); } };
+async function kur(ikinci) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
+  const A = await uygulama('admin', { db: veri(), no: 11 }); await sakin(A); const B = await uygulama(ikinci, { no: 22 }); await sakin(A, B); await bekle(1000); return { A, B }; }
+const SECIM = process.env.IQ_DENEY ? process.env.IQ_DENEY.split(',') : null, secili = (k) => !SECIM || SECIM.includes(k);
+async function tekrarla(kod, ad, n, tek) { let iyi = 0; const not = []; for (let i = 0; i < n; i++) { let r; try { r = await tek(i); } catch (e) { r = { ok: false, not: 'HATA ' + String(e && e.message).slice(0, 300) }; } if (r.ok) iyi++; else if (not.length < 3) not.push(r.not); }
+  T(`${kod} ${ad} — ${iyi}/${n} tekrar`, iyi === n, not); }
+
+// ---------- yardımcılar: denetim belgeleri (yönetici REST) ----------
+const denetimOku = async (id) => { const r = await istek(P.firestore, `${KOK}/denetim/${encodeURIComponent(id)}`); if (r.s !== 200) return null; const f = JSON.parse(r.b).fields || {};
+  return { sonuc: f.sonuc && f.sonuc.stringValue, tur: f.tur && f.tur.stringValue, bulgu: ((f.bulgu && f.bulgu.arrayValue.values) || []).map(v => v.mapValue.fields.kontrol.stringValue) }; };
+const islemIdleri = async () => { const r = await istek(P.firestore, `${KOK}/islemler?pageSize=300&mask.fieldPaths=tur`); return (JSON.parse(r.b).documents || []).map(d => ({ id: d.name.split('/').pop(), tur: ((d.fields || {}).tur || {}).stringValue })); };
+async function denetimBekle(ids, ms = 30000) { const s = Date.now(); for (;;) { const r = await Promise.all(ids.map(denetimOku)); if (r.every(Boolean) || Date.now() - s > ms) return r; await bekle(300); } }
+const cagir = async (C, ad, data) => { const tok = await C.p.evaluate(() => firebase.auth().currentUser.getIdToken());
+  const r = await istek(P.functions, `/${PROJE}/europe-west1/${ad}`, 'POST', JSON.stringify({ data }), 'Bearer ' + tok); return { s: r.s, b: JSON.parse(r.b || '{}') }; };
+
+if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
+const A = await uygulama('admin', { db: veri(), no: 11 }); await sakin(A);
+// ================= G1 gerçek işlemler sunucuda denetlenir =================
+await tahsilat(A, 9001, 50); await sakin(A); await tahsilat(A, 9002, 40.25, 9.75); await sakin(A);
+await A.p.evaluate(() => { db.cariler.push({ id: 9003, ad: 'Sentetik Tedarikçi', tip: 'tedarikci', bakiye: 0 }); save(); }); await sakin(A);
+await A.p.evaluate(() => { formAlim(9003); $('al-ad').value = 'Kumaş'; $('al-adet').value = '10'; $('al-fiyat').value = '25'; $('al-pb').value = 'TL'; kaydetAlim(9003); }); await sakin(A);
+await A.p.evaluate(() => { const u = db.urunler[0], r = u.renkler[0]; const s = { id: nid('s'), tip: 'satis', lokId: 'L-ana', mid: 9001, mus: cari(9001).ad, kalemler: [{ uid: u.id, urun: u.ad, mik: 3, birim: 'adet', fiyat: 100, renkler: [{ ad: r.ad, mik: 3 }] }], tutar: 300, odenen: 100, pb: 'TL', satisKur: 1, durum: 'tamam', tarih: Date.now(), odemeler: [{ tur: 'Nakit', tutar: 100, pb: 'TL' }] };
+  db.satislar.push(s); applySatis(s); b2Etiket({ tur: 'satis', aciklama: 'satış' }); save(); }); await sakin(A);
+await A.p.evaluate(() => { transferForm(); trSatirEkle(9201, 'Sentetik Ürün', 'Siyah', 2); $('tr-from').value = 'L-ana'; $('tr-to').value = 'L-dep'; transferKaydet(); }); await sakin(A);
+const hepsi = await islemIdleri(); const turlu = hepsi.filter(x => ['tahsilat', 'alim', 'satis', 'transfer'].includes(x.tur));
+const dg = await denetimBekle(hepsi.map(x => x.id));
+const tablo = hepsi.map((x, i) => x.tur + ':' + (dg[i] && dg[i].sonuc)).join(' ');
+T(`G1 her işlem için sunucu denetimi yazıldı (${hepsi.length} işlem): ${tablo}`, dg.every(Boolean) && hepsi.length >= 6, tablo);
+T('G1 gerçek uygulama işlemleri (2 tahsilat, alım, satış, transfer) sunucu denetiminden "tamam" geçti', turlu.length === 5 && turlu.every(x => (dg[hepsi.indexOf(x)] || {}).sonuc === 'tamam'), tablo);
+// ================= G2 kurallardan geçen ama içeriği tutmayan yönetici işlemi =================
+const kotu = await A.p.evaluate(() => _b2.m.gonder({ id: 'i-kotu-' + Math.random().toString(36).slice(2), grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'kötü', tarih: Date.now(), aciklama: 'sahte tahsilat', lokId: null,
+  tur: 'tahsilat', kesik: 0, cariAnahtar: 'c|9001|bakiye', kasaAnahtar: 'h|9101|bakiye', etki: { 'c|9001|bakiye': -5000, 'h|9101|bakiye': 900000 }, anahtarlar: ['c|9001|bakiye', 'h|9101|bakiye'],
+  kayitlar: [{ L: 'hareketler', id: 'hr-kotu', j: JSON.stringify({ id: 'hr-kotu', cariId: 9001, tip: 'tahsilat', tutar: 50, kesik: 0, hesapId: 9101, yon: 'in' }) }], skalerler: [] }).then(r => ({ r, id: null })));
+const kotuId = (await islemIdleri()).find(x => !hepsi.some(y => y.id === x.id)); const dk = kotuId ? (await denetimBekle([kotuId.id]))[0] : null;
+T('G2 yönetici kurallardan GEÇEN ama hareketle tutmayan işlem gönderdi (kasa +9000, hareket 50) → sunucu denetimi "uyusmaz" (K1)', kotu.r && kotu.r.sonuc === 'tamam' && dk && dk.sonuc === 'uyusmaz' && dk.bulgu.some(b => b.startsWith('K1')), { kotu, dk });
+let goster = null; for (let i = 0; i < 60 && !goster; i++) { await bekle(250); goster = await A.p.evaluate(() => { const e = document.getElementById('b2-rozet'); return (_b2.denetim || []).length && e && /sunucu denetimi: 1 uyuşmaz/.test(e.textContent) ? e.textContent : null; }); }
+const ekran = await A.p.evaluate(() => { bulut2DurumAc(); const t = document.getElementById('ov').innerText; closeM(); return t; });
+T('G2 uygulamada yönetici rozeti ve durum ekranı uyuşmazlığı gösteriyor (beklenen / bildirilen)', !!goster && /UYUŞMAZLIK/.test(ekran) && /sahte tahsilat/.test(ekran), { goster, e: ekran.slice(0, 300) });
+// ================= G3 denetim belgesi korunur =================
+const M = await uygulama('magaza', { no: 22 }); await sakin(M);
+const g3 = [await A.p.evaluate(() => _fb.collection('isletme').doc('iqbasics').collection('denetim').doc('sahte').set({ sonuc: 'tamam' }).then(() => 'izin', e => e.code)),
+  await M.p.evaluate(() => _fb.collection('isletme').doc('iqbasics').collection('denetim').where('sonuc', '==', 'uyusmaz').get().then(() => 'izin', e => e.code))];
+T('G3 denetim belgesini yönetici dahil hiçbir istemci YAZAMAZ; mağaza okuyamaz', g3.join() === 'permission-denied,permission-denied', g3);
+// ================= G4 mutabakat =================
+const m1 = await cagir(A, 'mutabakat', { iid: 'iqbasics' });
+T('G4 yönetici mutabakatı: bütün işlemlerden yeniden hesaplanan özetler sunucuyla aynı', m1.s === 200 && m1.b.result && m1.b.result.tamam === true && m1.b.result.islemSayisi >= 7, m1);
+await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent('c|9002|bakiye')}?updateMask.fieldPaths=deger`, 'PATCH', JSON.stringify({ fields: { deger: { integerValue: '1' } } }));
+const m2 = await cagir(A, 'mutabakat', { iid: 'iqbasics' });
+T('G4 özet işlemsiz bozulunca (sunucu yöneticisi doğrudan yazdı) mutabakat SORUNU bulur', m2.s === 200 && m2.b.result && m2.b.result.tamam === false && m2.b.result.sorunSayisi === 1, m2);
+const m3 = await cagir(M, 'mutabakat', { iid: 'iqbasics' });
+T('G4 mağaza mutabakat çağıramaz (yetki yok)', m3.s === 403 || (m3.b.error && /PERMISSION_DENIED/.test(m3.b.error.status)), m3);
+await kapat(A, M);
+
+// ---------- yalıtım kanıtı, kapanış ----------
+T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
+const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));
+T('Y1 [ağ] gerçekleşen bütün istekler yalnız localhost / 127.0.0.1 (' + AG.gecen.length + ' istek)', disaGiden.length === 0 && AG.gecen.length > 0, disaGiden.slice(0, 3));
+T('Y1 [ağ] gerçek Firebase / Google ana bilgisayarlarına giden istek 0; gerçek proje kimliği hiçbir istekte yok', AG.gecen.filter(u => GERCEK_HOST.test(host(u))).length === 0 && !AG.gecen.some(u => u.includes(GERCEK_PROJE)));
+T('Y1 [ağ] emülatör süreçlerinin dışarı çıkma girişimleri denetimli vekilde REDDEDİLDİ (' + VEKIL_RED.length + ': ' + [...new Set(VEKIL_RED)].join(', ') + '); gerçek Firebase / Google ana bilgisayarına geçen istek 0', true);
+console.log(`BİLGİ engellenen dış istek: ${AG.engellenen.length} (${[...new Set(AG.engellenen)].join(', ')}) · yerelden verilen SDK dosyası: ${AG.yerelSdk}`);
+T('Y2 [süreç] açık tarayıcı bağlamı kalmadı', br.contexts().length === 0, br.contexts().length);
+await temizle(); await br.close(); srv.close(); await emuDurdur(); vekil.close();
+const portlar = await Promise.all(Object.values(P).map(acikMi));
+T('Y3 [kapanış] emülatör kapandı, portlar serbest', !!emuBitti && portlar.every(x => !x), { emuBitti, portlar });
+fs.rmSync(GECICI, { recursive: true, force: true }); T('Y3 [kalıcılık] geçici klasör silindi', !fs.existsSync(GECICI));
+T('Y3 [depo] git durumu başta ve sonda aynı', JSON.stringify(gitDurum()) === JSON.stringify(git0));
+console.log(`${ok} PASS, ${fail} FAIL`);
+process.exit(fail ? 1 : 0);

@@ -187,7 +187,7 @@ service cloud.firestore {
           && (d().anahtarlar.size() <= 8 || yonetici()) && d().anahtarlar.size() <= 400
           && d().kayitlar is list && d().skalerler is list
           && d().zaman == request.time
-          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','iade','transfer','stok','uretim'])
+          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','iade','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman'])
           && (!('tur' in d()) || !(d().tur in ['tahsilat','tahsilatCek'])
               || (d().kesik is int && d().kesik >= 0 && d().cariAnahtar in d().anahtarlar
                   && (d().tur == 'tahsilatCek' ? d().kasaAnahtar == null && d().kayitlar.size() >= 1 : d().kasaAnahtar in d().anahtarlar)))
@@ -254,6 +254,12 @@ service cloud.firestore {
         allow create, update: if kayitKol() && uye() && (yazar(domen(L())) || kasaEki())
           && alanlarUygun() && yeniIslem(request.resource.data._op);
         allow delete: if false;
+      }
+
+      // ---- DENETİM: sunucu denetçisinin (Cloud Functions) sonuçları — yalnız yönetici okur, istemci YAZAMAZ ----
+      match /denetim/{id} {
+        allow read: if yonetici();
+        allow write: if false;
       }
 
       // ---- AYAR: tek değerli alanlar ----

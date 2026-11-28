@@ -1,0 +1,82 @@
+// IQ Basics — BULUT 2 · İŞLEM DENETİMİ (saf mantık; tarayıcı, Node ve Cloud Functions'ta aynı kod).
+// Bir işlemin bildirdiği etkiyi (op.etki: anahtar → tamsayı fark), aynı işlemde yazılan KAYITLARDAN yeniden hesaplanan
+// beklenen etkiyle karşılaştırır. Kural dili döngü kuramadığı için satış toplamı ↔ cari, satış kalemleri ↔ stok, kasa ↔ kasa
+// hareketleri eşleşmesi burada (güvenilir sunucuda) denetlenir. Sonuç: 'tamam' | 'uyusmaz' | 'kontrolsuz' (uygulanacak kontrol yok).
+//
+// KONTROLLER
+//  K1 kasa    : her kasa (h|…|bakiye) farkı = işlemdeki kasa hareketlerinin toplamı (giriş +, çıkış −). Uygulamada kasaya giren/çıkan her
+//               para (kasaHareket, tahsilat) hareket kaydı üretir → tür ne olursa olsun geçerli. Açılış bakiyesi (hesapAc) ve silinen hareket hariç.
+//  K2 cari    : tahsilat / ödeme / alım / çek cirosu hareketleri ve yeni satış / iade kayıtlarından cari farkı (TL cari; dövizli cari atlanır).
+//  K3 stok    : yeni satış (−), iade (+, defolu hariç), transfer çıkışı / teslimi; renkli üründe renk adı → renk kimliği ürün kaydından.
+//  K4 tür     : türün dokunamayacağı anahtar (ör. üretimde kasa) ya da açıklanamayan fark.
+import { anahtarCoz, parca } from './cekirdek.mjs';
+
+const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
+const PARA_TURLERI_CARI = ['tahsilat', 'tahsilatCek', 'alim', 'cekCiro', 'satis', 'iade'];
+const varyant = (urun, renkAd) => { const r = ((urun && urun.renkler) || []).find(x => x && typeof x === 'object' && x.ad === renkAd); return r ? (r.rid ? 'r:' + r.rid : 'a:' + r.ad) : 'a:' + renkAd; };
+const renkliMi = (urun) => ((urun && urun.renkler) || []).some(x => x && typeof x === 'object');
+
+// op: { id, tur, etki, parcaSayisi, aciklama } · kayitlar: [{ L, id, j (string | null = mezar | undefined = sonradan değişti) }]
+// bul: { urun(id) → ürün kaydı | null, cari(id) → cari kaydı | null } (işlemdeki kayıtlar önceliklidir)
+export function denetle(op, kayitlar, bul = {}) {
+  const kontrol = [], bulgu = [], atlanan = [];
+  const kay = {}; for (const x of kayitlar || []) { (kay[x.L] = kay[x.L] || []).push(x); }
+  const coz = (x) => { try { return x.j ? JSON.parse(x.j) : null; } catch (e) { return null; } };
+  const liste = (L) => (kay[L] || []).map(coz).filter(Boolean);
+  const urunBul = (id) => liste('urunler').find(u => String(u.id) === String(id)) || (bul.urun ? bul.urun(id) : null);
+  const cariBul = (id) => liste('cariler').find(c => String(c.id) === String(id)) || (bul.cari ? bul.cari(id) : null);
+  const etki = op.etki || {}, tur = op.tur || 'genel';
+  if ((op.parcaSayisi || 1) > 1 || /ilk yükleme/.test(op.aciklama || '')) return { sonuc: 'kontrolsuz', kontrol, bulgu, atlanan: ['toplu yükleme / parçalı işlem'] };
+  if ((kayitlar || []).some(x => x.j === undefined)) atlanan.push('bazı kayıtlar sonradan değişmiş (denetimde kullanılamadı)');
+  const karsilastir = (ad, beklenen, filtre) => { kontrol.push(ad);
+    const anah = new Set([...Object.keys(beklenen), ...Object.keys(etki).filter(filtre)]);
+    for (const k of anah) { const b = beklenen[k] || 0, g = etki[k] || 0; if (b !== g) bulgu.push({ kontrol: ad, anahtar: k, beklenen: b, gercek: g }); } };
+  const ekle = (m, k, v) => { if (v) m[k] = (m[k] || 0) + v; };
+
+  // ---- K1 kasa ----
+  const hareket = kay.hareketler || [];
+  if (tur === 'hesapAc') atlanan.push('K1: açılış bakiyesi hareket üretmez');
+  else if (hareket.some(x => x.j === null)) atlanan.push('K1: işlemde silinen hareket var');
+  else { const b = {}; for (const h of hareket.map(coz).filter(Boolean)) if (h.hesapId != null && (h.yon === 'in' || h.yon === 'out')) ekle(b, `h|${parca(h.hesapId)}|bakiye`, (h.yon === 'in' ? 1 : -1) * kurus(h.tutar));
+    if (Object.keys(b).length || Object.keys(etki).some(k => k[0] === 'h')) karsilastir('K1 kasa = kasa hareketleri', b, k => k[0] === 'h'); }
+
+  // ---- K2 cari ----
+  if (PARA_TURLERI_CARI.includes(tur)) { const b = {}; let dovizli = false;
+    const cariTL = (id) => { const c = cariBul(id); if (c && c.doviz === 'USD') { dovizli = true; return false; } return true; };
+    for (const h of hareket.map(coz).filter(Boolean)) { if (h.cariId == null) continue; if (!cariTL(h.cariId)) continue; const ck = `c|${parca(h.cariId)}|`;
+      if (h.tip === 'tahsilat') { ekle(b, ck + 'bakiye', -kurus((+h.tutar || 0) + (+h.kesik || 0))); ekle(b, ck + 'kesikToplam', kurus(h.kesik)); }
+      else if (h.tip === 'odeme') ekle(b, ck + 'bakiye', -kurus(h.tutar));
+      else if (h.tip === 'alim') ekle(b, ck + 'bakiye', kurus(h.tutar)); }
+    for (const s of liste('satislar')) { if (s.mid == null || s.iptal || !cariTL(s.mid)) continue; const div = +s.satisKur || (s.pb && s.pb !== 'TL' ? null : 1), ck = `c|${parca(s.mid)}|`;   // uygulamadaki satisDiv ile aynı
+      if (div == null) { dovizli = true; continue; }
+      if (tur === 'satis' && s.tip !== 'iade') { ekle(b, ck + 'bakiye', kurus(((+s.tutar || 0) - (+s.odenen || 0) - (+s.kesik || 0)) * div)); ekle(b, ck + 'kesikToplam', kurus((+s.kesik || 0) * div)); }
+      if (tur === 'iade' && s.tip === 'iade' && !s.nakit) ekle(b, ck + 'bakiye', -kurus((+s.tutar || 0) * div)); }
+    if (dovizli) atlanan.push('K2: dövizli cari (bakiyeUSD) — kur nedeniyle atlandı');
+    else karsilastir('K2 cari = hareket/satış kayıtları', b, k => k[0] === 'c'); }
+
+  // ---- K2b çek / POS tahsili ve çek ödemesi: cari YALNIZ çekteki kur farkı kadar değişir ----
+  if (['cekTahsil', 'posTahsil', 'cekOdeme'].includes(tur)) { const b = {};
+    for (const c of liste('cekler')) if (c.kurFarki && c.cariId != null) { const cc = cariBul(c.cariId); if (cc && cc.doviz === 'USD') { atlanan.push('K2b: dövizli cari kur farkı'); continue; } ekle(b, `c|${parca(c.cariId)}|bakiye`, kurus(c.kurFarki)); }
+    karsilastir('K2b cari = çek kur farkı', b, k => k[0] === 'c'); }
+
+  // ---- K3 stok ----
+  const stokBek = {}; let stokVar = false, stokAtla = null;
+  const kalemEtki = (k, isaret, lok) => { const u = urunBul(k.uid); if (!u) { stokAtla = 'ürün kaydı bulunamadı ' + k.uid; return; }
+    if (k.kirik) { stokAtla = 'kırık seri'; return; }
+    if (Array.isArray(k.renkler) && k.renkler.length && renkliMi(u)) for (const rr of k.renkler) ekle(stokBek, `u|${parca(u.id)}|${parca(varyant(u, rr.ad))}|${parca(lok)}`, isaret * binde(rr.mik));
+    else ekle(stokBek, `u|${parca(u.id)}|-|${parca(lok)}`, isaret * binde(k.mik)); };
+  if (tur === 'satis') for (const s of liste('satislar')) if (s.tip !== 'iade' && !s.iptal) { stokVar = true; for (const k of s.kalemler || []) kalemEtki(k, -1, s.lokId); }
+  if (tur === 'iade') for (const s of liste('satislar')) if (s.tip === 'iade' && !s.defolu) { stokVar = true; for (const k of s.kalemler || []) kalemEtki(k, +1, s.lokId); }
+  if (tur === 'transfer') for (const t of liste('transferler')) { if (t.iptal) { stokAtla = 'transfer iptali'; continue; } stokVar = true;
+    for (const k of t.kalemler || []) { const kk = { uid: k.uid, renkler: k.renk ? [{ ad: k.renk, mik: k.adet }] : null, mik: k.adet };
+      if (t.durum === 'yolda') kalemEtki(kk, -1, t.fromLok); else if (t.durum === 'teslim') kalemEtki(kk, +1, t.toLok); } }
+  if (stokAtla) atlanan.push('K3: ' + stokAtla);
+  else if (stokVar) karsilastir('K3 stok = satış/iade/transfer kalemleri', stokBek, k => k[0] === 'u');
+
+  // ---- K4 tür sınırları ----
+  const yasak = { uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], cekTahsil: [], posTahsil: [], cekOdeme: [] }[tur];
+  if (yasak && yasak.length) { kontrol.push('K4 tür sınırı'); for (const k of Object.keys(etki)) if (yasak.includes(k[0])) bulgu.push({ kontrol: 'K4 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: `"${tur}" işlemi bu anahtara dokunamaz` }); }
+  for (const k of Object.keys(etki)) if (!anahtarCoz(k)) bulgu.push({ kontrol: 'anahtar biçimi', anahtar: k, beklenen: 0, gercek: etki[k] });
+
+  return { sonuc: bulgu.length ? 'uyusmaz' : kontrol.length ? 'tamam' : 'kontrolsuz', kontrol, bulgu, atlanan };
+}
