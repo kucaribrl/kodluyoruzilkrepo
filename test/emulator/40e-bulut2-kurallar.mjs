@@ -244,7 +244,9 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   const ie = JSON.stringify({ id: 7101, urun: 'x', duraklar: [{ ad: 'Kesim', fasonId: 9005 }] });
   T('V22 fason takipçi ÜRETİM işlemiyle hammadde düşer ve iş emri kaydı yazar', await uyg(FT, { 'm|7001|-|-': -1000 }, [{ L: 'isemirleri', id: '7101', j: ie }], URT) === 'tamam');
   T('V22 fason takipçi aynı düşümü "genel" türle yapamaz', await uyg(FT, { 'm|7001|-|-': -1000 }) === 'red');
-  T('V23 fason takipçi FASON carisine üretim borcu yazar; MÜŞTERİ carisine yazamaz', await uyg(FT, { 'c|9005|bakiye': 2000 }, [], URT) === 'tamam' && await uyg(FT, { 'c|9001|bakiye': 2000 }, [], URT) === 'red');
+  const IEK = [{ L: 'isemirleri', id: '7101', j: ie }];
+  T('V23 fason takipçi FASON carisine üretim borcunu iş emri kaydıyla yazar; MÜŞTERİ carisine yazamaz', await uyg(FT, { 'c|9005|bakiye': 2000 }, IEK, URT) === 'tamam' && await uyg(FT, { 'c|9001|bakiye': 2000 }, IEK, URT) === 'red');
+  T('V23 fason takipçi İŞ EMRİ KAYDI OLMADAN fason borcu yazamaz (üretim türüyle bile)', await uyg(FT, { 'c|9005|bakiye': 2000 }, [], URT) === 'red');
   T('V24 fason takipçi kendi lokasyonuna (L2) mamul girer; başka lokasyona (L1) giremez; mamul DÜŞEMEZ', await uyg(FT, { 'u|9201|r%3Ar_s|L2': 3000 }, [], URT) === 'tamam'
     && await uyg(FT, { 'u|9201|r%3Ar_s|L1': 3000 }, [], URT) === 'red' && await uyg(FT, { 'u|9201|r%3Ar_s|L2': -1000 }, [], URT) === 'red');
   T('V25 fason takipçi kasaya ve satış kaydına dokunamaz', await uyg(FT, { 'h|9101|bakiye': 100 }, [], URT) === 'red' && await uyg(FT, {}, [{ L: 'satislar', id: 's-x', j: '{"id":"s-x"}' }], URT) === 'red');

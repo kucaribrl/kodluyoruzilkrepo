@@ -60,7 +60,7 @@ const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? {
 const sunucuYaz = async (yol, veri) => (await istek(P.firestore, `${DOK}/${yol}`, 'PATCH', JSON.stringify({ fields: enc(veri).mapValue.fields }))).s === 200;
 const ozetOku = async (k) => { const r = await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent(k)}`); if (r.s !== 200) return 0; const f = JSON.parse(r.b).fields || {}; return f.deger ? +f.deger.integerValue : 0; };
 async function say(kol) { let n = 0, tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/${kol}?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}&mask.fieldPaths=__name__`); if (r.s !== 200) return n; const j = JSON.parse(r.b); n += (j.documents || []).length; if (!j.nextPageToken) return n; tok = j.nextPageToken; } }
-const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L-ana'] } };
+const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L-ana'] }, fason: { e: 'fasontakip@ornek.test', rol: 'fasontakip', lokler: ['L-dep'] } };
 const SIFRE = 'sentetik-parola-123';
 async function kullanicilar() { for (const [ad, k] of Object.entries(KUL)) { const r = await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: k.e, password: SIFRE, returnSecureToken: true }), null);
   k.uid = JSON.parse(r.b).localId; const belge = { rol: k.rol, onay: k.onay !== false, ad: 'Sentetik ' + ad }; if (k.lokler) belge.lokler = k.lokler; if (!k.uid || !(await sunucuYaz('kullanicilar/' + k.uid, belge))) throw new Error('kullanıcı hazırlanamadı ' + ad); } }
@@ -97,6 +97,7 @@ function veri() { const d = JSON.parse(JSON.stringify(SEED)); for (const k of Ob
   d.urunler = [{ id: 9201, ad: 'Sentetik Ürün', kod: 'SNT40', kat: 'Test', birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 10, loklar: { 'L-ana': 10, 'L-dep': 0 },
     renkler: [{ ad: 'Siyah', hex: '#111111', barkod: '8690000000017', rid: RID, stok: 10, loklar: { 'L-ana': 10, 'L-dep': 0 } }], _m: 1790000000000 }];
   d.cariler = [{ id: 9001, ad: 'Sentetik Müşteri A', tip: 'musteri', bakiye: 500 }, { id: 9002, ad: 'Sentetik Müşteri B', tip: 'musteri', bakiye: 300 }];
+  if (globalThis.__fasonVeri) { d.cariler.push({ id: 9005, ad: 'Sentetik Fason', tip: 'fason', bakiye: 0 }); d.hammadde = [{ id: 7001, ad: 'Sentetik Kumaş', kat: 'Kumaş', birim: 'kg', stok: 100, renkler: [], kritik: 0, alis: 50, pb: 'TL' }]; }
   d.hesaplar = [{ id: 9101, ad: 'Nakit Kasa', tur: 'nakit', lokId: 'L-ana', bakiye: 1000 }];
   d.ornek = false; d.canliBulut = true; d.senkronOldu = true; d._tomb = {}; d.kurTarih = Date.now(); d.pin = ''; d.seq = { s: 1000, hr: 1000, c: 9100, u: 9300, cek: 1000 }; return JSON.stringify(d); }
 const SAYFA_HATA = [];
@@ -162,6 +163,25 @@ if (secili('F4')) await tekrarla('F4', 'transfer (gerçek form) iki cihazda çev
   const s = [await ozetOku(RK + 'L-ana'), await ozetOku(RK + 'L-dep'), await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-dep']), await B.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-dep'])];
   const dB = await durum(B); await kapat(A, B);
   return { ok: !!tid && s.join() === '8000,2000,2,2' && dB.b === 0, not: JSON.stringify({ tid, s, dB }) }; });
+
+// ================= F5 fason takipçi GERÇEK uygulamada üretim adımları (kurallar en az yetki) =================
+if (secili('F5')) { globalThis.__fasonVeri = true; const { A, B: F } = await kur('fason'); globalThis.__fasonVeri = false;
+  await A.p.evaluate(() => { const k = db.hammadde.find(h => h.id === 7001); k.stok = 75; db.isemirleri.push({ id: 7101, urun: 'Sentetik Ürün', kod: 'SNT40', urunId: 9201, birim: 'adet', seriAdet: 1, hedef: 10, renkDagilim: [{ ad: 'Siyah', adet: 10 }], kumasId: 7001, kumasTukToplam: 25,
+    duraklar: [{ ad: 'Kesim', fasonId: 9005, ucret: 2, gonderilen: 10, gonderilenRenk: { Siyah: 10 }, gelen: 0, defolu: 0, durum: 'devam', borclandi: false }], malzeme: [], durum: 'devam', tarih: Date.now() }); b2Etiket({ tur: 'uretim', aciklama: 'iş emri' }); save(); }); await sakin(A, F); await bekle(1500);
+  const gor = await F.p.evaluate(() => ({ ie: db.isemirleri.some(i => i.id === 7101), cariler: db.cariler.map(c => c.tip).join(), ham: (db.hammadde[0] || {}).stok, satis: db.satislar.length, kasa: db.hesaplar.length, rol: canliRol(), h: _b2.m.durum().dinleyiciHatalari }));
+  T('F5 fason takipçi iş emrini ve kumaşı görüyor; YALNIZ fason cariyi görüyor; kasa/satış görmüyor; dinleyici hatası yok', gor.ie && gor.cariler === 'fason' && gor.ham === 75 && gor.kasa === 0 && gor.rol === 'fasontakip' && Object.keys(gor.h).length === 0, gor);
+  await F.p.evaluate(() => { durakTeslimAl(7101, 0); $('t-adet').value = '10'; durakTeslimKaydet(7101, 0); try { closeM(); } catch (e) { /* kapalı */ } }); await sakin(F, A); await bekle(1500);
+  const d1 = await durum(F);
+  T('F5 fason takipçinin GERÇEK durak teslimi kurallardan geçti: fason borcu 2 × 10 = 20 TL (sunucu), reddedilen yok', await ozetOku('c|9005|bakiye') === 2000 && d1.r === 0 && d1.h === 0, { d1, c: await ozetOku('c|9005|bakiye') });
+  await F.p.evaluate(() => { isEmriTamamlaGoster(7101); document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el => { el.value = el.getAttribute('data-ad') === 'Siyah' ? '10' : '0'; }); if ($('ta-lok')) $('ta-lok').value = 'L-dep'; isEmriStokla(7101); try { closeM(); } catch (e) { /* kapalı */ } });
+  await sakin(F, A); await bekle(1500); const d2 = await durum(F);
+  T('F5 fason takipçi mamulü KENDİ deposuna (L-dep) girdi: 0 + 10 = 10 (sunucu); yönetici cihazında da 10', await ozetOku(RK + 'L-dep') === 10000 && d2.r === 0 && await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-dep']) === 10, { d2, s: await ozetOku(RK + 'L-dep') });
+  await F.p.evaluate(() => { db.cariler[0].bakiye += 999; b2Etiket({ tur: 'uretim', aciklama: 'yetkisiz deneme' }); save(); }); let d3 = null; for (let i = 0; i < 40 && !(d3 && d3.r); i++) { await bekle(200); d3 = await durum(F); }
+  T('F5 fason takipçinin İŞ EMRİSİZ fason borcu yazma girişimi (üretim türüyle bile) REDDEDİLDİ ve görünür; bulut 20 TL kaldı', d3 && d3.r >= 1 && await ozetOku('c|9005|bakiye') === 2000, d3);
+  const yeniCari = await F.p.evaluate(() => { db.cariler.push({ id: 9009, ad: 'sahte', tip: 'musteri', bakiye: 0 }); save(); return _b2.m.durum().kuyruk.filter(x => x.kayit > 0 && /9009/.test(x.aciklama || '')).length; }); await bekle(800);
+  const sunucudaYok = (await istek(P.firestore, `${KOK}/k_cariler/9009`)).s === 404;
+  T('F5 fason takipçinin yeni müşteri kaydı buluta HİÇ gönderilmez (rol süzgeci) ve sunucuda yok', sunucudaYok, { yeniCari, sunucudaYok });
+  await kapat(A, F); }
 
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));

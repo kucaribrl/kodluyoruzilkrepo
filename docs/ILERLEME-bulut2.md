@@ -99,8 +99,13 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   cari kayıtlarını okur (süzgeçli sorgu, bakiye okunmaz). Kasa, satış, müşteri carisi yok. Bulunan hata: eskiden bu rolün hammadde ve fason
   borcu değişiklikleri buluta HİÇ gitmiyordu (izin tablosu yazmayı engelliyordu, sessizce kayboluyordu); ayrıca cihaz fason carisini
   okuyamadığı için borç hiç hesaplanmıyordu.
+- Fason takipçi fason borcunu YALNIZ aynı işlemde bir iş emri kaydı yazılıyorsa değiştirebilir (kural; tutarın kendisi kurallarca
+  denetlenemez → sunucu denetimi K5 fason üyeliğini denetler; tutar doğrulaması henüz yok). Emülatör 40f F5: gerçek uygulamada fason
+  takipçinin teslimi ve stoklaması kurallardan geçer, iş emrisiz borç girişimi reddedilir, yeni müşteri kaydı buluta hiç gönderilmez.
 - Kısmi uygulama denetimi yönetici dışı rollerde 8 → 12 anahtar (çok renkli iş emri kumaş düşümü 8'i aşabiliyordu).
-- Testler: 46 (CI) 15/15 — iki cihaz çevrimdışı aynı teslim/stoklama/iptal BİR kez; 40e E8 V22–V27 fason takipçi yetkileri (emülatör) 54/54.
+- Testler: 46 (CI) 15/15 — iki cihaz çevrimdışı aynı teslim/stoklama/iptal BİR kez; emülatör 40e 55/55 (V22–V27 fason takipçi),
+  40f 17/17 (F5 gerçek uygulama fason takipçi), 40g 17/17 (bir çalıştırmada Firestore emülatörü başlangıçta çıkış kodu 1 ile kapandı;
+  tek başına yeniden çalıştırmada geçti — emülatör başlangıç kararsızlığı, kod değil).
 - CI #90 başarısızlığı: test 18 (gün sonu) dış ağı engellemiyordu; uygulama açılışta gerçek kuru internetten çekip testin sabit kurunu
   ezdi (ortama bağlı, eskiden beri var olan kararsızlık; benim değişikliğimden DEĞİL). Test 18, 09 ve 15 artık dış ağı engeller.
 
