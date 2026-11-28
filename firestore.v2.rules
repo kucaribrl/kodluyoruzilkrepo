@@ -1,0 +1,269 @@
+// ⚠️ BULUT 2 TASLAĞI — YAYINLANMADI. Bu dosya firestore.rules'un TAMAMI + yeni mimari kuralları (aşağıda "BULUT 2").
+// Gerçek projeye yalnız işletme sahibi, testler geçtikten ve geçiş planı onaylandıktan sonra Console'dan yükler.
+// Emülatör testi: test/emulator/40e-bulut2-kurallar.mjs
+rules_version = '2';
+// IQ Basics — Firestore güvenlik kuralları (Faz 2: gerçek kullanıcı girişi)
+// Firebase Console → Firestore Database → Rules → yapıştır → "Publish".
+//
+// ÖNEMLİ ilk kurulum (tek seferlik):
+//  1) Authentication'da kendine bir hesap oluştur (e-posta+şifre) ve giriş yap.
+//  2) Bu kuralları yayınla. Aşağıdaki sahipMi() e-posta listesinde olan hesap
+//     otomatik yönetici olur — elle belge oluşturmana GEREK YOK.
+//     (İstersen uygulamada Senkron Teşhis → "Bu Hesabı Yönetici Yap" ile
+//      kullanicilar belgen de admin olarak yazılır; katalog yayını için gerekir.)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function girisli() { return request.auth != null; }
+    // İŞLETME SAHİBİ — e-posta ile tanınır. Bu hesap(lar) kullanicilar belgesine
+    // gerek olmadan her zaman yönetici sayılır (ilk kurulum kolaylığı).
+    // Yeni ortak eklemek istersen e-postayı bu listeye ekle.
+    function sahipMi() {
+      return girisli() && request.auth.token.email in ['birol575@hotmail.com'];
+    }
+    function rolu() {
+      return get(/databases/$(database)/documents/kullanicilar/$(request.auth.uid)).data.rol;
+    }
+    function adminMi() {
+      return sahipMi() || (girisli()
+        && exists(/databases/$(database)/documents/kullanicilar/$(request.auth.uid))
+        && rolu() == 'admin');
+    }
+
+    // KULLANICILAR — kimlik + rol
+    match /kullanicilar/{uid} {
+      // Kendi profilini oku; yönetici herkesi okur
+      allow read: if girisli() && (request.auth.uid == uid || adminMi());
+      // Kendi kaydını oluşturur; onaysız + admin OLMADAN (kendini yönetici yapamaz).
+      // İstisna: işletme sahibi (sahipMi) kendi belgesini admin olarak oluşturabilir.
+      // Kendi kaydını yalnız müşteri/fason olarak açabilir; personel rolleri
+      // (ortak/mağaza/depocu/fasontakip) SADECE yönetici tarafından atanır.
+      allow create: if (girisli()
+        && request.auth.uid == uid
+        && request.resource.data.onay == false
+        && request.resource.data.rol in ['musteri','fason'])
+        || (sahipMi() && request.auth.uid == uid);
+      // Sahip kendi belgesini güncelleyebilir; onay / rol / silme yönetici (sahip dahil)
+      allow update, delete: if adminMi() || (sahipMi() && request.auth.uid == uid);
+    }
+
+    // KATALOG — herkes okur, yalnız yönetici yazar
+    match /magaza/{doc} {
+      allow read: if true;
+      allow write: if adminMi();
+    }
+
+    // SİPARİŞLER — giriş yapmış kullanıcı KENDİ adına oluşturur,
+    // kendi siparişini okur; yönetici hepsini okur/günceller.
+    match /siparisler/{id} {
+      // alan tipleri: tutar sayı, kalemler liste, mus metin (istemci belgeyi serbest yazar → en azından tip kapısı)
+      allow create: if girisli() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.tutar is number
+        && request.resource.data.kalemler is list
+        && (!('mus' in request.resource.data) || request.resource.data.mus is string);
+      allow read:   if girisli() && (resource.data.uid == request.auth.uid || adminMi());
+      allow update, delete: if adminMi();
+    }
+
+    // PAZAR ANALİTİĞİ — müşteri KENDİ oturum belgesini yazar (kim neye baktı,
+    // sepete ekledi); yalnız yönetici okur. Oturum id'si belge id'sidir.
+    match /pazarOlay/{sid} {
+      allow create: if girisli() && request.resource.data.kul == request.auth.uid;
+      allow update: if girisli() && resource.data.kul == request.auth.uid;
+      allow read, delete: if adminMi();
+    }
+
+    // MÜŞTERİ ÖZEL VERİ (fiyat/bakiye/geçmiş) — yalnız o müşteri + yönetici (Faz 2b)
+    match /musteri_veri/{uid} {
+      allow read:  if girisli() && (request.auth.uid == uid || adminMi());
+      allow write: if adminMi();
+    }
+
+    // FASON İŞ EMİRLERİ — yalnız o fason (okur+durum günceller) + yönetici (Faz 3)
+    match /fason_isemri/{id} {
+      allow read:   if girisli() && (resource.data.fasonUid == request.auth.uid || adminMi());
+      // fason yalnız durum/teslimAdet/guncelleme alanlarını değiştirebilir (adet/ücret/aktif/fasonUid dokunulmaz)
+      allow update: if adminMi() || (girisli() && resource.data.fasonUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['durum','teslimAdet','guncelleme']));
+      allow create, delete: if adminMi();
+    }
+
+    // CANLI ORTAK VERİ — gerçek zamanlı çok cihaz senkron, ALAN + ROL bazlı izin.
+    // rolu(): kullanicilar/{uid}.rol  → admin | ortak | magaza | depocu
+    // Onaylı mı? — rol yetkileri YALNIZ yönetici onayından sonra geçerli olur
+    function onayliMi() {
+      return exists(/databases/$(database)/documents/kullanicilar/$(request.auth.uid))
+        && get(/databases/$(database)/documents/kullanicilar/$(request.auth.uid)).data.onay == true;
+    }
+    function rolVar(liste){ return sahipMi() || (girisli()
+      && onayliMi()
+      && (rolu() in liste)); }
+    match /isletme/{iid}/veri/stok   { allow read, write: if rolVar(['admin','ortak','magaza','depocu','fasontakip']); }
+    match /isletme/{iid}/veri/cari   { allow read, write: if rolVar(['admin','ortak','magaza']); }
+    match /isletme/{iid}/veri/satis  { allow read, write: if rolVar(['admin','ortak','magaza']); }
+    match /isletme/{iid}/veri/kasa   { allow read, write: if rolVar(['admin','ortak']); }
+    match /isletme/{iid}/veri/cek    { allow read, write: if rolVar(['admin','ortak']); }
+    match /isletme/{iid}/veri/uretim { allow read, write: if rolVar(['admin','ortak','fasontakip']); }
+    // ayar: tüm personel okur (firma/kur/ID sayacı); yazma yönetici+ortak (+ satış yapan mağaza — seq için)
+    match /isletme/{iid}/veri/ayar   {
+      allow read:  if rolVar(['admin','ortak','magaza','depocu','fasontakip']);
+      allow write: if rolVar(['admin','ortak','magaza','fasontakip']);
+    }
+    // yonetim: rol izin matrisi (rolAyar) — tüm personel OKUR, yalnız yönetici+ortak YAZAR
+    // (personel kendi izinlerini genişletemesin diye ayar belgesinden ayrıldı)
+    match /isletme/{iid}/veri/yonetim {
+      allow read:  if rolVar(['admin','ortak','magaza','depocu','fasontakip']);
+      allow write: if rolVar(['admin','ortak']);
+    }
+    // Diğer/yeni alanlar → yalnız yönetici+ortak
+    match /isletme/{iid}/veri/{domen} { allow read, write: if rolVar(['admin','ortak']); }
+
+    // WHATSAPP KUYRUĞU — uygulama mesajı ekler; kullanıcının whatsapp-web.js
+    // sistemi (yönetici hesabıyla) okuyup gönderir ve durumu günceller.
+    // Telefon numarası içerir → dar yetki: yalnız onaylı personel.
+    match /isletme/{iid}/wa_kuyruk/{msgId} {
+      allow create: if rolVar(['admin','ortak','magaza']);
+      allow read, update, delete: if rolVar(['admin','ortak']);
+    }
+
+    // YAZDIRMA KUYRUĞU — telefon/kasa fiş atar, bilgisayardaki "yazıcı ajanı" okuyup basar.
+    // Satış yapan herkes (admin/ortak/mağaza) iş ekler; ajan (yönetici hesabı) okur/günceller/siler.
+    match /isletme/{iid}/yazdirma/{jobId} {
+      allow read, update, delete: if rolVar(['admin','ortak']);
+      allow create: if rolVar(['admin','ortak','magaza']);
+    }
+      // =====================================================================================================
+    // BULUT 2 (yeni mimari) — her kayıt ayrı belge, sayaçlar artışla değişen özet, her eylem DEĞİŞMEZ işlem.
+    // Yollar: isletme/{iid}/islemler/{id} · ozet/{anahtar} · k_{liste}/{id} · ayar/{alan}
+    // DEĞİŞMEZLER (sunucu tarafında, istemciye güvenmeden):
+    //  1) İşlem belgesi yalnız BİR KEZ oluşturulur, değiştirilemez, silinemez → aynı işlem iki kez uygulanamaz.
+    //  2) Özet (bakiye/stok) YALNIZ aynı toplu yazımda yeni oluşturulan işlemin "etki" değeri kadar değişir
+    //     (deger_yeni == deger_eski + etki[anahtar]); işlemsiz bakiye/stok değişikliği REDDEDİLİR.
+    //  3) Kayıt ve ayar belgeleri de yalnız yeni bir işlemle birlikte (_op) değişir → her değişiklik izlenebilir.
+    //  4) İşlemin ilk 8 anahtarının özet belgesi aynı yazımda güncellenmiş olmalı (kısmi uygulama engeli).
+    //     Daha büyük işlemler (toplu yükleme) yalnız yönetici + ortak rolündedir; tam denetim için sunucu katmanı gerekir.
+    // Rol: kullanicilar/{uid}.rol (onay==true); isteğe bağlı kullanicilar/{uid}.lokler = [lokasyon kimlikleri]
+    //      (yoksa bütün lokasyonlar). Mağaza / depocu yalnız kendi lokasyonlarının stok ve kasasını değiştirir.
+    match /isletme/{iid} {
+      function kulBelge() { return get(/databases/$(database)/documents/kullanicilar/$(request.auth.uid)).data; }
+      function rolAd() { return sahipMi() ? 'admin' : kulBelge().rol; }
+      function uye() { return sahipMi() || (girisli() && onayliMi() && kulBelge().rol in ['admin','ortak','magaza','depocu','fasontakip']); }
+      function yonetici() { return uye() && rolAd() in ['admin','ortak']; }
+      function lokIzin(lk) { return yonetici() || !('lokler' in kulBelge()) || lk in kulBelge().lokler; }
+      function domen(L) {
+        return L in ['urunler','hammadde','malSiparis','malKat','transferler'] ? 'stok'
+          : L == 'cariler' ? 'cari'
+          : L in ['hesaplar','hareketler','ortakHarcama','gunSonu','poslar'] ? 'kasa'
+          : L in ['satislar','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'] ? 'satis'
+          : L == 'cekler' ? 'cek'
+          : L in ['isemirleri','maliyetler'] ? 'uretim'
+          : L == 'rolAyar' ? 'yonetim' : 'ayar';
+      }
+      function okur(d) { return yonetici()
+        || (rolAd() == 'magaza' && d in ['stok','cari','satis','ayar','yonetim'])
+        || (rolAd() == 'depocu' && d in ['stok','ayar','yonetim'])
+        || (rolAd() == 'fasontakip' && d in ['stok','uretim','ayar','yonetim']); }
+      function yazar(d) { return yonetici()
+        || (rolAd() == 'magaza' && d in ['stok','cari','satis','ayar'])
+        || (rolAd() == 'depocu' && d == 'stok')
+        || (rolAd() == 'fasontakip' && d in ['uretim','ayar']); }
+      function islemYolu(id) { return /databases/$(database)/documents/isletme/$(iid)/islemler/$(id); }
+      // Bu yazımla birlikte YENİ oluşturulan, bu kullanıcıya ait işlem
+      function yeniIslem(id) { return id is string && !exists(islemYolu(id)) && existsAfter(islemYolu(id)) && getAfter(islemYolu(id)).data.kul == request.auth.uid; }
+
+      // İşletme kök belgesi (yalnız okunur; bilgi amaçlı)
+      allow read: if uye();
+      allow write: if false;
+
+      // ---- İŞLEMLER: değişmez hareket defteri ----
+      match /islemler/{id} {
+        function d() { return request.resource.data; }
+        function yazildi(a, i) { return a.size() <= i || getAfter(/databases/$(database)/documents/isletme/$(iid)/ozet/$(a[i])).data.son == id; }
+        // olmayan işlemi sorgulamak serbest (yeniden gönderim sonrası "uygulandı mı?" denetimi); var olanı yalnız sahibi ve yönetici okur
+        allow read: if uye() && (yonetici() || resource == null || resource.data.kul == request.auth.uid);
+        allow create: if uye() && d().id == id && d().kul == request.auth.uid
+          && d().etki is map && d().anahtarlar is list
+          && d().anahtarlar.size() == d().etki.size() && d().etki.keys().hasAll(d().anahtarlar)
+          && (d().anahtarlar.size() <= 8 || yonetici()) && d().anahtarlar.size() <= 400
+          && d().kayitlar is list && d().skalerler is list
+          && d().zaman == request.time
+          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','iade','transfer','stok','uretim'])
+          && (!('tur' in d()) || !(d().tur in ['tahsilat','tahsilatCek'])
+              || (d().kesik is int && d().kesik >= 0 && d().cariAnahtar in d().anahtarlar
+                  && (d().tur == 'tahsilatCek' ? d().kasaAnahtar == null && d().kayitlar.size() >= 1 : d().kasaAnahtar in d().anahtarlar)))
+          && yazildi(d().anahtarlar, 0) && yazildi(d().anahtarlar, 1) && yazildi(d().anahtarlar, 2) && yazildi(d().anahtarlar, 3)
+          && yazildi(d().anahtarlar, 4) && yazildi(d().anahtarlar, 5) && yazildi(d().anahtarlar, 6) && yazildi(d().anahtarlar, 7);
+        allow update, delete: if false;
+      }
+
+      // ---- ÖZET: bakiye ve stok sayaçları (tamsayı: kuruş / binde bir adet) ----
+      // c|{cari}|{alan} · h|{hesap}|bakiye · u|{ürün}|{varyant}|{lok} · m|{hammadde}|{varyant}|{lok}   (t = anahtarın ilk harfi)
+      match /ozet/{k} {
+        function p() { return k.split('[|]'); }
+        function turDomen(t) { return t == 'c' ? 'cari' : t == 'h' ? 'kasa' : t in ['u','m'] ? 'stok' : 'yok'; }
+        function ozetDomen() { return turDomen(p()[0]); }
+        function anahtarYetki() {
+          return yonetici()
+            || (p()[0] == 'c' && rolAd() == 'magaza')
+            || (p()[0] == 'h' && rolAd() == 'magaza' && lokIzin(get(/databases/$(database)/documents/isletme/$(iid)/k_hesaplar/$(p()[1])).data.q_lokId))
+            || (p()[0] == 'u' && rolAd() in ['magaza','depocu'] && p().size() == 4 && p()[3] != '-' && lokIzin(p()[3]))
+            || (p()[0] == 'm' && rolAd() in ['depocu','fasontakip']);
+        }
+        function onceki() { return resource == null ? 0 : resource.data.deger; }
+        function op() { return getAfter(islemYolu(request.resource.data.son)).data; }
+        function fark() { return request.resource.data.deger - onceki(); }
+        // PARA KURALI (yönetici + ortak dışındaki roller): bakiye farkı işlemin TÜRÜYLE tutarlı olmalı — istemcinin
+        // hesapladığı değere değil, aynı işlemdeki ÖTEKİ anahtarın farkına göre sunucuda denetlenir.
+        //  • kasa (h) yalnız tahsilat / satışta ARTAR; tahsilatta kasa artışı = cari düşüşü − kesik
+        //  • cari bakiye yalnız tahsilatla AZALIR (kasa artışıyla eşleşmeli) ya da çek/POS tahsilatında (çek kaydıyla, kasa yok)
+        //  • kesikToplam yalnız tahsilattaki kesik kadar (ya da satışta) artar · bakiyeUSD yalnız artar (satış)
+        //  • iade / satış düzeltmesi / ödeme gibi cariyi AZALTAN diğer işlemler yalnız yönetici + ortak rolündedir
+        function paraKurali() {
+          return yonetici()
+            || (p()[0] == 'h' && op().tur in ['tahsilat','satis'] && fark() > 0
+                && (op().tur != 'tahsilat' || (op().kasaAnahtar == k && op().etki[op().cariAnahtar] == -(fark() + op().kesik))))
+            || (p()[0] == 'c' && p()[2] == 'bakiye' && (fark() > 0
+                || (op().tur == 'tahsilat' && op().cariAnahtar == k && op().kasaAnahtar != null && op().etki[op().kasaAnahtar] == -fark() - op().kesik)
+                || (op().tur == 'tahsilatCek' && op().cariAnahtar == k && op().kasaAnahtar == null)))
+            || (p()[0] == 'c' && p()[2] == 'kesikToplam' && ((op().tur in ['tahsilat','tahsilatCek'] && fark() == op().kesik) || (op().tur == 'satis' && fark() > 0)))
+            || (p()[0] == 'c' && p()[2] == 'bakiyeUSD' && fark() > 0)
+            || p()[0] in ['u','m'];
+        }
+        // okuma belgedeki t alanına göre (sorgular where('t','in',[…]) ile rolün türlerine sınırlanır)
+        allow read: if uye() && okur(turDomen(resource.data.t));
+        allow create, update: if uye() && ozetDomen() != 'yok' && anahtarYetki()
+          && request.resource.data.keys().hasOnly(['deger','son','t','z']) && request.resource.data.t == p()[0] && request.resource.data.z == request.time
+          && request.resource.data.deger is int
+          && yeniIslem(request.resource.data.son)
+          && request.resource.data.deger == onceki() + getAfter(islemYolu(request.resource.data.son)).data.etki[k]
+          && paraKurali();
+        allow delete: if false;
+      }
+
+      // ---- KAYITLAR: her kayıt kendi belgesi (j = kayıt JSON'u, sayaç alanları HARİÇ) ----
+      match /{kol}/{id} {
+        function L() { return kol.split('_')[1]; }
+        function kayitKol() { return kol.matches('k_[A-Za-z]+'); }
+        function alanlarUygun() { return request.resource.data.z == request.time && request.resource.data.keys().hasOnly(['j','_op','_m','_s','z',
+          'q_cariId','q_mid','q_tarih','q_lokId','q_tip','q_tur','q_durum','q_hesapId','q_urunId','q_iptal'])
+          && (request.resource.data.j == null || (request.resource.data.j is string && request.resource.data.j.size() < 1000000)); }
+        // Mağaza kasaya ait hareket / çek kaydını yalnız OLUŞTURABİLİR (tahsilat), düzenleyemez
+        function kasaEki() { return rolAd() == 'magaza' && L() in ['hareketler','cekler'] && resource == null; }
+        // Mağaza kasa HESAP LİSTESİNİ (ad, lokasyon) okur — bakiye ayrı özet belgesinde olduğundan görmez; tahsilatta hesap seçebilsin
+        allow read: if kayitKol() && uye() && (okur(domen(L())) || (L() == 'hesaplar' && rolAd() == 'magaza'));
+        allow create, update: if kayitKol() && uye() && (yazar(domen(L())) || kasaEki())
+          && alanlarUygun() && yeniIslem(request.resource.data._op);
+        allow delete: if false;
+      }
+
+      // ---- AYAR: tek değerli alanlar ----
+      match /ayar/{ad} {
+        allow read: if uye();
+        allow create, update: if uye() && (ad == 'rolAyar' ? yonetici() : yazar('ayar'))
+          && request.resource.data.keys().hasOnly(['j','_op','_m','z']) && request.resource.data.z == request.time && request.resource.data.j is string
+          && yeniIslem(request.resource.data._op);
+        allow delete: if false;
+      }
+    }
+  }
+}
