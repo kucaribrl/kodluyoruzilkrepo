@@ -25,12 +25,13 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v181)
-- CI (bellek sunucusu / gerçek index.html): 40 çekirdek 53/53 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
-  44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22.
-- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 62/62 (E10 eski yolların kapatılması dahil) ·
-  40f gerçek uygulama 21/21 (F6 Storage dahil) · 40g Cloud Functions 28/28 (G4 eski yol denetimi dahil).
-- Eski paket 01–39: 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti; 30 T34 ve 38 R10 sürüm beklentisi 181'e
+## Testler (son sonuç, v182)
+- CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
+  44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62.
+- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 62/62 · 40f gerçek uygulama 21/21 · 40g Cloud Functions 32/32 (G10 satış).
+  Not: 40g'nin ilk koşusu sıralı gönderim değişikliğinin kuyruk dışı (doğrudan) gönderimi yok saydığını yakaladı (G6, G8, G10 sahte işlem
+  testleri) — düzeltildi, test 40 C16 eklendi, yeniden koşu 32/32.
+- Eski paket 01–39: 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti; 30 T34 ve 38 R10 sürüm beklentisi 182'ye
   güncellendi (her sürümde yapılan güncelleme).
 
 ## Uygulamaya bağlama (index.html v176)

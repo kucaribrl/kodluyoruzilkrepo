@@ -228,6 +228,16 @@ async function ikiCihaz() { const s = bellekSunucu(); const A = cihaz(s, 'A'); a
   T('C15 artımlı yakalamalı iki cihaz 60 rastgele tahsilat/satış: sunucu = A = B (bakiye, kasa, stok) ve işlem toplamı = özet', dg.tamam && esit && stok && A.m.durum().beklemedeOzet === 0, { dg: dg.tamam, esit, stok, a: A.db.cariler.map(x => x.bakiye), b: B.db.cariler.map(x => x.bakiye) });
 }
 
+// ================= 5f) güvenilir sunucu kipinde işlemler SIRAYLA gönderilir (önceki halle denetim ardışık değişiklikleri ters sırada görmesin) =================
+{ const s = bellekSunucu(); const ic = s.istemci(); let ucus = 0, enCok = 0; const sira = [];
+  const adaptor = { ...ic, yerelTelafi: false, uygula: async (op) => { ucus++; enCok = Math.max(enCok, ucus); sira.push(op.aciklama); await bekle(op.aciklama === 'ilk' ? 30 : 5); const r = await ic.uygula(op); ucus--; return r; } };
+  const db = veri(); const m = motorOlustur({ adaptor, depo: bellekDepo(), cihaz: 'S', kul: 'uid-S', alanlar: ALANLAR, dbAl: () => db }); await m.baslat({ mod: 'yukle' }); await bekle(80); sira.length = 0; enCok = 0;
+  for (const a of ['ilk', 'ikinci', 'ucuncu']) { db.cariler[0].bakiye += 1; m.yakala(a); }
+  for (let i = 0; i < 40 && m.durum().bekleyen; i++) await bekle(20);
+  const dis = await m.gonder({ id: 'dogrudan-1', grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: 'uid-S', cihaz: 'S', tarih: 1, aciklama: 'dogrudan', etki: { 'c|9002|bakiye': 100 }, anahtarlar: ['c|9002|bakiye'], kayitlar: [], skalerler: [], tur: 'genel' });
+  T('C16 sunucu kipi: aynı anda en çok 1 işlem uçuşta, sıra korunur (ilk → ikinci → üçüncü); kuyruk dışı doğrudan gönderim de sonuç döner', enCok === 1 && sira.slice(0, 3).join() === 'ilk,ikinci,ucuncu' && dis && dis.sonuc === 'tamam' && sOzet(s, 'c|9001|bakiye') === 50300, { enCok, sira, dis, v: sOzet(s, 'c|9001|bakiye') });
+}
+
 // ================= 5b) ayar birleştirme kancası: sayaç geri gitmez =================
 { const s = bellekSunucu(); const max = (ad, y, g) => ad === 'kurUSD' && typeof y === 'number' ? Math.max(y, g) : g;
   const A = cihaz(s, 'A'); A.m = motorOlustur({ adaptor: A.adaptor, depo: A.depo, cihaz: 'A', kul: 'uid-A', alanlar: ALANLAR, dbAl: () => A.db, kancalar: { skalerBirlestir: max } }); await A.m.baslat(); await sakin();
