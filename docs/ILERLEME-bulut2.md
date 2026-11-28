@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v179
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v180
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -108,6 +108,25 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   tek başına yeniden çalıştırmada geçti — emülatör başlangıç kararsızlığı, kod değil).
 - CI #90 başarısızlığı: test 18 (gün sonu) dış ağı engellemiyordu; uygulama açılışta gerçek kuru internetten çekip testin sabit kurunu
   ezdi (ortama bağlı, eskiden beri var olan kararsızlık; benim değişikliğimden DEĞİL). Test 18, 09 ve 15 artık dış ağı engeller.
+
+## Güvenilir sunucu işlem katmanı (v180)
+- `functions/index.js → islemUygula` (callable, YAYINLANMADI): istemci işlemi tek Firestore TRANSACTION içinde uygulanır:
+  aynı kimlik varsa "zaten" → kullanıcı rolü + kayıtların ÖNCEKİ hali + kasa/cari/ürün belgeleri okunur → `js/bulut2/yetki.mjs`
+  (kuralların JS karşılığı) + `denetim.mjs` (önceki halle kesin K7/K8) → biri tutmazsa HİÇBİR ŞEY yazılmaz → işlem + özet artışları +
+  kayıtlar + ayarlar + denetim belgesi atomik yazılır. Sonradan uyarı değil, ÖNCEDEN ret.
+- Kip: işletme belgesinde `sunucuZorunlu: true` (yalnız sahip Console'dan açar) → kurallar istemcinin doğrudan işlem yazmasını reddeder
+  (yönetici dahil); uygulama işletme belgesini okuyup (çevrimdışıysa son bilinen değer) adaptörü sunucu kipine alır.
+- Çevrimdışı: işlem uygulamanın kalıcı kuyruğunda bekler, bağlantı gelince (ve `online` olayında) AYNI kimlikle gönderilir; ikinci gönderim
+  "zaten". Sunucu kipinde SDK gecikme telafisi olmadığından motor bekleyen işlemlerin farkını gelen özetlerin üstüne ekler ve bekleyen
+  kayıtları gelen eski sürümle ezmez. Ret ya da başka cihazca uygulanmış kimlikte etkilenen belgeler sunucudan yeniden okunur
+  (`yenidenOku`); rolün okuyamadığı özetlerde retten sonra yerel fark geri alınır.
+- K7 (önceki halle, kesin): fason borcu farkı = durak borç farkı; borç = ücret × gelen × çarpan; gelen artışı = yeni teslimler; gelen yalnız
+  defolu iadede azalır; fason takipçi ücreti değiştiremez. K8: defolu iadede mamul düşümü = iade kaydı (stokDus), kasa/hammadde yok.
+- Yeni akışlar: **fason ödemesi** (kaydetOdeme, fason cari → `fasonOdeme`), **fasona defolu iade** (uretimDetay → "↩️ Fasona defolu iade";
+  gelen ve borç düşer, isteğe bağlı mamul stoktan çıkar; `fdi-{ie}-{durak}-{sıra}` kimliği → iki cihazda bir kez).
+- Testler: 40g (emülatör, Functions) 26/26 — G5 sunucu kipi + gerçek tahsilat + doğrudan yazım reddi · G6 gerçek fason teslimi kabul,
+  şişirilmiş fason borcu RED (hiçbir şey yazılmaz) · G7 iki cihaz çevrimdışı aynı teslim → bir kez · G8 gerçek defolu iade, stoğu düşmeyen
+  sahte iade RED · G9 fason ödemesi. Test 46 (CI) 18/18 — defolu iade ve fason ödemesi iki cihaz.
 
 ## Bilinen sınırlar (bilerek)
 - Satışın kalem toplamı ↔ cari etkisi, stok etkisinin satış kalemleriyle eşleşmesi kurallarla denetlenemez (kural dilinde döngü yok):

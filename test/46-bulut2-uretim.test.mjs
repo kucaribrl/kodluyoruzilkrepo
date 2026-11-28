@@ -100,6 +100,18 @@ await agKes(A); await agKes(F); await stokla(A, 7101, 'L-dep'); await stokla(F, 
 const st = [sunucu.ozet.get(RL('L-dep')) || 0, await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-dep']), await F.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-dep']), await A.p.evaluate(() => JSON.stringify(db.isemirleri.find(i => i.id === 7101).stokGiris && db.isemirleri.find(i => i.id === 7101).stokGiris.satirlar))];
 if (process.env.IQ_TANI) for (const C of [A, F]) console.log('TANI', C.ad, JSON.stringify(C.ops.filter(o => /Mamul|uretim/.test(o.aciklama || '') || o.tur === 'uretim').slice(-3).map(o => ({ id: o.id, a: o.aciklama, e: o.etki }))));
 T('Ü4 aynı iş emri iki cihazda (çevrimdışı) stoklandı → mamul BİR kez: depo 20 + 10 = 30 (iki cihazın işlem kimliği aynı: ies-7101); stok giriş kaydı izlenebilir', st[0] === 30000 && st[1] === 30 && st[2] === 30 && st[3] === '[{"ad":"Siyah","adet":10}]', st);
+// 4b) fasona defolu iade — iki cihaz çevrimdışı AYNI iade (gerçek durakDefoIade + durakDefoIadeKaydet) → BİR kez
+const iade = (C) => C.p.evaluate(() => { durakDefoIade(7101, 0); $('fdi-adet').value = '2'; if ($('fdi-stok')) $('fdi-stok').checked = true; durakDefoIadeKaydet(7101, 0); try { closeM(); } catch (e) { /* kapalı */ } });
+await agKes(A); await agKes(F); await iade(A); await iade(F); await agAc(A); await sakin(A); await agAc(F); await sakin(A, F); await bekle(300);
+const di = [sunucu.ozet.get('c|9005|bakiye') || 0, sunucu.ozet.get(RL('L-dep')) || 0, await A.p.evaluate(() => db.isemirleri.find(i => i.id === 7101).duraklar[0].gelen), await F.p.evaluate(() => db.isemirleri.find(i => i.id === 7101).duraklar[0].defoIadeler.length)];
+T('Ü4b aynı fasona defolu iade iki cihazda (çevrimdışı) → BİR kez: kesim borcu 20 − 2×2 = 16 TL; depo 30 − 2 = 28; gelen 8; iade kaydı 1', di.join() === '1600,28000,8,1', di);
+const iOp = [...A.ops, ...F.ops].find(o => o.tur === 'fasonIade'); const ri = den(iOp);
+T('Ü4b defolu iade işlemi "fasonIade" türüyle; denetim K8 (mamul düşümü = iade kaydı) tamam', iOp && ri.sonuc === 'tamam' && ri.kontrol.some(k => k.startsWith('K8')), ri);
+// 4c) fason ödemesi
+await A.p.evaluate(() => { formOdeme(9005); $('o-t').value = '10'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(9005); }); await sakin(A, F);
+const fo = [...A.ops].reverse().find(o => o.tur === 'fasonOdeme');
+T('Ü4c fason ödemesi "fasonOdeme" türüyle: borç 16 − 10 = 6 TL, kasa −10; denetim K1 + K2 tamam', fo && den(fo).sonuc === 'tamam' && sunucu.ozet.get('c|9005|bakiye') === 600 && sunucu.ozet.get('h|9101|bakiye') === 99000, { tur: fo && fo.tur, r: fo && den(fo), c: sunucu.ozet.get('c|9005|bakiye'), h: sunucu.ozet.get('h|9101|bakiye') });
+
 // 5) ayrı iş emrinin iptali — iki cihazda
 await isEmriAc(A, 7102, 15); await sakin(A, F); await agKes(A); await agKes(F);
 for (const C of [A, F]) await C.p.evaluate(() => { isEmriIptal(7102); if ($('kk-txt')) $('kk-txt').value = 'SİL'; kritikOnayla(); });

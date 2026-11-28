@@ -8,13 +8,15 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { denetle } from './bulut2/denetim.mjs';
-import { dogrula } from './bulut2/cekirdek.mjs';
+import { dogrula, SORGU_ALAN, anahtarCoz } from './bulut2/cekirdek.mjs';
+import { islemYetkisi } from './bulut2/yetki.mjs';
 
 initializeApp(); const vt = getFirestore();
 const BOLGE = 'europe-west1';
 
 export const islemDenetle = onDocumentCreated({ document: 'isletme/{iid}/islemler/{id}', region: BOLGE }, async (ev) => {
   const op = ev.data && ev.data.data(); if (!op) return;
+  if (op.sunucu === true) return;   /* islemUygula ile uygulanan işlem zaten ÖNCEDEN denetlendi (denetim belgesi yazıldı) */
   const kok = vt.collection('isletme').doc(ev.params.iid);
   // İşlemin yazdığı kayıtlar: belge HÂLÂ bu işlemin sürümüyse kullanılır (sonradan değiştiyse "atlandı")
   const kayitlar = await Promise.all((op.kayitlar || []).map(async (yol) => { const i = yol.indexOf('/'); const L = yol.slice(0, i), id = yol.slice(i + 1);
@@ -29,6 +31,64 @@ export const islemDenetle = onDocumentCreated({ document: 'isletme/{iid}/islemle
   const r = denetle(op, kayitlar, { urun: (id) => U[String(id)] || null, cari: (id) => Cr[String(id)] || null });
   await kok.collection('denetim').doc(ev.params.id).set({ islem: ev.params.id, tur: op.tur || 'genel', kul: op.kul || null, cihaz: op.cihaz || null, aciklama: op.aciklama || '',
     sonuc: r.sonuc, kontrol: r.kontrol, bulgu: r.bulgu.slice(0, 50), atlanan: r.atlanan, z: FieldValue.serverTimestamp() });
+});
+
+// ===================================================================================================================
+// islemUygula — GÜVENİLİR İŞLEM KATMANI. İstemci işlemi doğrudan yazmaz; bu fonksiyon TEK Firestore transaction'ı içinde:
+//  1) aynı kimlik varsa "zaten" (tekrar gönderim / ikinci cihaz) · 2) kullanıcı rolü + kayıtların ÖNCEKİ hali + yardımcı belgeler okunur
+//  3) yetki (js/bulut2/yetki.mjs = kuralların karşılığı) ve içerik denetimi (denetim.mjs, önceki halle K7/K8 kesin) — biri tutmazsa HİÇBİR ŞEY yazılmaz
+//  4) işlem + özet artışları + kayıtlar + ayarlar + denetim belgesi atomik yazılır.
+// İşletme belgesinde sunucuZorunlu=true iken kurallar istemcinin doğrudan yazmasını reddeder (firestore.v2.rules) → kritik yazımın tek yolu burası.
+// Çevrimdışı: istemci işlemi kendi kalıcı kuyruğunda tutar, bağlantı gelince AYNI kimlikle gönderir (idempotent).
+const kayitBelgesi = (x, opId, m) => { if (x.j == null) return { j: null, _s: true, _op: opId, _m: m, z: FieldValue.serverTimestamp() };
+  const d = { j: x.j, _op: opId, _m: m, z: FieldValue.serverTimestamp() }; let r = null; try { r = JSON.parse(x.j); } catch (e) { /* düz metin */ }
+  if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a]; return d; };
+function islemSekli(op) { const h = [];
+  if (!op || typeof op.id !== 'string' || !/^[A-Za-z0-9%._~-]{1,200}$/.test(op.id)) h.push('kimlik');
+  if (!op || typeof op.etki !== 'object' || !Array.isArray(op.anahtarlar) || !Array.isArray(op.kayitlar) || !Array.isArray(op.skalerler)) h.push('biçim');
+  else { if (1 + op.anahtarlar.length + op.kayitlar.length + op.skalerler.length > 480) h.push('çok büyük');
+    for (const x of op.kayitlar) if (!x || typeof x.L !== 'string' || !/^[A-Za-z]+$/.test(x.L) || x.id == null || (x.j != null && (typeof x.j !== 'string' || x.j.length > 1000000))) { h.push('kayıt biçimi'); break; }
+    for (const x of op.skalerler) if (!x || typeof x.ad !== 'string' || typeof x.j !== 'string') { h.push('ayar biçimi'); break; } }
+  return h; }
+export const islemUygula = onCall({ region: BOLGE }, async (req) => {
+  if (!req.auth) throw new HttpsError('unauthenticated', 'giriş gerekli');
+  const op = req.data && req.data.op; const sekil = islemSekli(op); if (sekil.length) return { sonuc: 'red', kod: 'invalid-argument', ihlal: sekil };
+  const iid = String((req.data && req.data.iid) || 'iqbasics').replace(/[^A-Za-z0-9_-]/g, '');
+  const kok = vt.collection('isletme').doc(iid);
+  return vt.runTransaction(async (tx) => {
+    const iref = kok.collection('islemler').doc(op.id);
+    if ((await tx.get(iref)).exists) return { sonuc: 'zaten' };
+    const ks = await tx.get(vt.collection('kullanicilar').doc(req.auth.uid)); const k = ks.exists ? { uid: req.auth.uid, ...ks.data() } : { uid: req.auth.uid };
+    // kayıtların ÖNCEKİ hali + yardımcı belgeler (hesap lokasyonu, cari tipi, ürün renkleri)
+    const once = {}; const kref = op.kayitlar.map(x => kok.collection('k_' + x.L).doc(String(x.id)));
+    const ksnap = kref.length ? await tx.getAll(...kref) : [];
+    ksnap.forEach((sn, n) => { const x = op.kayitlar[n]; let v = null; if (sn.exists && sn.data().j) { try { v = JSON.parse(sn.data().j); } catch (e) { v = null; } } (once[x.L] = once[x.L] || {})[String(x.id)] = v; });
+    const sonra = (L, id) => { const x = op.kayitlar.find(y => y.L === L && String(y.id) === String(id)); if (!x || x.j == null) return undefined; try { return JSON.parse(x.j); } catch (e) { return undefined; } };
+    const gerek = { hesaplar: new Set(), cariler: new Set(), urunler: new Set() };
+    for (const a of op.anahtarlar.map(anahtarCoz).filter(Boolean)) if (a.L === 'hesaplar' || a.L === 'cariler') gerek[a.L].add(String(a.id));   /* kasa lokasyonu, cari tipi */
+    for (const x of op.kayitlar) { if (x.j == null) continue; let r; try { r = JSON.parse(x.j); } catch (e) { continue; }
+      for (const kk of r.kalemler || []) if (kk && kk.uid != null) gerek.urunler.add(String(kk.uid)); if (r.urunId != null) gerek.urunler.add(String(r.urunId));
+      for (const a of ['mid', 'cariId', 'ciroCariId']) if (r[a] != null) gerek.cariler.add(String(r[a]));
+      for (const d of r.duraklar || []) { if (d.fasonId != null) gerek.cariler.add(String(d.fasonId)); if (d.borcFasonId != null) gerek.cariler.add(String(d.borcFasonId)); } }
+    for (const L of ['isemirleri']) for (const id of Object.keys(once[L] || {})) { const o = once[L][id]; for (const d of (o && o.duraklar) || []) { if (d.fasonId != null) gerek.cariler.add(String(d.fasonId)); if (d.borcFasonId != null) gerek.cariler.add(String(d.borcFasonId)); } }
+    const yukle = async (L) => { const ids = [...gerek[L]]; const m = {}; if (!ids.length) return m; const sn = await tx.getAll(...ids.map(id => kok.collection('k_' + L).doc(id)));
+      sn.forEach((x, n) => { if (x.exists && x.data().j) { try { m[ids[n]] = JSON.parse(x.data().j); } catch (e) { /* bozuk */ } } }); return m; };
+    const [H, Cr, U] = [await yukle('hesaplar'), await yukle('cariler'), await yukle('urunler')];
+    const kayitBul = (L, M) => (id) => { const s = sonra(L, id); return s !== undefined ? s : (M[String(id)] || null); };
+    const ihlal = islemYetkisi(op, k, { hesapLok: (id) => (kayitBul('hesaplar', H)(id) || {}).lokId, cariTip: (id) => (kayitBul('cariler', Cr)(id) || {}).tip, kayitVar: (L, id) => !!(once[L] || {})[String(id)] });
+    if (ihlal.length) return { sonuc: 'red', kod: 'permission-denied', ihlal: ihlal.slice(0, 20) };
+    const r = denetle(op, op.kayitlar.map(x => ({ L: x.L, id: String(x.id), j: x.j })), { urun: kayitBul('urunler', U), cari: kayitBul('cariler', Cr), rol: k.rol }, once);
+    if (r.sonuc === 'uyusmaz') return { sonuc: 'red', kod: 'denetim', bulgu: r.bulgu.slice(0, 20) };
+    // ---- atomik uygulama ----
+    tx.create(iref, { id: op.id, grup: op.grup || op.id, parca: op.parca || 1, parcaSayisi: op.parcaSayisi || 1, surum: op.surum || 1, kul: req.auth.uid, cihaz: op.cihaz || null, tarih: op.tarih || null,
+      aciklama: String(op.aciklama || '').slice(0, 200), lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar, tur: op.tur || 'genel', kesik: op.kesik || 0, cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null,
+      kayitlar: op.kayitlar.map(x => x.L + '/' + x.id), skalerler: op.skalerler.map(x => x.ad), zaman: FieldValue.serverTimestamp(), sunucu: true, denetim: r.sonuc });
+    for (const [key, d] of Object.entries(op.etki)) tx.set(kok.collection('ozet').doc(key), { deger: FieldValue.increment(d), son: op.id, t: key[0], z: FieldValue.serverTimestamp() }, { merge: true });
+    for (const x of op.kayitlar) tx.set(kok.collection('k_' + x.L).doc(String(x.id)), kayitBelgesi(x, op.id, op.tarih || null));
+    for (const x of op.skalerler) tx.set(kok.collection('ayar').doc(x.ad), { j: x.j, _op: op.id, _m: op.tarih || null, z: FieldValue.serverTimestamp() });
+    tx.set(kok.collection('denetim').doc(op.id), { islem: op.id, tur: op.tur || 'genel', kul: req.auth.uid, cihaz: op.cihaz || null, aciklama: String(op.aciklama || '').slice(0, 200), sonuc: r.sonuc, kontrol: r.kontrol, bulgu: [], atlanan: r.atlanan, sunucu: true, z: FieldValue.serverTimestamp() });
+    return { sonuc: 'tamam', denetim: r.sonuc };
+  });
 });
 
 // Mutabakat: bütün işlemlerden özetleri (bakiye/stok) yeniden hesaplar ve sunucudakilerle karşılaştırır — yalnız onaylı yönetici/ortak

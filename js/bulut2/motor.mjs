@@ -54,7 +54,13 @@ export function motorOlustur(o) {
     if (r.sonuc === 'tamam' || r.sonuc === 'zaten') { kuyruk = kuyruk.filter(x => x.id !== op.id); son.push({ id: op.id, aciklama: op.aciklama, sonuc: r.sonuc, zaman: simdi(), anahtar: op.anahtarlar.length, kayit: op.kayitlar.length }); durum.sonGonderim = simdi(); }
     else if (r.sonuc === 'red') { op.durum = 'reddedildi'; op.hata = `${r.kod || ''} ${r.mesaj || ''}`.trim(); durum.sonHata = op.hata; }
     else { op.durum = 'bekliyor'; op.hata = `geçici: ${r.kod || ''} ${r.mesaj || ''}`.trim(); durum.sonHata = op.hata; tekrarPlanla(); }
-    kaydetErtele(); bildir(); return r;
+    kaydetErtele(); bildir();
+    // Reddedildi ya da AYNI kimlik başka cihazca uygulandı → yerel iyimser etki geçersiz olabilir: etkilenen belgelerin sunucudaki hali uygulanır.
+    // Okunamayan özet (rolün göremediği) yalnız RED'de tersine çevrilir ('zaten' kendi tekrar gönderimimiz olabilir).
+    if ((r.sonuc === 'red' || r.sonuc === 'zaten') && adaptor.yenidenOku) { try { const p = await adaptor.yenidenOku(op);
+      if (r.sonuc === 'red') { const gelenK = new Set(p.ozet.map(x => x.k)); for (const [k, d] of Object.entries(op.etki)) if (!gelenK.has(k)) p.ozet.push({ k, v: (taban.ozet[k] || 0) - d }); }
+      gelen(p, { zorla: true }); } catch (e) { /* bir sonraki dinleyici olayı düzeltir */ } }
+    return r;
   }
   function tekrarPlanla() { if (tekrarT || kapali) return; const bekle = Math.min(60000, 2000 * Math.pow(2, Math.min(5, Math.max(0, ...kuyruk.map(x => x.deneme || 0)) - 1)));
     tekrarT = setTimeout(() => { tekrarT = null; for (const op of kuyruk) if (op.durum === 'bekliyor') gonder(op); }, bekle); }
@@ -65,7 +71,7 @@ export function motorOlustur(o) {
 
   // ---- 3) GELEN: başka cihazdan / sunucudan gelen değişiklik — geri yazım YOK ----
   // paket: { ozet: [{k, v}], kayit: [{L, id, j|null}], skaler: [{ad, j}] }
-  function gelen(paket) {
+  function gelen(paket, { zorla = false } = {}) {
     if (kapali || !taban) return { uygulanan: 0 };
     // Not: uygulama her değişiklikte save() → yakala() çağırır (eşzamanlı); bu yüzden burada yakalanmamış yerel değişiklik kalmaz.
     // İstenirse kancalar.kirli() true dönünce önce yakalanır (büyük veride her gelen pakette tam tarama yapmamak için koşullu).
@@ -77,7 +83,10 @@ export function motorOlustur(o) {
       // Pakete özgü dizin (liste → kimlik → konum): büyük katılımda kayıt başına liste taraması yapılmaz
       const dizin = {}; const konum = (L) => { if (!dizin[L]) { const m = new Map(); (db[L] || []).forEach((r, i) => { if (r && r.id != null) m.set(String(r.id), i); }); dizin[L] = m; } return dizin[L]; };
       const silinen = new Set();
-      for (const x of paket.kayit || []) { const liste = db[x.L] = Array.isArray(db[x.L]) ? db[x.L] : []; const kd = konum(x.L), i = kd.has(String(x.id)) ? kd.get(String(x.id)) : -1;
+      // Yerel gecikme telafisi YOKSA (sunucu kipi): bekleyen işlemlerimizin kayıtları gelen eski sürümle EZİLMEZ, özetlere bekleyen farklar eklenir
+      const telafi = adaptor.yerelTelafi === false && !zorla; const bekl = telafi ? kuyruk.filter(o => o.durum === 'bekliyor' || o.durum === 'gonderiliyor') : [];
+      const bekKayit = new Set(bekl.flatMap(o => o.kayitlar.map(x => x.L + '\u0000' + x.id))); const bekFark = {}; for (const o of bekl) for (const [k, d] of Object.entries(o.etki)) bekFark[k] = (bekFark[k] || 0) + d;
+      for (const x of paket.kayit || []) { if (bekKayit.has(x.L + '\u0000' + x.id)) continue; const liste = db[x.L] = Array.isArray(db[x.L]) ? db[x.L] : []; const kd = konum(x.L), i = kd.has(String(x.id)) ? kd.get(String(x.id)) : -1;
         taban.kayit[x.L] = taban.kayit[x.L] || {};
         if (x.j == null) { if (i >= 0) { liste[i] = null; kd.delete(String(x.id)); silinen.add(x.L); n++; degisen.add(x.L); } delete taban.kayit[x.L][x.id]; continue; }
         const gelenR = JSON.parse(x.j); const yeni = kayitBirlestir(x.L, i >= 0 ? liste[i] : null, gelenR);
@@ -88,7 +97,7 @@ export function motorOlustur(o) {
       // Ayar alanı: varsayılan son yazan kazanır; kancalar.skalerBirlestir(ad, yerel, gelen) ile alana özel birleşim (ör. sayaçlarda BÜYÜK olan).
       // Taban GELEN değere çekilir → birleşim gelenden farklıysa (yerel daha ileri) sonraki yakalama düzeltilmiş değeri buluta gönderir.
       for (const x of paket.skaler || []) { const v = JSON.parse(x.j); db[x.ad] = kancalar.skalerBirlestir ? kancalar.skalerBirlestir(x.ad, db[x.ad], v) : v; taban.skaler[x.ad] = ozetle(kararliJSON(v)); n++; degisen.add(x.ad); }
-      for (const x of paket.ozet || []) bekleyenOzet[x.k] = x.v;
+      for (const x of paket.ozet || []) bekleyenOzet[x.k] = x.v + (telafi ? (bekFark[x.k] || 0) : 0);
       const kdizin = {}; for (const L of ['cariler', 'hesaplar', 'urunler', 'hammadde']) if (Array.isArray(db[L])) { const m = new Map(); db[L].forEach(r => { if (r && r.id != null) m.set(String(r.id), r); }); kdizin[L] = m; }
       for (const k of Object.keys(bekleyenOzet)) { const v = bekleyenOzet[k];
         if (ozetUygula(db, k, v, kdizin)) { if (onbellek) { const a = anahtarCoz(k); if (a) onbellek.harita.delete('o\u0000' + a.L + '\u0000' + a.id); } /* gelen değer kaydı değiştirdi, damgası DEĞİŞMEDİ → özet önbelleği geçersiz */ if (v) taban.ozet[k] = v; else delete taban.ozet[k]; delete bekleyenOzet[k]; n++; degisen.add('ozet'); } }

@@ -39,7 +39,7 @@ fs.copyFileSync(path.join(ROOT, 'firestore.v2.rules'), path.join(GECICI, 'test.r
 // functions: depodaki kod + ortak saf mantığın kopyası (hazirla.mjs ile aynı) + geçici klasördeki bağımlılıklar (bağlantı)
 fs.mkdirSync(path.join(GECICI, 'functions/bulut2'), { recursive: true });
 for (const f of ['index.js', 'package.json']) fs.copyFileSync(path.join(ROOT, 'functions', f), path.join(GECICI, 'functions', f));
-for (const f of ['cekirdek.mjs', 'denetim.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
+for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
 fs.symlinkSync(path.join(FN, 'node_modules'), path.join(GECICI, 'functions/node_modules'));
 fs.writeFileSync(path.join(GECICI, 'firebase.json'), JSON.stringify({ firestore: { rules: 'test.rules' }, functions: { source: 'functions' },
   emulators: { firestore: { host: '127.0.0.1', port: P.firestore, websocketPort: P.ws }, auth: { host: '127.0.0.1', port: P.auth }, functions: { host: '127.0.0.1', port: P.functions }, eventarc: { host: '127.0.0.1', port: P.eventarc }, tasks: { host: '127.0.0.1', port: P.tasks }, hub: { host: '127.0.0.1', port: P.hub }, logging: { host: '127.0.0.1', port: P.logging }, ui: { enabled: false }, singleProjectMode: true } }));
@@ -78,7 +78,7 @@ const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? {
 const sunucuYaz = async (yol, veri) => (await istek(P.firestore, `${DOK}/${yol}`, 'PATCH', JSON.stringify({ fields: enc(veri).mapValue.fields }))).s === 200;
 const ozetOku = async (k) => { const r = await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent(k)}`); if (r.s !== 200) return 0; const f = JSON.parse(r.b).fields || {}; return f.deger ? +f.deger.integerValue : 0; };
 async function say(kol) { let n = 0, tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/${kol}?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}&mask.fieldPaths=__name__`); if (r.s !== 200) return n; const j = JSON.parse(r.b); n += (j.documents || []).length; if (!j.nextPageToken) return n; tok = j.nextPageToken; } }
-const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L-ana'] } };
+const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L-ana'] }, fason: { e: 'fasontakip@ornek.test', rol: 'fasontakip', lokler: ['L-dep'] } };
 const SIFRE = 'sentetik-parola-123';
 async function kullanicilar() { for (const [ad, k] of Object.entries(KUL)) { const r = await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: k.e, password: SIFRE, returnSecureToken: true }), null);
   k.uid = JSON.parse(r.b).localId; const belge = { rol: k.rol, onay: k.onay !== false, ad: 'Sentetik ' + ad }; if (k.lokler) belge.lokler = k.lokler; if (!k.uid || !(await sunucuYaz('kullanicilar/' + k.uid, belge))) throw new Error('kullanıcı hazırlanamadı ' + ad); } }
@@ -114,14 +114,16 @@ function veri() { const d = JSON.parse(JSON.stringify(SEED)); for (const k of Ob
   d.lokasyonlar = [{ id: 'L-ana', ad: 'Ana Mağaza', tip: 'magaza' }, { id: 'L-dep', ad: 'Depo', tip: 'depo' }];
   d.urunler = [{ id: 9201, ad: 'Sentetik Ürün', kod: 'SNT40', kat: 'Test', birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 10, loklar: { 'L-ana': 10, 'L-dep': 0 },
     renkler: [{ ad: 'Siyah', hex: '#111111', barkod: '8690000000017', rid: RID, stok: 10, loklar: { 'L-ana': 10, 'L-dep': 0 } }], _m: 1790000000000 }];
-  d.cariler = [{ id: 9001, ad: 'Sentetik Müşteri A', tip: 'musteri', bakiye: 500 }, { id: 9002, ad: 'Sentetik Müşteri B', tip: 'musteri', bakiye: 300 }];
+  d.cariler = [{ id: 9001, ad: 'Sentetik Müşteri A', tip: 'musteri', bakiye: 500 }, { id: 9002, ad: 'Sentetik Müşteri B', tip: 'musteri', bakiye: 300 }, { id: 9005, ad: 'Sentetik Fason', tip: 'fason', bakiye: 0 }];
+  d.hammadde = [{ id: 7001, ad: 'Sentetik Kumaş', kat: 'Kumaş', birim: 'kg', stok: 100, renkler: [], kritik: 0, alis: 50, pb: 'TL' }];
   d.hesaplar = [{ id: 9101, ad: 'Nakit Kasa', tur: 'nakit', lokId: 'L-ana', bakiye: 1000 }];
   d.ornek = false; d.canliBulut = true; d.senkronOldu = true; d._tomb = {}; d.kurTarih = Date.now(); d.pin = ''; d.seq = { s: 1000, hr: 1000, c: 9100, u: 9300, cek: 1000 }; return JSON.stringify(d); }
 const SAYFA_HATA = [];
-async function uygulama(kim, { db = null, ctx = null, no = 11 } = {}) {
+async function uygulama(kim, { db = null, ctx = null, no = 11, sunucu = false } = {}) {
   const c = ctx || await baglam(); const C = { kim, ctx: c };
   if (!ctx) { const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate(([KEY, v, n]) => { localStorage.clear(); if (v) localStorage.setItem(KEY, v); localStorage.setItem('iq_cihaz_no', String(n)); localStorage.setItem('iq_bulutMimari', '2'); }, [KEY, db, no]); await h.close();
-    await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth]); }
+    await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth]);
+    if (sunucu) await c.addInitScript((u) => { window.__b2SunucuUrl = u; }, `http://127.0.0.1:${P.functions}/${PROJE}/europe-west1/islemUygula`); }
   const p = await c.newPage(); C.p = p; p.on('pageerror', e => SAYFA_HATA.push(kim + ': ' + e.message));
   await p.goto(U + '/'); await p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof otoSenkron === 'function', null, { timeout: 20000 });
   C.r = await p.evaluate(async ([e, s]) => { if (!firebase.auth().currentUser) await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); const ok = await otoSenkron();
@@ -188,6 +190,57 @@ T('G4 özet işlemsiz bozulunca (sunucu yöneticisi doğrudan yazdı) mutabakat 
 const m3 = await cagir(M, 'mutabakat', { iid: 'iqbasics' });
 T('G4 mağaza mutabakat çağıramaz (yetki yok)', m3.s === 403 || (m3.b.error && /PERMISSION_DENIED/.test(m3.b.error.status)), m3);
 await kapat(A, M);
+
+// ================= G5–G10 GÜVENİLİR SUNUCU KİPİ (sunucuZorunlu=true): bütün yazımlar islemUygula'dan =================
+if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
+const As = await uygulama('admin', { db: veri(), no: 11 }); await sakin(As); await kapat(As);          // ilk yükleme (bayrak kapalıyken)
+await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: true });
+const S1 = await uygulama('admin', { ctx: null, no: 12, sunucu: true }); await sakin(S1);
+const F1 = await uygulama('fason', { no: 51, sunucu: true }); await sakin(S1, F1); await bekle(800);
+const kip = [await S1.p.evaluate(() => _b2.sunucuKipi), await F1.p.evaluate(() => _b2.sunucuKipi), await S1.p.evaluate(() => _b2.m.durum().bekleyen)];
+T('G5 sunucu kipi açık (iki cihaz da işletme belgesinden okudu)', kip.join() === 'true,true,0', kip);
+const n0 = (await islemIdleri()).length;
+await tahsilat(S1, 9001, 50); await sakin(S1); await bekle(800);
+const ts = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), (await islemIdleri()).length - n0];
+T('G5 gerçek tahsilat formu SUNUCU üzerinden uygulandı (cari 450, kasa 1050, 1 işlem)', ts.join() === '45000,105000,1', ts);
+const dog = await S1.p.evaluate(() => { const b = _fb.batch(); const k = _fb.collection('isletme').doc('iqbasics'); const id = 'i-dogrudan-' + Date.now();
+  b.set(k.collection('islemler').doc(id), { id, kul: firebase.auth().currentUser.uid, etki: { 'c|9001|bakiye': -100 }, anahtarlar: ['c|9001|bakiye'], kayitlar: [], skalerler: [], zaman: firebase.firestore.FieldValue.serverTimestamp() });
+  b.set(k.collection('ozet').doc('c|9001|bakiye'), { deger: firebase.firestore.FieldValue.increment(-100), son: id, t: 'c', z: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true }); return b.commit().then(() => 'izin', e => e.code); });
+T('G5 sunucu kipinde YÖNETİCİ bile doğrudan (SDK) işlem yazamaz → permission-denied', dog === 'permission-denied', dog);
+// G6 fason borcu sunucuda KESİN doğrulanır
+await S1.p.evaluate(() => { db.isemirleri.push({ id: 7101, urun: 'Sentetik Ürün', kod: 'SNT40', urunId: 9201, birim: 'adet', seriAdet: 1, hedef: 10, renkDagilim: [{ ad: 'Siyah', adet: 10 }], kumasId: 7001,
+  duraklar: [{ ad: 'Kesim', fasonId: 9005, ucret: 2, gonderilen: 10, gonderilenRenk: { Siyah: 10 }, gelen: 0, defolu: 0, durum: 'devam', borclandi: false }], malzeme: [], durum: 'devam', tarih: Date.now() });
+  db.hammadde[0].stok -= 25; b2Etiket({ tur: 'uretim', aciklama: 'iş emri' }); save(); }); await sakin(S1, F1); await bekle(1500);
+await F1.p.evaluate(() => { durakTeslimAl(7101, 0); $('t-adet').value = '6'; durakTeslimKaydet(7101, 0); try { closeM(); } catch (e) { /* kapalı */ } }); await sakin(F1, S1); await bekle(1200);
+T('G6 fason takipçinin gerçek teslimi sunucuda doğrulandı: borç 2 × 6 = 12 TL', await ozetOku('c|9005|bakiye') === 1200 && (await durum(F1)).r === 0, { c: await ozetOku('c|9005|bakiye'), d: await durum(F1) });
+const kotuF = await F1.p.evaluate(async () => { const i = db.isemirleri.find(x => x.id === 7101); const d = JSON.parse(JSON.stringify(i)); d.duraklar[0].gelen = 7; d.duraklar[0].borclanan = 50; d.duraklar[0].teslimatlar = [...(d.duraklar[0].teslimatlar || []), { adet: 1 }];
+  const op = { id: 'i-kotu-fason-' + Date.now(), grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'F', tarih: Date.now(), aciklama: 'şişirilmiş fason borcu', tur: 'uretim', etki: { 'c|9005|bakiye': 3800 }, anahtarlar: ['c|9005|bakiye'],
+    kayitlar: [{ L: 'isemirleri', id: '7101', j: JSON.stringify(d) }], skalerler: [] };
+  return (await _b2.m.gonder(op)); });
+T('G6 şişirilmiş fason borcu (1 adet teslim, borç 2 yerine 38 TL) SUNUCUDA reddedildi (denetim K7), hiçbir şey yazılmadı', kotuF && kotuF.sonuc === 'red' && /K7/.test(kotuF.mesaj || '') && await ozetOku('c|9005|bakiye') === 1200, kotuF);
+// G7 aynı teslim iki cihazda çevrimdışı → sunucuda BİR kez (kuyruk + aynı kimlik)
+await S1.ctx.setOffline(true); await F1.ctx.setOffline(true);
+for (const C of [S1, F1]) await C.p.evaluate(() => { durakTeslimAl(7101, 0); $('t-adet').value = '4'; durakTeslimKaydet(7101, 0); try { closeM(); } catch (e) { /* kapalı */ } });
+const kuy = [(await durum(S1)).b, (await durum(F1)).b]; await S1.ctx.setOffline(false); await F1.ctx.setOffline(false);
+await S1.p.evaluate(() => _b2.m.yenidenDene()); await F1.p.evaluate(() => _b2.m.yenidenDene()); await sakin(S1, F1); await bekle(2000);
+const g7 = [await ozetOku('c|9005|bakiye'), await S1.p.evaluate(() => db.isemirleri.find(i => i.id === 7101).duraklar[0].gelen), await F1.p.evaluate(() => db.isemirleri.find(i => i.id === 7101).duraklar[0].gelen), await S1.p.evaluate(() => cari(9005).bakiye)];
+T('G7 aynı teslim iki cihazda ÇEVRİMDIŞI (uygulama kuyruğunda) → sunucuda BİR kez: borç 12 + 8 = 20 TL; iki cihazda gelen 10', kuy.join() === '1,1' && g7.join() === '2000,10,10,20', { kuy, g7 });
+// G8 mamul girişi + fasona defolu iade (gerçek formlar)
+await S1.p.evaluate(() => { isEmriTamamlaGoster(7101); document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el => { el.value = el.getAttribute('data-ad') === 'Siyah' ? '10' : '0'; }); if ($('ta-lok')) $('ta-lok').value = 'L-dep'; isEmriStokla(7101); try { closeM(); } catch (e) { /* kapalı */ } });
+await sakin(S1); await bekle(1200);
+await S1.p.evaluate(() => { durakDefoIade(7101, 0); $('fdi-adet').value = '3'; durakDefoIadeKaydet(7101, 0); try { closeM(); } catch (e) { /* kapalı */ } }); await sakin(S1); await bekle(1200);
+const g8 = [await ozetOku('c|9005|bakiye'), await ozetOku(RK + 'L-dep'), (await durum(S1)).r];
+T('G8 fasona defolu iade (3 adet, stoktan düş): fason borcu 20 − 6 = 14 TL; depo 10 − 3 = 7; sunucuda doğrulandı', g8.join() === '1400,7000,0', g8);
+const kotuI = await S1.p.evaluate(async () => { const i = JSON.parse(JSON.stringify(db.isemirleri.find(x => x.id === 7101))); const d = i.duraklar[0]; d.gelen -= 1; d.borclanan = 2 * d.gelen; d.defoIadeler.push({ tarih: Date.now(), adet: 1, stokDus: true, lok: 'L-dep', renk: 'Siyah' });
+  const op = { id: 'i-kotu-iade-' + Date.now(), grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'iade stoğu düşmeden', tur: 'fasonIade', etki: { 'c|9005|bakiye': -200 }, anahtarlar: ['c|9005|bakiye'],
+    kayitlar: [{ L: 'isemirleri', id: '7101', j: JSON.stringify(i) }], skalerler: [] }; return _b2.m.gonder(op); });
+T('G8 iade kaydında "stoktan düş" varken stok düşülmeyen iade SUNUCUDA reddedildi (K8)', kotuI && kotuI.sonuc === 'red' && /K8/.test(kotuI.mesaj || ''), kotuI);
+// G9 fason ödemesi
+await S1.p.evaluate(() => { formOdeme(9005); $('o-t').value = '10'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(9005); }); await sakin(S1); await bekle(1000);
+const g9 = [await ozetOku('c|9005|bakiye'), await ozetOku('h|9101|bakiye'), (await durum(S1)).r];
+T('G9 fason ödemesi (kasa → fason) "fasonOdeme" türüyle sunucuda doğrulandı: borç 14 − 10 = 4; kasa 1050 − 10 = 1040', g9.join() === '400,104000,0', g9);
+await kapat(S1, F1);
+await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));

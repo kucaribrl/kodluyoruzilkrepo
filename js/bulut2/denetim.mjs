@@ -12,13 +12,14 @@
 import { anahtarCoz, parca } from './cekirdek.mjs';
 
 const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
-const PARA_TURLERI_CARI = ['tahsilat', 'tahsilatCek', 'alim', 'cekCiro', 'satis', 'iade'];
+const PARA_TURLERI_CARI = ['tahsilat', 'tahsilatCek', 'alim', 'cekCiro', 'satis', 'iade', 'fasonOdeme'];
 const varyant = (urun, renkAd) => { const r = ((urun && urun.renkler) || []).find(x => x && typeof x === 'object' && x.ad === renkAd); return r ? (r.rid ? 'r:' + r.rid : 'a:' + r.ad) : 'a:' + renkAd; };
 const renkliMi = (urun) => ((urun && urun.renkler) || []).some(x => x && typeof x === 'object');
 
 // op: { id, tur, etki, parcaSayisi, aciklama } · kayitlar: [{ L, id, j (string | null = mezar | undefined = sonradan değişti) }]
 // bul: { urun(id) → ürün kaydı | null, cari(id) → cari kaydı | null } (işlemdeki kayıtlar önceliklidir)
-export function denetle(op, kayitlar, bul = {}) {
+// once (isteğe bağlı, YALNIZ güvenilir sunucu katmanında bilinir): { L: { id: işlemden ÖNCEKİ kayıt | null } } → K7 kesin kontroller
+export function denetle(op, kayitlar, bul = {}, once = null) {
   const kontrol = [], bulgu = [], atlanan = [];
   const kay = {}; for (const x of kayitlar || []) { (kay[x.L] = kay[x.L] || []).push(x); }
   const coz = (x) => { try { return x.j ? JSON.parse(x.j) : null; } catch (e) { return null; } };
@@ -85,6 +86,35 @@ export function denetle(op, kayitlar, bul = {}) {
     const fasonlar = new Set(); for (const i of ies) for (const d of i.duraklar || []) for (const f of [d.fasonId, d.borcFasonId]) if (f != null) fasonlar.add(String(f));
     kontrol.push('K5 cari yalnız durak fasonu'); for (const k of Object.keys(etki)) if (k[0] === 'c') { const a = anahtarCoz(k); const c = a && cariBul(a.id);
       if (!a || !fasonlar.has(String(a.id)) || (c && c.tip !== 'fason')) bulgu.push({ kontrol: 'K5 cari yalnız durak fasonu', anahtar: k, beklenen: 0, gercek: etki[k], not: 'üretim işlemi yalnız iş emri duraklarındaki FASON carilere borç yazar' }); } }
+
+  // ---- K7 (önceki halle, yalnız sunucu): fason borcu = iş emri duraklarındaki borç farkı; borç = ücret × gelen × çarpan; gelen artışı = yeni teslimler ----
+  if (once && ['uretim', 'fasonIade'].includes(tur)) { const b = {}; kontrol.push('K7 fason borcu = durak borç farkı');
+    const carpan = (i) => i && i.birim === 'seri' ? Math.max(1, +i.seriAdet || 1) : 1;
+    const katki = (i, isaret) => { for (const d of (i && i.duraklar) || []) { const F = d.borcFasonId != null ? d.borcFasonId : (+d.borclanan || 0) ? d.fasonId : null; if (F == null) continue; const cf = cariBul(F);
+      if (cf && cf.doviz === 'USD') { atlanan.push('K7: dövizli fason'); continue; } ekle(b, `c|${parca(F)}|bakiye`, isaret * kurus(+d.borclanan || 0)); } };
+    for (const i of liste('isemirleri')) { const o = (once.isemirleri || {})[String(i.id)] || null; katki(i, +1); katki(o, -1);
+      (i.duraklar || []).forEach((d, x) => { const od = o && (o.duraklar || [])[x];
+        if (d.fasonId != null && d.borclanan != null && (+d.borclanan || 0) !== Math.round((+d.ucret || 0) * (+d.gelen || 0) * carpan(i)))
+          bulgu.push({ kontrol: 'K7 borç = ücret × gelen × çarpan', anahtar: `isemri ${i.id} durak ${x}`, beklenen: Math.round((+d.ucret || 0) * (+d.gelen || 0) * carpan(i)), gercek: +d.borclanan || 0 });
+        if (od && bul.rol === 'fasontakip' && (+od.ucret || 0) !== (+d.ucret || 0)) bulgu.push({ kontrol: 'K7 ücret değişmez (fason takipçi)', anahtar: `isemri ${i.id} durak ${x}`, beklenen: +od.ucret || 0, gercek: +d.ucret || 0 });
+        const artis = (+d.gelen || 0) - (+(od && od.gelen) || 0), yeniTes = ((d.teslimatlar || []).slice(((od && od.teslimatlar) || []).length)).reduce((a, t) => a + (+t.adet || 0), 0);
+        if (tur === 'uretim' && artis > 0 && artis !== yeniTes) bulgu.push({ kontrol: 'K7 gelen artışı = yeni teslimler', anahtar: `isemri ${i.id} durak ${x}`, beklenen: yeniTes, gercek: artis });
+        if (tur === 'uretim' && artis < 0) bulgu.push({ kontrol: 'K7 gelen azalmaz (yalnız fasona defolu iade)', anahtar: `isemri ${i.id} durak ${x}`, beklenen: 0, gercek: artis }); }); }
+    for (const k of Object.keys(b)) if (!b[k]) delete b[k];
+    // K5'in "yalnız durak fasonları" bulgusu K7'nin kesin karşılaştırmasıyla değiştirilir
+    for (let n = bulgu.length - 1; n >= 0; n--) if (bulgu[n].kontrol === 'K5 cari yalnız durak fasonu') bulgu.splice(n, 1);
+    karsilastir('K7 fason borcu = durak borç farkı', b, k => k[0] === 'c'); }
+
+  // ---- K8 fasona defolu iade: mamul stoğu yalnız iade kaydındaki adet kadar düşer (stokDus); hammadde/kasa yok ----
+  if (tur === 'fasonIade') { const b = {}; let atla = null;
+    for (const i of liste('isemirleri')) { const o = once && (once.isemirleri || {})[String(i.id)];
+      (i.duraklar || []).forEach((d, x) => { const od = o && (o.duraklar || [])[x]; const yeni = (d.defoIadeler || []).slice(od ? (od.defoIadeler || []).length : Math.max(0, (d.defoIadeler || []).length - 1));
+        for (const e of yeni) { if (!e.stokDus) continue; const u = urunBul(i.urunId); if (!u) { atla = 'mamul kaydı yok'; continue; }
+          const rr = renkliMi(u) ? u.renkler.filter(z => z && typeof z === 'object') : []; const ro = rr.find(z => z.ad === e.renk);
+          const vk = rr.length ? (ro ? (ro.rid ? 'r:' + ro.rid : 'a:' + ro.ad) : null) : '-'; if (vk == null) { atla = 'renk bulunamadı'; continue; }
+          ekle(b, `u|${parca(u.id)}|${vk === '-' ? '-' : parca(vk)}|${parca(e.lok)}`, -binde(e.adet)); } }); }
+    if (atla) atlanan.push('K8: ' + atla); else karsilastir('K8 mamul düşümü = defolu iade kaydı', b, k => k[0] === 'u');
+    kontrol.push('K8 tür sınırı'); for (const k of Object.keys(etki)) if (k[0] === 'h' || k[0] === 'm') bulgu.push({ kontrol: 'K8 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: 'defolu iade kasaya / hammaddeye dokunamaz' }); }
 
   // ---- K6 ortak harcama: harcama kaydı tutarı = kasa çıkışı ----
   if (tur === 'ortakHarcama') { const b = {}; for (const o of liste('ortakHarcama')) if (o.hesapId != null) ekle(b, `h|${parca(o.hesapId)}|bakiye`, -kurus(o.tutar)); karsilastir('K6 ortak harcama = kasa çıkışı', b, k => k[0] === 'h'); }

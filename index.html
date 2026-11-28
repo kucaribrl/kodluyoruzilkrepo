@@ -1071,12 +1071,16 @@ async function bulut2Baslat(o){o=o||{};
   _b2Basliyor=(async()=>{try{
     const [C,M,A]=await Promise.all([import('./js/bulut2/cekirdek.mjs'),import('./js/bulut2/motor.mjs'),test?null:import('./js/bulut2/firestore-adaptor.mjs')]);
     const rol=canliRol(),alan=_b2Alanlar();
-    const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol),listeSuzgec:C.rolListeSuzgec(rol)});
+    /* Güvenilir sunucu kipi: işletme belgesinde sunucuZorunlu=true ise işlemler functions/islemUygula'ya gider (son bilinen değer cihazda saklanır — çevrimdışı açılış) */
+    let sunucuKipi=false;if(!test){try{const d=await _fb.collection('isletme').doc(MAGAZA_ID).get();sunucuKipi=!!(d.exists&&d.data().sunucuZorunlu===true);localStorage.setItem('iq_b2_sunucu',sunucuKipi?'1':'0');}catch(e){sunucuKipi=localStorage.getItem('iq_b2_sunucu')==='1';}}
+    const sunucu=sunucuKipi?{url:window.__b2SunucuUrl||('https://europe-west1-'+FB_CONFIG.projectId+'.cloudfunctions.net/islemUygula'),token:()=>firebase.auth().currentUser.getIdToken()}:null;
+    const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol),listeSuzgec:C.rolListeSuzgec(rol),sunucu});
     const kul=()=>{try{return test?(window.__b2TestKul||'test'):firebase.auth().currentUser.uid}catch(e){return null}};
     const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,degisimDamgasi:(L,r)=>r._m,/* save() → _damgala her içerik değişikliğinde _m'yi yeniler → değişmeyen kayıt yeniden işlenmez */
       kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi,skalerBirlestir:_b2SkalerBirlestir}});
     m.dinle(d=>{_b2Durum=d;try{b2RozetCiz()}catch(e){}});
-    _b2={m,C,rol};db.canliBulut=true;db.senkronOldu=true;_b2TurBagla();
+    _b2={m,C,rol,sunucuKipi};db.canliBulut=true;db.senkronOldu=true;_b2TurBagla();
+    try{window.addEventListener('online',()=>{try{_b2&&_b2.m.yenidenDene()}catch(e){}});}catch(e){} /* bağlantı gelince kuyruk hemen denenir */
     const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
     _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();
     /* Sunucu denetçisinin (Cloud Functions) bulduğu uyuşmazlıklar — yalnız yönetici okur (kurallar) */
@@ -1356,7 +1360,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-179'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-180'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -5990,7 +5994,7 @@ function kaydetOdeme(id){
   db.hareketler.push({id:nid('hr'),cariId:id,tip:isMus?'tahsilat':'odeme',tutar:t,kesik,tur,tarih:Date.now(),hesapId:hitHesap?h.id:null,yon:hitHesap?(isMus?'in':'out'):null});
   if(bulut2Aktif()&&isMus&&c.doviz!=='USD')b2Etiket(hitHesap?{tur:'tahsilat',aciklama:'Tahsilat · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,'bakiye'),kasaAnahtar:_b2Anahtar('h',h.id,'bakiye'),kesik:Math.round(kesik*100)}
     :{tur:'tahsilatCek',aciklama:tur+' tahsilatı · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,'bakiye'),kasaAnahtar:null,kesik:Math.round(kesik*100)});
-  else if(bulut2Aktif())b2Etiket({tur:'genel',aciklama:(isMus?'Tahsilat · ':'Ödeme · ')+c.ad});
+  else if(bulut2Aktif())b2Etiket({tur:c.tip==='fason'&&!isMus?'fasonOdeme':'genel',aciklama:(isMus?'Tahsilat · ':c.tip==='fason'?'Fason ödemesi · ':'Ödeme · ')+c.ad});
   save();try{if(isMus)musVeriGuncelle(id)}catch(e){}closeM();rCari();toast((isMus?'Tahsilat':'Ödeme')+' kaydedildi ✓ '+TL(t)+(isMus&&kesik>0?' + kesik '+TL(kesik):''));
   if(isMus&&t>0&&(c.tel||'').trim())setTimeout(()=>askConfirm('🧾 Tahsilat makbuzu WhatsApp ile gönderilsin mi?',()=>waAc(c.tel,makbuzText(c,t,kesik,tur)),'Gönder'),350);}
 // 🧾 Tahsilat makbuzu metni (WhatsApp)
@@ -7463,6 +7467,7 @@ function uretimDetay(id){
         ${d.not?`<div class="mini" style="margin-top:2px">📝 ${esc(d.not)}</div>`:''}
         ${(d.kontrol&&d.kontrol.length&&d.durum!=='tamam')?`<div class="kcont"><div class="mini" style="font-weight:800;margin:7px 0 4px">🧾 Kontrol${durakKontrolEksik(d).length?` · <span style="color:var(--bad)">${durakKontrolEksik(d).length} eksik</span>`:` · <span style="color:var(--good)">tam ✓</span>`}</div><div class="kchips">`+d.kontrol.map((k,ki)=>`<span class="kchip ${k.ok?'on':''}" onclick="durakKontrolTik(${id},${x},${ki})">${k.ok?'✅':'⬜'} ${esc(k.ad)}</span>`).join('')+`</div></div>`:''}
         ${d.foto?`<img src="${d.foto}" style="width:70px;height:70px;border-radius:8px;object-fit:cover;margin-top:6px">`:''}
+        ${d.fasonId&&(+d.gelen||0)>0&&!i.iptal?`<button class="btn ghost sm" style="width:auto;padding:6px 11px;margin:6px 0 0" onclick="durakDefoIade(${id},${x})">↩️ Fasona defolu iade</button>`:''}
         ${i.durum!=='tamam'?`<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap">${d.durum==='devam'?`<button class="btn g sm" style="width:auto;padding:7px 13px;margin:0" onclick="durakTeslimAl(${id},${x})">📥 Teslim Al</button>`:''}<button class="btn ghost sm" style="width:auto;padding:7px 12px;margin:0" onclick="durakGuncelle(${id},${x})">${d.gonderilen?'Düzenle':'Fason / Ücret'}</button>${fad?`<button class="btn ghost sm" style="width:auto;padding:7px 12px;margin:0" onclick="isEmriPaylas(${id},${x})">📤 Gönder</button>`:''}</div>`:''}
       </div></div>`;
   });
@@ -7568,6 +7573,27 @@ function durakTeslimAl(id,x){
     <button class="btn g" onclick="durakTeslimKaydet(${id},${x})">📥 Teslim Al</button>`);
   cizDurakFoto();
 }
+// ↩️ FASONA DEFOLU İADE: teslim alınmış ama defolu çıkan adet fasona geri verilir → fasonun gelen adedi ve BORCU düşer;
+// iş emri stoklandıysa (isteğe bağlı) mamul depodan çıkar. Her iade iş emrinde izlenebilir (d.defoIadeler); Bulut 2'de tek kez (fdi- kimliği).
+function durakDefoIade(id,x){const i=db.isemirleri.find(v=>v.id===id);if(!i)return;const d=i.duraklar[x];if(!d||!d.fasonId)return;
+  const f=cari(d.fasonId),g=i.stokGiris;
+  open_('↩️ Fasona Defolu İade · '+(d.ad||''),`<div class="mini">${esc(f?f.ad:'Fason')} — teslim alınan: <b>${+d.gelen||0}</b> · birim ücret ${TL(+d.ucret||0)}</div>
+    <label>Kaç adet defolu iade?</label><input id="fdi-adet" type="number" inputmode="numeric" min="1" max="${+d.gelen||0}" placeholder="0">
+    <label>Not</label><input id="fdi-not" placeholder="ör. dikiş hatası">
+    ${i.stoklandi&&g?`<label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:10px"><input type="checkbox" id="fdi-stok" style="width:auto" checked> Mamul stoğundan da düş (${esc(lokAd(g.lok))})</label>`:''}
+    <div class="mini" style="margin-top:8px">Fason borcu ${TL(+d.ucret||0)} × adet${ieCarpan(i)>1?' × '+ieCarpan(i):''} kadar azalır.</div>
+    <button class="btn" onclick="durakDefoIadeKaydet(${id},${x})">İadeyi Kaydet</button>`);}
+function durakDefoIadeKaydet(id,x){const i=db.isemirleri.find(v=>v.id===id);if(!i)return;const d=i.duraklar[x];if(!d)return;
+  const n=Math.floor(+($('fdi-adet')?.value||0));if(!(n>0))return toast('Adet gir');if(n>(+d.gelen||0))return toast('Teslim alınandan ('+(+d.gelen||0)+') fazla iade olamaz');
+  const g=i.stokGiris,stokDus=!!(i.stoklandi&&g&&$('fdi-stok')?.checked);
+  let renk=null;if(stokDus){const u=urun(i.urunId);const sat=(g.satirlar||[]).find(r=>+r.adet>0);renk=sat?sat.ad:null;
+    if(u){let r=renkObjs(u).find(z=>(z.ad||'').toLocaleLowerCase('tr-TR')===(renk||'').toLocaleLowerCase('tr-TR'));if(!r&&renkObjs(u).length===1)r=renkObjs(u)[0];
+      if(r){r.loklar=r.loklar||{};r.loklar[g.lok]=(+r.loklar[g.lok]||0)-n;renk=r.ad;}else{u.loklar=u.loklar||{};u.loklar[g.lok]=(+u.loklar[g.lok]||0)-n;renk=null;}}}
+  d.defoIadeler=d.defoIadeler||[];const sira=d.defoIadeler.length;
+  d.gelen=(+d.gelen||0)-n;d.defolu=(+d.defolu||0)+n;d.defoIadeler.push({tarih:Date.now(),adet:n,stokDus,lok:stokDus?g.lok:null,renk,not:($('fdi-not')?.value||'').trim()});
+  ieBorcGuncelle(d,ieCarpan(i));stokProjYukle();
+  if(bulut2Aktif())b2Etiket({tur:'fasonIade',id:'fdi-'+_b2Parca(id)+'-'+x+'-'+sira,aciklama:'Fasona defolu iade · İE #'+id+' · '+n+' adet'}); /* aynı iade iki cihazda → ikincisi REDDEDİLİR */
+  save();closeM();uretimDetay(id);toast('↩️ '+n+' adet fasona iade edildi — borç düştü'+(stokDus?', mamul stoktan çıktı':''));}
 function teslimHint(){const el=$('t-hint');if(!el||_teslimRenk)return;const a=(+($('t-adet')?.value||0))+(+($('t-defo')?.value||0));const kalan=window._teslimKalan||0;const bir=window._teslimBirim||'ad';
   if(a>kalan)el.innerHTML=`<span style="color:var(--bad);font-weight:700">⚠️ Kalandan ${a-kalan} ${bir} FAZLA giriyorsun</span>`;
   else if(a>0&&a<kalan)el.innerHTML=`<span style="color:var(--thr);font-weight:700">${kalan-a} ${bir} eksik kalacak (kısmi teslim)</span>`;

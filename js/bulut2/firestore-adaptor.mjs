@@ -9,7 +9,9 @@ const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-preconditio
 // z: her özet / kayıt / ayar belgesinde SUNUCU zamanı. Katılan cihaz önce sayfa sayfa okur, sonra yalnız z > son görülen zamanı dinler
 // (büyük koleksiyonu tek dinleyiciyle baştan çekmek hem pahalı hem emülatörün kanal sınırını aşıyor; yeniden açılışta yalnız aradaki değişiklik okunur).
 // Gerçek projede gereken bileşik dizin: ozet (t ASC, z ASC) — firestore.v2.indexes.json
-export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, ozetTurleri = ['c', 'h', 'u', 'm'], listeSuzgec = {}, sayfa = 500, ortusme = 5000 }) {
+// sunucu (isteğe bağlı): { url, token() } → işlemler GÜVENİLİR SUNUCU KATMANINA (functions/islemUygula) gönderilir; istemci doğrudan yazmaz.
+// Bu kipte SDK'nın yerel gecikme telafisi yoktur (yazım SDK'dan geçmez) → yerelTelafi=false: motor bekleyen işlemlerin etkisini kendisi ekler.
+export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, ozetTurleri = ['c', 'h', 'u', 'm'], listeSuzgec = {}, sayfa = 500, ortusme = 5000, sunucu = null }) {
   const kok = fs.collection('isletme').doc(iid);
   const islemRef = (id) => kok.collection('islemler').doc(id);
   const kayitBelge = (x, opId, m) => {
@@ -17,7 +19,19 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     const d = { j: x.j, _op: opId, _m: m, z: FieldValue.serverTimestamp() }; let r = null; try { r = JSON.parse(x.j); } catch (e) { /* düz metin */ }
     if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a];
     return d; };
+  const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
+    etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,
+    cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null });
+  async function sunucuUygula(op) {
+    let tok; try { tok = await sunucu.token(); } catch (e) { return { sonuc: 'gecici', kod: 'kimlik', mesaj: String(e && e.message || e) }; }
+    let r; try { r = await fetch(sunucu.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ data: { iid, op: opTemiz(op) } }) }); }
+    catch (e) { return { sonuc: 'gecici', kod: 'ag', mesaj: 'sunucuya ulaşılamadı' }; }
+    let j = {}; try { j = await r.json(); } catch (e) { /* gövde yok */ }
+    if (!r.ok) { const st = j && j.error && j.error.status; if (r.status >= 500 || !st || st === 'UNAVAILABLE' || st === 'DEADLINE_EXCEEDED') return { sonuc: 'gecici', kod: 'http ' + r.status }; return { sonuc: 'red', kod: st, mesaj: String(j.error.message || '').slice(0, 300) }; }
+    const res = (j && j.result) || {}; if (res.sonuc === 'tamam' || res.sonuc === 'zaten') return { sonuc: res.sonuc };
+    return { sonuc: 'red', kod: res.kod || 'sunucu', mesaj: JSON.stringify(res.ihlal || res.bulgu || '').slice(0, 300) }; }
   async function uygula(op) {
+    if (sunucu) return sunucuUygula(op);
     const b = fs.batch();
     b.set(islemRef(op.id), { id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
       aciklama: op.aciklama || '', lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar,
@@ -64,6 +78,12 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
         if (n) cb(p); }, (e) => hataCb && hataCb(k.ad, e))); }
     return () => kapat.forEach(f => { try { f(); } catch (e) { /* kapalı */ } });
   }
+  // Reddedilen / başka cihazca uygulanmış işlemden sonra: etkilenen belgelerin SUNUCUDAKİ hali (okunamayanlar atlanır)
+  async function yenidenOku(op) { const p = { ozet: [], kayit: [], skaler: [] };
+    await Promise.all([...op.anahtarlar.map(async (k) => { try { const s = await kok.collection('ozet').doc(k).get({ source: 'server' }); p.ozet.push({ k, v: s.exists ? (+s.data().deger || 0) : 0 }); } catch (e) { /* okunamaz */ } }),
+      ...op.kayitlar.map(async (x) => { try { const s = await kok.collection('k_' + x.L).doc(String(x.id)).get({ source: 'server' }); const d = s.exists ? s.data() : null; p.kayit.push({ L: x.L, id: String(x.id), j: d && !d._s ? d.j : null }); } catch (e) { /* okunamaz */ } }),
+      ...op.skalerler.map(async (x) => { try { const s = await kok.collection('ayar').doc(x.ad).get({ source: 'server' }); if (s.exists) p.skaler.push({ ad: x.ad, j: s.data().j }); } catch (e) { /* okunamaz */ } })]);
+    return p; }
   const varMi = async (id) => (await islemRef(id).get({ source: 'server' })).exists;
   const bosMu = async () => (await kok.collection('islemler').limit(1).get({ source: 'server' })).empty;
   const yazimlariBekle = () => fs.waitForPendingWrites();
@@ -72,5 +92,5 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     const s = await q.get({ source: 'server' }); return s.docs.map(d => ({ id: d.id, etki: d.data().etki || {}, tarih: d.data().tarih, aciklama: d.data().aciklama, kul: d.data().kul })); }
   async function ozetOku({ anahtar } = {}) { if (anahtar) { const s = await kok.collection('ozet').doc(anahtar).get({ source: 'server' }); return s.exists ? { [anahtar]: +s.data().deger || 0 } : {}; }
     const s = await kok.collection('ozet').get({ source: 'server' }); const o = {}; s.docs.forEach(d => { const v = +d.data().deger || 0; if (v) o[d.id] = v; }); return o; }
-  return { tur: 'firestore', uygula, dinle, tumunuOku, varMi, bosMu, yazimlariBekle, islemleriOku, ozetOku };
+  return { tur: sunucu ? 'sunucu' : 'firestore', yerelTelafi: !sunucu, uygula, dinle, tumunuOku, varMi, bosMu, yazimlariBekle: sunucu ? () => Promise.resolve() : yazimlariBekle, yenidenOku, islemleriOku, ozetOku };
 }
