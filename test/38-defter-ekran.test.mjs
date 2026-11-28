@@ -21,9 +21,9 @@ const UYARI_METNI = 'Bu kontrol yalnız mevcut cihazdaki kayıtları inceler. Ka
 const INDEX = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), SW = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 const no = (x) => String(x || '').match(/(\d+)'?$/)?.[1];
 const APP = (INDEX.match(/APP_SURUM = '([^']*)'/) || [])[1], CACHE = (SW.match(/CACHE = '([^']*)'/) || [])[1];
-T('R10 [sürüm] APP_SURUM ve CACHE aynı numara (175)', no(APP) === '175' && CACHE === 'iqbasics-v175', { APP, CACHE });
+T('R10 [sürüm] APP_SURUM ve CACHE aynı numara (176)', no(APP) === '176' && CACHE === 'iqbasics-v176', { APP, CACHE });
 T('R10 [önbellek] motor sw.js İSTEĞE BAĞLI listede (kritik değil, hata yutulur, HTTP önbelleği atlanır); kritik liste yalnız renk motoru',
-  /const ISTEGE_BAGLI = \['\.\/js\/defter-izleme\.mjs'\];/.test(SW) && /ISTEGE_BAGLI\.map\(\(u\) => c\.add\(new Request\(u, \{ cache: 'reload' \}\)\)\.catch\(\(\) => null\)\)/.test(SW) && /const KRITIK = \['\.\/js\/renk-cozumleme\.mjs'\];/.test(SW));
+  /const ISTEGE_BAGLI = \['\.\/js\/defter-izleme\.mjs', '\.\/js\/bulut2\/cekirdek\.mjs', '\.\/js\/bulut2\/motor\.mjs', '\.\/js\/bulut2\/firestore-adaptor\.mjs'\];/.test(SW) && /ISTEGE_BAGLI\.map\(\(u\) => c\.add\(new Request\(u, \{ cache: 'reload' \}\)\)\.catch\(\(\) => null\)\)/.test(SW) && /const KRITIK = \['\.\/js\/renk-cozumleme\.mjs'\];/.test(SW));
 T('R1 [kaynak] tanılama kodunda Firebase / depo / localStorage yazımı / save çağrısı YOK',
   (() => { const b = INDEX.slice(INDEX.indexOf('/* ===== 🧮 Defter İzleme — Tanılama'), INDEX.indexOf('function _defterTanilamaHtml')); return b.length > 500 && !/firestore|firebase\.|canliRef|canliYaz|save\(|localStorage|indexedDB|iqbasics-defter|defter-depo|setTimeout|setInterval/.test(b.replace(/\/\*[\s\S]*?\*\//g, '')); })());
 

@@ -27,7 +27,20 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 
 ## Testler (son sonuç)
 - `test/40-bulut2-cekirdek.test.mjs` (CI) — 44/44.
-- `test/emulator/40e-bulut2-kurallar.mjs` (yerel emülatör, 10 tekrar) — 46/46; E8 (yetki) ayrıca 32/32. Gerçek Firebase'e 0 istek.
+- `test/41-bulut2-uygulama.test.mjs` (CI) — 20/20: GERÇEK uygulama iki cihaz (bellek sunucusu köprüsü).
+- `test/emulator/40e-bulut2-kurallar.mjs` (yerel emülatör, 10 tekrar) — 46/46; E8 (yetki, V1–V21) 32/32. Gerçek Firebase'e 0 istek.
+- `test/emulator/40f-bulut2-uygulama.mjs` (yerel emülatör, GERÇEK uygulama + gerçek SDK + v2 kuralları) — F1–F4 geçti.
+- Eski paket 01–39: değişmedi (29 bilinen 37/9; 30 T34 sürüm beklentisi 176'ya güncellendi — her sürümde yapılan güncelleme).
+
+## Uygulamaya bağlama (index.html v176)
+- Cihaz bayrağı `iq_bulutMimari=2`; yönetici "Bütün cihazları Bulut 2'ye geçir" (Ayarlar → Canlı Bulut) → yedek alınır, eski ayar belgesine
+  `bulutMimari:2` işareti yazılır, eski cihazlar işareti görünce kendiliğinden geçer.
+- `save()` → `_b2Yakala()` → motor.yakala: her eylem tek işlem. Eski yollar (`canliBaslat`, `canliYaz`, `canliYazHemen`, `canliGonder`, `otoSenkron`)
+  Bulut 2'de işlemsiz → aynı işlem iki sisteme yazılmaz (test 41 A2, 40f'de `veri/*` yazım sayacı 0).
+- Tür etiketleri: tahsilat (kesik dahil, kuruşa yuvarlanır), çek/POS tahsilatı, satış, satış düzeltmesi, iade, transfer teslim/iptal, satış iptali.
+  Teslim ve iptal kimlikleri kayıttan türetilir → iki cihaz aynı işlemi yaparsa ikincisi reddedilir.
+- Durum ekranı (`bulut2DurumAc`) + rozet (`b2-rozet`): bekleyen / reddedilen / gönderilemeyen işlemler, neden, yeniden dene, vazgeç,
+  hareket ↔ bakiye doğrulaması (yönetici). `sw.js` modülleri çevrimdışı önbelleğe alır.
 
 ## Sunucu tarafında garanti edilenler (firestore.v2.rules)
 - İşlem değişmez; aynı işlem kimliği ikinci kez uygulanamaz.
@@ -44,9 +57,9 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - Büyük veride her `save()` tam tarama yapar (3000 ürün + 12000 hareket ≈ 130 ms); kirli-kayıt izlemesi ileride.
 
 ## Sıradaki adımlar
-1. `index.html` entegrasyonu: Bulut 2 modu (cihaz bayrağı `iq_bulutMimari=2` + bulut ayarındaki `bulutMimari:2` geçiş işareti),
-   `save()` → `yakala`, eski yazım yolları (`canliYaz`, `canliYazHemen`, `canliGonder`, `canliBaslat`, `otoSenkron`, dinleyici geri yazması)
-   Bulut 2'de KAPALI (çift kayıt olmasın), tahsilat/satış tür etiketi, durum ekranı + rozet, `sw.js` önbelleğine modüller.
-2. CI testi: uygulama + bellek sunucusu (iki sayfa, Playwright köprüsü) — tahsilat/satış/transfer uçtan uca.
-3. Emülatör testi: GERÇEK uygulama iki cihaz (39d sarmalayıcısıyla) + v2 kuralları.
-4. Canlıya geçmeden önce: kuralları/dizinleri sahibin yayınlaması, eski verinin bir kez Bulut 2'ye yüklenmesi (yönetici cihazı), tüm cihazların geçişi.
+1. Diğer modüllerin tür etiketleri ve uçtan uca testleri: çek tahsil/ciro, POS valörü, kumaş alımı, üretim (iş emri, fason), gün sonu,
+   ortak harcama, gider — şu an "genel" işlem olarak gider (yönetici/ortak rolünde çalışır; mağaza/depocu rolünde kurallar reddeder ve ekranda görünür).
+2. Sunucu katmanı (Cloud Functions) tasarımı: satış toplamı ↔ cari etkisi, stok ↔ kalem eşleşmesi, iade — kural dilinin denetleyemediği kısım.
+3. Büyük veri: kirli-kayıt izlemesiyle `save()` taramasını küçültmek; satış/hareket geçmişini tarih penceresiyle dinlemek.
+4. Eski `veri/*` belgelerinin geçişten sonra salt okunur yapılması (kural) ve eski senkron kodunun kaldırılması (bütün cihazlar geçince).
+5. Canlıya geçmeden önce: kuralları/dizinleri sahibin yayınlaması, eski verinin bir kez Bulut 2'ye yüklenmesi (yönetici cihazı), tüm cihazların geçişi.

@@ -616,7 +616,7 @@ const CANLI_DOMEN={
   satis:['satislar','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'],
   cek:['cekler'],
   uretim:['isemirleri','maliyetler'],
-  ayar:['firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','cldName','cldPreset','waOtoMod','durakSablon'],
+  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','cldName','cldPreset','waOtoMod','durakSablon'],
   yonetim:['rolAyar'] // rol izin matrisi — yalnız admin/ortak yazar (firestore.rules), personel okur
 };
 // Rol → hangi alanları OKUR / YAZAR (veri seviyesinde sınır; arayüz gizlemesiyle birlikte)
@@ -893,6 +893,7 @@ function canliSatisUzlas(yerelIslenen,yerelSatis){
   db.bekleyenPortal=(db.bekleyenPortal||[]).filter(o=>{const k=sipKey(o);return !(kset.has(k)||(o&&o.bulutId&&bulutKeys.has(o.bulutId)));});
 }
 function canliBaslat(sessiz){
+  if(bulut2Aktif()){bulut2Baslat();return false;} /* BULUT 2: eski 8 belgeli senkron KAPALI (aynı işlem iki sisteme yazılmasın) */
   if(canliAcik)return true; if(!bulutBaslat())return false;
   try{const _y=JSON.parse(localStorage.getItem('iq_yedekler')||'[]');const _bugun=new Date().toDateString();if(!_y.some(b=>(b.etiket||'').startsWith('senkron öncesi')&&new Date(b.t).toDateString()===_bugun))autoYedek('senkron öncesi');}catch(e){} // günde bir kez — 5'lik yedek listesi açılışlarla dolmasın
   if(db.ornek){ // 🧹 DEMO cihaz buluta katılıyor: örnek ürün/cari/kasa/satış kayıtları buluta ve diğer cihazlara KARIŞMASIN
@@ -903,7 +904,9 @@ function canliBaslat(sessiz){
   canliAcik=true; db.canliBulut=true; db.senkronOldu=true;
   (ROL_OKU[canliRol()]||_CTUM).forEach(domen=>{
     const un=canliRef(domen).onSnapshot(snap=>{
-      if(!snap.exists)return; const d=snap.data(); const js=JSON.stringify(canliAl(d,domen));
+      if(!snap.exists)return; const d=snap.data();
+      if(domen==='ayar'&&d.bulutMimari===2&&!bulut2Aktif()){bulut2Gecis('uzak');return;} /* yönetici Bulut 2'ye geçti → bu cihaz da geçer, eski veri uygulanmaz */
+      const js=JSON.stringify(canliAl(d,domen));
       if(js===_canliGolge[domen])return; // kendi yazımızın yankısı → atla
       _canliUygulaniyor=true;
       canliDomenUygula(domen,d); // 🧠 kayıt-bazlı akıllı birleştirme (geç yazan erkeni EZMEZ)
@@ -928,6 +931,7 @@ function canliDur(){_canliUnsub.forEach(u=>{try{u()}catch(e){}});_canliUnsub=[];
 // Bulut boşsa (ilk cihaz) yereli yükler; doluysa buluttakini alıp canlı dinler.
 let _otoSenkronCalisti=false;
 async function otoSenkron(){
+  if(bulut2Aktif())return bulut2Baslat(); /* BULUT 2 */
   if(canliAcik)return true;
   if(db.canliBulut===false)return false; // kullanıcı senkronu kapattı / sıfırladı / yedeğe döndü → kendiliğinden bağlanma (Ayarlar > Canlı Bulut ile açar)
   if(db.canliBulut===true&&db.senkronOldu==null)db.senkronOldu=true; // eski sürümden gelen, zaten senkronlu cihaz
@@ -962,6 +966,7 @@ function senkronKatil(mod){try{autoYedek('buluta katılmadan önce')}catch(e){}
   canliBaslat();toast(mod==='degistir'?'☁️ Bağlanıldı — bulut verisi geliyor…':'🔀 Birleştirilerek bağlanıldı');}
 // Bu cihazın verisini buluta gönder (ilk kurulum / ana cihaz)
 async function canliGonder(){
+  if(bulut2Aktif())return false; /* BULUT 2: eski belgeye yükleme yok */
   if(!bulutBaslat())return false;
   if(db.ornek){toast('Örnek (demo) veri buluta yüklenmez — önce Ayarlar > "Test verilerini temizle" ile gerçek veriye geç');return false;}
   for(const domen of Object.keys(CANLI_DOMEN)){
@@ -973,6 +978,7 @@ async function canliGonder(){
 // save() → değişen domenleri buluta yaz (debounce)
 function canliYaz(){
   if(!_kurtarmaYazabilir())return; /* R2.2b.4 */
+  if(bulut2Aktif())return; /* BULUT 2: değişiklik save() içinde işlem olarak yakalanır */
   if(!canliAcik||_canliUygulaniyor||db.ornek)return; // demo veri buluta yazılmaz
   clearTimeout(_canliYazT);
   _canliYazT=setTimeout(()=>{
@@ -987,6 +993,7 @@ function canliYaz(){
 // ANINDA buluta yaz (debounce beklemeden) — kritik işlerde (onay) ve sekme kapanırken kullanılır
 function canliYazHemen(domenler){
   if(!_kurtarmaYazabilir())return Promise.resolve(); /* R2.2b.4 */
+  if(bulut2Aktif())return Promise.resolve(); /* BULUT 2: eski belgelere yazım YOK (save() zaten yakaladı) */
   if(!canliAcik||_canliUygulaniyor||db.ornek)return Promise.resolve();
   clearTimeout(_canliYazT);
   const izin=ROL_YAZ[canliRol()]||_CTUM;
@@ -1016,12 +1023,93 @@ function idbSil(){clearTimeout(_idbYazT);return new Promise(async res=>{try{if(!
 function idbOku(){return new Promise(async res=>{try{if(!_idb)_idb=await idbAc();if(!_idb)return res(null);
   const rq=_idb.transaction('kv','readonly').objectStore('kv').get(KEY);
   rq.onsuccess=()=>res(rq.result||null);rq.onerror=()=>res(null);}catch(e){res(null)}});}
+/* ===== ☁️ BULUT 2 — yeni bulut mimarisi (js/bulut2/*.mjs) =====
+   Eski senkron 8 büyük belgeyi bütün olarak yazıyordu (ölçülen hatalar: dinleyici geri yazması, çevrimdışı eski belgenin üzerine
+   yazması, çakışmada bakiye kaybı). Bulut 2'de her kayıt ayrı belge, bakiye/stok artışla değişen özet, her eylem DEĞİŞMEZ işlem.
+   Açıkken eski yazım yolları (canliYaz, canliYazHemen, canliGonder, canliBaslat, otoSenkron) işlemsiz döner → aynı işlem iki sisteme yazılmaz.
+   Cihaz bayrağı: localStorage iq_bulutMimari=2. Yönetici geçişi başlatınca eski ayar belgesine bulutMimari:2 yazılır → diğer cihazlar da geçer. */
+var _b2=null,_b2Etiket=null,_b2Basliyor=null,_b2Durum=null,_b2RenderT=null;
+function bulut2Aktif(){try{return localStorage.getItem('iq_bulutMimari')==='2'}catch(e){return false}}
+// Bir sonraki save() bu TÜRDE işlem olur (tahsilat/satış/iade…) — kurallar yönetici dışı rollerde para farkını türe göre denetler
+function b2Etiket(ek){_b2Etiket=ek||null;}
+function _b2Parca(id){return encodeURIComponent(String(id)).replace(/\./g,'%2E').replace(/\|/g,'%7C');}
+function _b2Anahtar(t,id,alan){return t+'|'+_b2Parca(id)+'|'+alan;}
+function _b2Yakala(){if(!_b2)return;const ek=_b2Etiket;_b2Etiket=null;try{_b2.m.yakala((ek&&ek.aciklama)||'',ek||{});}catch(e){console.warn('bulut2 yakala',e);}}
+// Senkronlanan alanlar: kimlikli kayıt listeleri ayrı belge, geri kalan ayar alanları tek değer
+function _b2Alanlar(){const L=MERGE_LISTELER.slice(),S=[];_CTUM.forEach(d=>CANLI_DOMEN[d].forEach(k=>{if(!L.includes(k)&&!S.includes(k))S.push(k)}));return{listeler:L,skalerler:S};}
+function _b2CihazKimligi(){try{let k=localStorage.getItem('iq_b2_cihaz');if(!k){k='c'+CIHAZ_NO+'-'+Math.random().toString(36).slice(2,8);localStorage.setItem('iq_b2_cihaz',k);}return k}catch(e){return 'c'+CIHAZ_NO}}
+// Gelen veri uygulandıktan sonra: stok izdüşümü, damga tabanı, yerel kayıt (save → yakala BOŞ döner: motor uygularken yakalamaz), ekran
+function _b2Uygulandi(){db.ornek=false;try{stokProjYukle()}catch(e){}try{_mSnapInit()}catch(e){}save();clearTimeout(_b2RenderT);_b2RenderT=setTimeout(()=>{try{render()}catch(e){}},150);}
+async function bulut2Baslat(o){o=o||{};
+  if(_b2)return true;if(_b2Basliyor)return _b2Basliyor;if(!bulut2Aktif()||!_kurtarmaYazabilir())return false;
+  const test=typeof window.__b2TestAdaptor==='function'; /* yalnız otomatik testler: bellek sunucusu (gerçek bulut değil) */
+  if(!test&&(!bulutVar()||!bulutBaslat()||!bulutGirisli()||bulutMusteriMod))return false;
+  _b2Basliyor=(async()=>{try{
+    const [C,M,A]=await Promise.all([import('./js/bulut2/cekirdek.mjs'),import('./js/bulut2/motor.mjs'),test?null:import('./js/bulut2/firestore-adaptor.mjs')]);
+    const rol=canliRol(),alan=_b2Alanlar();
+    const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol)});
+    const kul=()=>{try{return test?(window.__b2TestKul||'test'):firebase.auth().currentUser.uid}catch(e){return null}};
+    const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,
+      kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi}});
+    m.dinle(d=>{_b2Durum=d;try{b2RozetCiz()}catch(e){}});
+    _b2={m,C,rol};db.canliBulut=true;db.senkronOldu=true;
+    const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
+    _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();
+    if(r.mod==='yukle')toast('☁️ Bulut 2: bu cihazın verisi buluta yükleniyor…');else if(r.mod==='katil')toast('☁️ Bulut 2: buluttaki veri alınıyor…');
+    return true;
+  }catch(e){console.warn('bulut2',e);_b2=null;toast('⚠️ Bulut 2 başlatılamadı: '+((e&&e.message)||e));return false;}finally{_b2Basliyor=null;}})();
+  return _b2Basliyor;}
+// Geçiş: 'yerel' = yönetici bu cihazdan başlatır (eski ayar belgesine işaret yazılır) · 'uzak' = başka cihazın işaretini gördü
+async function bulut2Gecis(kaynak){
+  if(kaynak==='yerel'){if(!['admin','ortak'].includes(canliRol()))return toast('Geçişi yalnız yönetici başlatır');
+    try{autoYedek('Bulut 2 geçişi öncesi')}catch(e){}
+    try{if(bulutBaslat())await canliRef('ayar').set({bulutMimari:2},{merge:true});}catch(e){toast('⚠️ Diğer cihazlara geçiş işareti yazılamadı: '+((e&&e.code)||e));}
+    db.bulutMimari=2;}
+  try{localStorage.setItem('iq_bulutMimari','2')}catch(e){}
+  try{_canliUnsub.forEach(u=>{try{u()}catch(x){}});_canliUnsub=[];_canliGolge={};canliAcik=false;const r=document.getElementById('senk-rozet');if(r)r.remove();}catch(e){}
+  const ok=await bulut2Baslat();if(kaynak==='uzak')toast(ok?'☁️ İşletme Bulut 2\'ye geçti — bu cihaz da geçti':'⚠️ İşletme Bulut 2\'ye geçti; bu cihazda giriş gerekli');
+  try{closeM()}catch(e){}return ok;}
+function bulut2Kapat(){askConfirm('Bulut 2 bu cihazda kapatılsın mı?\n\nGönderilmeyi bekleyen işlemler cihazda kalır; yeniden açınca gönderilir. Eski senkron KENDİLİĞİNDEN açılmaz.',()=>{
+  try{if(_b2&&_b2.durdur)_b2.durdur()}catch(e){}_b2=null;_b2Durum=null;try{localStorage.removeItem('iq_bulutMimari')}catch(e){}db.canliBulut=false;save();b2RozetCiz();closeM();toast('Bulut 2 bu cihazda kapatıldı');},'Kapat');}
+function b2RozetCiz(){let e=document.getElementById('b2-rozet');const d=_b2Durum;
+  if(!_b2||!d){if(e)e.remove();return;}
+  if(!e){e=document.createElement('div');e.id='b2-rozet';e.setAttribute('role','button');e.onclick=bulut2DurumAc;e.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);left:10px;z-index:70;font-size:10px;font-weight:800;padding:3px 9px;border-radius:20px;cursor:pointer;opacity:.94;box-shadow:0 2px 8px rgba(0,0,0,.18)';document.body.appendChild(e);}
+  const sorun=d.reddedilen+d.hatali;
+  if(sorun){e.style.background='#c0392b';e.style.color='#fff';e.textContent='☁️ '+sorun+' işlem GÖNDERİLEMEDİ — dokun';}
+  else if(d.cevrimici===false){e.style.background='#7f8c8d';e.style.color='#fff';e.textContent='📴 çevrimdışı'+(d.bekleyen?' · '+d.bekleyen+' işlem bekliyor':'');}
+  else if(d.bekleyen){e.style.background='#d59433';e.style.color='#fff';e.textContent='☁️ '+d.bekleyen+' işlem gönderiliyor…';}
+  else{e.style.background='#27ae60';e.style.color='#fff';e.textContent='☁️ senkron ✓';}}
+function bulut2DurumAc(){
+  if(!_b2){return open_('☁️ Bulut 2',`<div class="mini" style="line-height:1.6">Bulut 2 bu cihazda kapalı.</div>${['admin','ortak'].includes(canliRol())&&bulutGirisli()?`<button class="btn g" style="margin-top:12px" onclick="bulut2GecisSor()">🆕 Bulut 2'ye geç</button>`:''}`);}
+  const d=_b2.m.durum(),yon=['admin','ortak'].includes(_b2.rol);
+  const DUR={bekliyor:'⏳ bekliyor',gonderiliyor:'📤 gönderiliyor',reddedildi:'⛔ REDDEDİLDİ',hata:'❌ gönderilemez'};
+  const satir=x=>`<div class="card" style="padding:9px 11px;margin-top:6px"><b>${DUR[x.durum]||esc(x.durum)}</b> · ${esc(x.aciklama||'işlem')} <span class="mini">${tstr(x.tarih)}</span>${x.hata?`<div class="mini" style="color:var(--bad);margin-top:4px">${esc(x.hata)}</div>`:''}
+    <div class="g2" style="margin-top:6px">${x.durum!=='hata'?`<button class="btn ghost sm" onclick="_b2.m.yenidenDene('${jsq(x.id)}');setTimeout(bulut2DurumAc,600)">🔁 Yeniden dene</button>`:'<span></span>'}${['hata','reddedildi'].includes(x.durum)?`<button class="btn danger sm" onclick="bulut2Vazgec('${jsq(x.id)}')">Vazgeç</button>`:''}</div></div>`;
+  const hata=Object.entries(d.dinleyiciHatalari||{}),kim=Object.entries(d.kimliksiz||{});
+  open_('☁️ Bulut 2 — Senkron Durumu',`
+    <div class="card" style="padding:11px 13px">Bağlantı: <b>${d.cevrimici===true?'🌐 çevrimiçi':d.cevrimici===false?'📴 çevrimdışı':'—'}</b><br>
+      Gönderilmeyi bekleyen: <b>${d.bekleyen}</b> · Reddedilen: <b style="color:${d.reddedilen?'var(--bad)':'inherit'}">${d.reddedilen}</b> · Gönderilemeyen: <b style="color:${d.hatali?'var(--bad)':'inherit'}">${d.hatali}</b><br>
+      <span class="mini">Son gönderim: ${d.sonGonderim?tstr(d.sonGonderim):'—'} · son alım: ${d.sonAlim?tstr(d.sonAlim):'—'}</span></div>
+    ${d.kalicilikHatasi?`<div class="warnbox" style="margin-top:8px">⚠️ İşlem kuyruğu cihaza kaydedilemedi (depolama dolu olabilir): ${esc(d.kalicilikHatasi)}</div>`:''}
+    ${hata.length?`<div class="warnbox" style="margin-top:8px">Okuma hatası: ${hata.map(([a,v])=>esc(a)+': '+esc(v)).join(' · ')}</div>`:''}
+    ${kim.length?`<div class="warnbox" style="margin-top:8px">Kimliksiz kayıt gönderilmedi: ${kim.map(([a,v])=>esc(a)+' ('+v+')').join(', ')}</div>`:''}
+    ${d.kuyruk.length?`<div class="mini" style="margin-top:12px;font-weight:800">İşlem kuyruğu</div>${d.kuyruk.slice(-30).reverse().map(satir).join('')}`:'<div class="mini" style="margin-top:10px">✓ Bekleyen işlem yok.</div>'}
+    ${d.son.length?`<div class="mini" style="margin-top:12px;font-weight:800">Son gönderilenler</div><div class="mini" style="line-height:1.7">${d.son.slice(-10).reverse().map(x=>'✓ '+esc(x.aciklama||'işlem')+(x.sonuc==='zaten'?' (zaten uygulanmıştı)':x.sonuc==='vazgecildi'?' (vazgeçildi)':'')+' · '+tstr(x.zaman)).join('<br>')}</div>`:''}
+    ${yon?`<button class="btn" style="margin-top:12px" onclick="bulut2Dogrula()">🧮 Hareketler ↔ bakiyeler doğrula</button>`:''}
+    <button class="btn ghost" style="margin-top:8px" onclick="bulut2Kapat()">⏹ Bulut 2'yi bu cihazda kapat</button>`);}
+function bulut2Vazgec(id){askConfirm('Bu işlem buluta GİTMEYECEK. Bu cihazdaki veri bulutla farklı kalır (doğrulama ekranında görünür). Emin misin?',()=>{_b2.m.vazgec(id);bulut2DurumAc();},'Vazgeç');}
+async function bulut2Dogrula(){if(!_b2)return;toast('Doğrulanıyor…');
+  try{const r=await _b2.m.dogrulaSunucu(_b2.C.dogrula);const ad=(L,id)=>{const x=(db[L]||[]).find(z=>String(z.id)===String(id));return x?x.ad:null};
+    open_('🧮 Hareketler ↔ Bakiyeler',r.tamam?`<div class="card" style="padding:12px">✅ <b>${r.islemSayisi}</b> işlemden yeniden hesaplanan <b>${r.anahtarSayisi}</b> bakiye/stok değeri buluttakiyle BİREBİR aynı.</div>`
+      :`<div class="warnbox">⚠️ ${r.sorun.length} değer uyuşmuyor${r.ciftIslem?' · '+r.ciftIslem+' tekrar eden işlem':''}</div>${r.sorun.slice(0,50).map(x=>`<div class="card" style="padding:8px 11px;margin-top:6px">${esc(_b2.C.anahtarAdi(x.anahtar,ad))}<div class="mini">hareket toplamı ${x.hareketToplami} · bulut ${x.ozet} · fark ${x.fark}</div></div>`).join('')}`);}
+  catch(e){toast('Doğrulama yapılamadı: '+((e&&e.code)||e));}}
+function bulut2GecisSor(){askKritik('Bütün cihazlar Bulut 2\'ye geçecek.\n\nBu cihazdaki veri (yedek alınır) yeni bulut yapısına yüklenir; diğer cihazlar eski senkronu bırakıp buluttan alır. Eski bulut belgeleri SİLİNMEZ.',()=>bulut2Gecis('yerel'));}
 function save(){if(!_kurtarmaYazabilir())return _kurtarmaKayitEngeli(); /* R2.2b.4: karar beklenirken ertele, kilitte belleği geri al + KurtarmaKilidiHatasi */
   try{stokProjKaydet()}catch(e){} // aktif lokasyon stoğunu loklar'a flush et
   try{if(!bulutMusteriMod)_damgala()}catch(e){} // müşteri modunda damgalama/mezar taşı üretilmez
   db._t=Date.now(); // kayıt zamanı — açılışta localStorage/IndexedDB'den hangisi yeni, ona bakılır
   try{idbYaz()}catch(e){}
-  try{const _j=JSON.stringify(db);localStorage.setItem(KEY,_j);_kurtarma.sonKayit=_j;return true;}catch(e){console.error('save failed',e);
+  try{const _j=JSON.stringify(db);localStorage.setItem(KEY,_j);_kurtarma.sonKayit=_j;_b2Yakala();return true;}catch(e){console.error('save failed',e);_b2Yakala();
     if(!window._saveHataG){window._saveHataG=1;setTimeout(()=>{try{askConfirm('🚨 TARAYICI DEPOLAMASI DOLU!\nİşlemler İKİNCİL kopyaya (IndexedDB) kaydedilmeye devam ediyor — veri kaybı yok, ama alan açmalısın.\n\nSayfayı yenilersen son işlemler KAYBOLUR. Hemen:\n1) Ayarlar → Yedek Al (dosya olarak indir)\n2) Büyük fotoğrafları küçült/sil ya da eski verileri temizle\n\nSorun sürerse yedeği aldıktan sonra tarayıcı site verisini artırın.',()=>{},'Anladım')}catch(x){return false;}},200);}try{toast('⚠️ Depolama dolu — yerel kayıt yapılamadı! (IndexedDB kopyası ve bulut senkronu sürüyor) Fotoğrafları küçült ya da Ayarlar\'dan Cloudinary aç.');}catch(_){}
     // kota dolsa da bulut/IndexedDB'ye yazmaya devam et — aksi halde işlemler hiçbir yere gitmez
     try{if(canliAcik&&!_canliUygulaniyor)canliYaz();}catch(_){}try{if(db.otoYayin)otoYayinTetik()}catch(_){}return false;}if(canliAcik&&!_canliUygulaniyor)canliYaz();if(db.otoYayin){try{otoYayinTetik()}catch(e){}}}
@@ -1029,7 +1117,10 @@ function canliBulutAyar(){
   if(!bulutVar())return toast('Önce bulut (Firebase) ayarlı olmalı');
   if(!bulutBaslat())return toast('Bulut başlatılamadı');
   if(!bulutGirisli())return bulutGirisIste('canli');
+  if(bulut2Aktif())return bulut2DurumAc(); /* BULUT 2 açıkken eski senkron ekranı yerine yeni durum ekranı */
+  const _b2Yon=['admin','ortak'].includes(canliRol());
   open_('☁️ Canlı Bulut Senkronu',`
+    ${_b2Yon?`<div class="card" style="padding:11px 13px;margin-bottom:10px;border:2px solid var(--ind2)"><b>🆕 Bulut 2 (yeni mimari)</b><div class="mini" style="line-height:1.55;margin-top:4px">Her kayıt ayrı belgede; bakiye ve stok hiçbir cihazda EZİLMEZ; her işlem bir kez ve bütün olarak (cari + kasa + stok birlikte) gider; çevrimdışı işlemler kaybolmaz; gönderilemeyen işlem açıkça gösterilir.</div><button class="btn g sm" style="margin-top:8px" onclick="bulut2GecisSor()">Bütün cihazları Bulut 2'ye geçir</button></div>`:''}
     <div class="mini" style="line-height:1.6">Açıkken <b>stok, cari, kasa, çek, üretim ve ayarların</b> tüm cihazlarında <b>canlı aynı</b> olur. 🧠 <b>Akıllı birleştirme:</b> iki cihaz aynı anda farklı kayıtlarda çalışsa bile hiçbir kayıt kaybolmaz (aynı kaydı aynı anda değiştirirseniz son değişiklik geçerli olur) — bir cihazda yapılan hareket diğerlerinde anında görünür. İnternet gerekir.</div>
     <div class="card" style="margin-top:10px;padding:11px 13px">Durum: <b style="color:${canliAcik?'var(--good)':'var(--sub)'}">${canliAcik?'AÇIK ✓ (canlı)':'kapalı'}</b>${canliAcik?` · ${navigator.onLine?'🌐 çevrimiçi':'📴 çevrimdışı — internet gelince otomatik yüklenecek'}`:''}</div>
     ${canliAcik?`<button class="btn danger" style="margin-top:12px" onclick="canliBulutKapat()">⏹ Senkronu Kapat</button>`:`
@@ -1236,7 +1327,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-175'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-176'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1843,12 +1934,14 @@ function transferDetay(id){const t=(db.transferler||[]).find(x=>x.id===id);if(!t
     ${(t.durum==='yolda'&&!t.iptal)?`<button class="btn g" style="margin-top:12px" onclick="transferTeslim('${t.id}')">📥 ${esc(lokAd(t.toLok))}'e Teslim Al</button><button class="btn ghost" style="margin-top:8px;color:var(--bad)" onclick="transferIptal('${t.id}')">İptal Et</button>`:''}`);
 }
 function transferTeslim(id){const t=(db.transferler||[]).find(x=>x.id===id);if(!t||t.durum!=='yolda'||t.iptal)return;
-  transferStokUygula(t.kalemler,t.toLok,+1);t.durum='teslim';t.teslimTarih=Date.now();stokProjYukle();save();try{canliYazHemen(['stok'])}catch(e){}closeM();toast('📥 '+lokAd(t.toLok)+'\'e teslim alındı ✓');transferListe();}
+  transferStokUygula(t.kalemler,t.toLok,+1);t.durum='teslim';t.teslimTarih=Date.now();stokProjYukle();
+  if(bulut2Aktif())b2Etiket({tur:'transfer',id:'tal-'+_b2Parca(t.id),aciklama:'Transfer teslim · '+lokAd(t.toLok)}); /* kimlik transferden türetilir → iki cihaz aynı transferi teslim alırsa ikincisi REDDEDİLİR (stok iki kez eklenmez) */
+  save();try{canliYazHemen(['stok'])}catch(e){}closeM();toast('📥 '+lokAd(t.toLok)+'\'e teslim alındı ✓');transferListe();}
 function transferIptal(id){const t=(db.transferler||[]).find(x=>x.id===id);if(!t||t.iptal)return;
   askKritik('Bu transfer iptal edilsin mi? Mal kaynağa geri döner.\n\nKayıt SİLİNMEZ — "İPTAL" olarak çizili durur.',()=>{
     if(t.durum==='teslim')transferStokUygula(t.kalemler,t.toLok,-1); // hedeften geri çıkar
     transferStokUygula(t.kalemler,t.fromLok,+1); // kaynağa geri koy
-    t.iptal=true;t.iptalTarih=Date.now();t.durum='iptal';stokProjYukle();save();try{canliYazHemen(['stok'])}catch(e){}closeM();toast('Transfer iptal edildi ✓ (çizili duruyor)');transferListe();
+    t.iptal=true;t.iptalTarih=Date.now();t.durum='iptal';stokProjYukle();if(bulut2Aktif())b2Etiket({tur:'transfer',id:'tip-'+_b2Parca(t.id),aciklama:'Transfer iptal'});save();try{canliYazHemen(['stok'])}catch(e){}closeM();toast('Transfer iptal edildi ✓ (çizili duruyor)');transferListe();
   },'İptal Et','Transfer İptali');
 }
 // Hesap / oturum menüsü (çıkış buradan)
@@ -4151,8 +4244,8 @@ function kaydetSatis(){
   const commit=()=>{
     if(old&&satisKilitliCek(old))return toast('⚠️ Bu satışın çeki tahsil/ciro edilmiş — düzenlemek için önce Çekler ekranından işlemi geri al');
     if(old)revertSatis(old);
-    if(sEdit&&old){data.id=old.id;data.tarih=old.tarih;Object.assign(old,data);applySatis(old);save();try{musVeriGuncelle(old.mid)}catch(e){}closeM();go('satis');toast('Satış güncellendi ✓')}
-    else{data.id=nid('s');data.tarih=Date.now();db.satislar.push(data);applySatis(data);save();try{satisTaslakSil()}catch(e){}try{musVeriGuncelle(data.mid)}catch(e){}closeM();go('satis');toast('Satış kaydedildi ✓ '+money(tutar,sPB));
+    if(sEdit&&old){data.id=old.id;data.tarih=old.tarih;Object.assign(old,data);applySatis(old);if(bulut2Aktif())b2Etiket({tur:'genel',aciklama:'Satış düzeltme #'+old.id});save();try{musVeriGuncelle(old.mid)}catch(e){}closeM();go('satis');toast('Satış güncellendi ✓')}
+    else{data.id=nid('s');data.tarih=Date.now();db.satislar.push(data);applySatis(data);if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış #'+data.id+' · '+(data.mus||'')});save();try{satisTaslakSil()}catch(e){}try{musVeriGuncelle(data.mid)}catch(e){}closeM();go('satis');toast('Satış kaydedildi ✓ '+money(tutar,sPB));
       if(db.otoYazdir)try{yaziciyaGonder(data.id,true)}catch(e){}
       if(db.otoSipTakip!==false){const _m=cari(data.mid);if(_m&&_m.tel)setTimeout(()=>{try{sipTakipBaslat(data.id,{sessiz:true})}catch(e){}},400);}} // telefonu olan müşteri → aşama takibi + ilk WhatsApp
   };
@@ -4289,6 +4382,7 @@ function iadeKaydet(){const s=db.satislar.find(x=>x.id===_iadeSid);if(!s)return;
   const m=cari(s.mid);
   if(!nakit){if(m)m.bakiye-=h.netTL}
   db.satislar.push({id:nid('s'),tip:'iade',lokId:aktifLok,mid:s.mid,mus:s.mus,tarih:Date.now(),kaynakId:s.id,pb:s.pb,satisKur:h.div,kalemler:h.kal,araToplam:h.araPB,iskonto:s.iskonto||0,kdv:s.kdv||0,kdvTutar:h.kdvPB,tutar:h.netPB,nakit:!!nakit,hesapId:hid,defolu:!!defolu});
+  if(bulut2Aktif())b2Etiket({tur:'iade',aciklama:'İade · '+(s.mus||'')});
   save();closeM();go('satis');toast((defolu?'Defolu iade ✓ (stoğa girmedi) ':'İade alındı ✓ ')+money(h.netPB,s.pb)+(nakit?' · 💵 nakit ödendi':' · cariye alacak'));
 }
 function iadeFis(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;const kaynak=s.kaynakId?db.satislar.find(x=>x.id===s.kaynakId):null;
@@ -5520,7 +5614,7 @@ function silSatis(id){const s0=db.satislar.find(x=>x.id===id);
   const s=p.s;
   /* Kalıcı kayıt başarısızsa iptal BAŞARILI SAYILMAZ: bellek iptal öncesine döner; başarı mesajı ve anında bulut yazımı YOK.
      save()'in kurduğu IndexedDB / bulut / yayın zamanlayıcıları veriyi çalıştıkları anda okur → geri alınmış (eski) durumu yazar. */
-  if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
+  if(bulut2Aktif()){const _ipN=+s.iptalSay||0;s.iptalSay=_ipN+1;b2Etiket({tur:'genel',id:'ipt-'+_b2Parca(id)+'-'+_ipN,aciklama:'Satış iptal #'+id});} /* kimlik satıştan + iptal sırasından türetilir → iki cihaz AYNI iptali yaparsa ikincisi REDDEDİLİR (stok/bakiye iki kez geri alınmaz); geri alıp yeniden iptal yeni kimlik alır */if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
   if(p.tak>0&&p.m)setTimeout(()=>toast('ℹ️ Ödenmiş taksitler ('+money(p.tak,s.pb||'TL')+') müşteri alacağına yazıldı — kasa değişmedi'),900);
   try{canliYazHemen(['satis','stok','cari','cek','kasa'])}catch(e){}try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış iptal edildi ✓ (çizili olarak duruyor)')},'İptal Et','Satış İptali')}
 // İptal edilmiş satışı tekrar aktifleştir (müşteri siparişi iptal edip yeniden almak isterse) — silSatis'in birebir tersi
@@ -5852,7 +5946,8 @@ function formOdeme(id){
   `);
 }
 function kaydetOdeme(id){
-  const t=+$('o-t').value||0;let kesik=Math.max(0,+($('o-kesik')?.value||0));if(t<0||kesik<0)return toast('Eksi tutar olmaz');if(t<=0&&kesik<=0)return toast('Tutar girin');
+  let t=+$('o-t').value||0;let kesik=Math.max(0,+($('o-kesik')?.value||0));if(t<0||kesik<0)return toast('Eksi tutar olmaz');if(t<=0&&kesik<=0)return toast('Tutar girin');
+  if(bulut2Aktif()){t=Math.round(t*100)/100;kesik=Math.round(kesik*100)/100;} /* Bulut 2: kuruş — sunucu kasa artışı = cari düşüşü − kesik eşitliğini KURUŞU KURUŞUNA denetler */
   const c=cari(id);const isMus=c.tip==='musteri';const tur=$('o-tur').value;const h=hesap(+$('o-hesap').value);
   if(isMus)kesik=Math.min(kesik,Math.max(0,(+c.bakiye||0)-t)); // kesik borçtan fazla olamaz
   if(isMus&&t>(+c.bakiye||0)+0.5)toast('⚠️ Tahsilat borçtan fazla — fazlası '+c.ad+' alacağına yazıldı');
@@ -5864,6 +5959,9 @@ function kaydetOdeme(id){
   }
   const hitHesap=(tur!=='Çek'&&(isMus?tur!=='Kredi Kartı':true))&&h&&t>0;
   db.hareketler.push({id:nid('hr'),cariId:id,tip:isMus?'tahsilat':'odeme',tutar:t,kesik,tur,tarih:Date.now(),hesapId:hitHesap?h.id:null,yon:hitHesap?(isMus?'in':'out'):null});
+  if(bulut2Aktif()&&isMus&&c.doviz!=='USD')b2Etiket(hitHesap?{tur:'tahsilat',aciklama:'Tahsilat · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,'bakiye'),kasaAnahtar:_b2Anahtar('h',h.id,'bakiye'),kesik:Math.round(kesik*100)}
+    :{tur:'tahsilatCek',aciklama:tur+' tahsilatı · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,'bakiye'),kasaAnahtar:null,kesik:Math.round(kesik*100)});
+  else if(bulut2Aktif())b2Etiket({tur:'genel',aciklama:(isMus?'Tahsilat · ':'Ödeme · ')+c.ad});
   save();try{if(isMus)musVeriGuncelle(id)}catch(e){}closeM();rCari();toast((isMus?'Tahsilat':'Ödeme')+' kaydedildi ✓ '+TL(t)+(isMus&&kesik>0?' + kesik '+TL(kesik):''));
   if(isMus&&t>0&&(c.tel||'').trim())setTimeout(()=>askConfirm('🧾 Tahsilat makbuzu WhatsApp ile gönderilsin mi?',()=>waAc(c.tel,makbuzText(c,t,kesik,tur)),'Gönder'),350);}
 // 🧾 Tahsilat makbuzu metni (WhatsApp)

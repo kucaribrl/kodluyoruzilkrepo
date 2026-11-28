@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v175';
+const CACHE = 'iqbasics-v176';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -23,7 +23,7 @@ const SHELL = [
 const KRITIK = ['./js/renk-cozumleme.mjs'];
 /* İSTEĞE BAĞLI dosyalar: HTTP önbelleği atlanır (eski sürüm karışmasın) ama önbelleğe alınamazsa kurulum BOZULMAZ —
    yalnız o özellik çevrimdışı kullanılamaz. Defter izleme motoru (Defter Kontrolü → Tanılama) yalnız elle açılır. */
-const ISTEGE_BAGLI = ['./js/defter-izleme.mjs'];
+const ISTEGE_BAGLI = ['./js/defter-izleme.mjs', './js/bulut2/cekirdek.mjs', './js/bulut2/motor.mjs', './js/bulut2/firestore-adaptor.mjs'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
