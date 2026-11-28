@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v178
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v179
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -83,6 +83,27 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - Hızlandırmanın kendi hatası yakalandı ve düzeltildi: buluttan gelen bakiye kaydın damgasını değiştirmediği için özet önbelleği eski değeri
   kullanıyor, sonraki işleme HAYALET fark ekliyordu (test 43 + sunucu denetimi yakaladı) → gelen değer önbelleği geçersiz kılar (test 40 C12).
 
+## Üretim, gider/ortak harcama/gün sonu, fason takipçi yetkisi (v179)
+- Üretim akışı Bulut 2'de: iş emri açılışı (kumaş/malzeme düşümü) → durak teslimi (kesim, fason, ütü; fason borcu) → mamul depoya giriş
+  → (gerekirse) iptal. Her adım "uretim" türüyle; AYNI adım iki cihazda işlenemez — işlem kimliği iş emrinden türetilir:
+  `dtk-{ie}-{durak}-{önceki toplam}` (teslim), `ies-{ie}` (stoklama), `iei-{ie}` (iptal). İkinci cihazın işlemi kurallarca reddedilir.
+- İzlenebilirlik: stoklamada iş emrine `stokGiris {lok, urunId, toplam, satirlar[{ad, adet}], tarih}` yazılır. `_isEmriStoklaCommit`
+  parmak iziyle korunduğu için (test 30 T17, test 32 T42) DEĞİŞTİRİLMEDİ: Bulut 2'de dıştan sarılır (`_b2UretimSar`). İlk denemede fonksiyonun
+  içine eklemiştim → koruma testleri kırıldı ve test 29 imzası 37/9'dan 36/10'a kaydı; geri alındı, test 29 yine birebir 37/9.
+- Sunucu denetimi K5: mamul girişi = stok giriş satırları; üretimde hammadde yalnız düşer (iptal hariç); cari yalnız iş emri duraklarındaki
+  FASON carilere; kasa yasak. K6: ortak harcama kaydı tutarı = kasa çıkışı. Gün sonu (yalnız sayım) para/stok anahtarına dokunamaz;
+  gider/gelir yalnız kasa (hareketle).
+- Yeni türler: gunSonu, gider, gelir, ortakHarcama (gerçek ekranlar: gunSonuKaydet, kaydetKasaHareket, duzenliGiderIsle, kaydetHarcama).
+- Fason takipçi (en az yetki; kurallar + istemci rol tablosu): YALNIZ "uretim" türündeki işlemde → hammadde düşümü (iptalde geri), kendi
+  lokasyonuna mamul girişi (düşüm yok), FASON tipindeki carinin borcu; hammadde/ürün kartını yalnız üretim işlemiyle yazar; YALNIZ fason
+  cari kayıtlarını okur (süzgeçli sorgu, bakiye okunmaz). Kasa, satış, müşteri carisi yok. Bulunan hata: eskiden bu rolün hammadde ve fason
+  borcu değişiklikleri buluta HİÇ gitmiyordu (izin tablosu yazmayı engelliyordu, sessizce kayboluyordu); ayrıca cihaz fason carisini
+  okuyamadığı için borç hiç hesaplanmıyordu.
+- Kısmi uygulama denetimi yönetici dışı rollerde 8 → 12 anahtar (çok renkli iş emri kumaş düşümü 8'i aşabiliyordu).
+- Testler: 46 (CI) 15/15 — iki cihaz çevrimdışı aynı teslim/stoklama/iptal BİR kez; 40e E8 V22–V27 fason takipçi yetkileri (emülatör) 54/54.
+- CI #90 başarısızlığı: test 18 (gün sonu) dış ağı engellemiyordu; uygulama açılışta gerçek kuru internetten çekip testin sabit kurunu
+  ezdi (ortama bağlı, eskiden beri var olan kararsızlık; benim değişikliğimden DEĞİL). Test 18, 09 ve 15 artık dış ağı engeller.
+
 ## Bilinen sınırlar (bilerek)
 - Satışın kalem toplamı ↔ cari etkisi, stok etkisinin satış kalemleriyle eşleşmesi kurallarla denetlenemez (kural dilinde döngü yok):
   tam güven için sunucu katmanı (Cloud Functions) gerekir — henüz yok.
@@ -91,8 +112,8 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - Büyük veride her `save()` tam tarama yapar (3000 ürün + 12000 hareket ≈ 130 ms); kirli-kayıt izlemesi ileride.
 
 ## Sıradaki adımlar
-1. Üretim (iş emri / kesim / fason teslimi) için stok denetimi (K3 benzeri) ve uçtan uca iki cihaz testi; gün sonu, ortak harcama, gider türleri.
-2. Fason takipçi rolü fason carisine dokunan üretim adımlarında kurallarca reddedilir (eski sistemde de buluta gitmiyordu) — iş kuralı netleşmeli.
+1. İş emri açılışının (kaydetIsEmri) çok adımlı formu testte atlandı (kayıt doğrudan kuruldu); formun kendisi test 45'te yalnız açılıyor.
+2. Fason ödemesi (fason carisine kasadan ödeme) ve fason defolu iade akışları için ayrı tür ve denetim.
 3. save() süresi büyük veride ≈ 2 kat: eski `_damgala` ile Bulut 2 taraması birleştirilebilir (tek JSON geçişi).
 4. Eski `veri/*` belgelerinin geçişten sonra salt okunur yapılması (kural) ve eski senkron kodunun kaldırılması (bütün cihazlar geçince).
 5. Canlıya geçmeden önce (SAHİP yapar): `firestore.v2.rules` + `firestore.v2.indexes.json` yayını, `functions/` yayını (`node functions/hazirla.mjs`

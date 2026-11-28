@@ -13,6 +13,8 @@ const srv = http.createServer((req, res) => {
 await new Promise(r => srv.once('listening', r));
 const br = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {}) });
 const page = await br.newPage();
+// Dış ağ ENGELLİ: uygulama açılışta eski kuru internetten günceller (kurCek) → gerçek kur testin sabit kurunu ezebilir (ortama bağlı kararsızlık)
+await page.route('**/*', r => new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort());
 const errs = [];
 page.on('pageerror', e => errs.push('PAGEERROR: ' + e.message));
 await page.goto(`http://localhost:${srv.address().port}/`);

@@ -73,8 +73,24 @@ export function denetle(op, kayitlar, bul = {}) {
   if (stokAtla) atlanan.push('K3: ' + stokAtla);
   else if (stokVar) karsilastir('K3 stok = satış/iade/transfer kalemleri', stokBek, k => k[0] === 'u');
 
+  // ---- K5 üretim: mamul girişi yalnız iş emrinin stok giriş satırları kadar; hammadde yalnız düşer (iptalde geri); cari yalnız durak fasonları ----
+  if (tur === 'uretim') { const ies = liste('isemirleri'); const b = {}; let atla = null;
+    for (const i of ies) { const g = i.stokGiris; if (!(i.stoklandi && g && Array.isArray(g.satirlar))) continue; const u = urunBul(i.urunId != null ? i.urunId : g.urunId);   /* numunede ürün stoklamada oluşur → kimlik iş emrinde */ if (!u) { atla = 'mamul kaydı bulunamadı'; continue; }
+      const rr = renkliMi(u) ? u.renkler.filter(x => x && typeof x === 'object') : [];
+      for (const r of g.satirlar) { if (!(+r.adet > 0)) continue; let ro = rr.find(x => (x.ad || '').toLocaleLowerCase('tr-TR') === (r.ad || '').toLocaleLowerCase('tr-TR')); if (!ro && rr.length === 1) ro = rr[0];
+        const vk = rr.length ? (ro ? (ro.rid ? 'r:' + ro.rid : 'a:' + ro.ad) : 'a:' + (r.ad || '—')) : '-'; ekle(b, `u|${parca(u.id)}|${vk === '-' ? '-' : parca(vk)}|${parca(g.lok)}`, binde(r.adet)); } }
+    if (atla) atlanan.push('K5: ' + atla); else karsilastir('K5 mamul girişi = iş emri stok giriş satırları', b, k => k[0] === 'u');
+    const iptalVar = ies.some(i => i.iptal || i.durum === 'iptal');
+    kontrol.push('K5 hammadde yalnız düşer'); for (const k of Object.keys(etki)) if (k[0] === 'm' && etki[k] > 0 && !iptalVar) bulgu.push({ kontrol: 'K5 hammadde yalnız düşer', anahtar: k, beklenen: 0, gercek: etki[k], not: 'üretimde hammadde ARTMAZ (iptal dışında)' });
+    const fasonlar = new Set(); for (const i of ies) for (const d of i.duraklar || []) for (const f of [d.fasonId, d.borcFasonId]) if (f != null) fasonlar.add(String(f));
+    kontrol.push('K5 cari yalnız durak fasonu'); for (const k of Object.keys(etki)) if (k[0] === 'c') { const a = anahtarCoz(k); const c = a && cariBul(a.id);
+      if (!a || !fasonlar.has(String(a.id)) || (c && c.tip !== 'fason')) bulgu.push({ kontrol: 'K5 cari yalnız durak fasonu', anahtar: k, beklenen: 0, gercek: etki[k], not: 'üretim işlemi yalnız iş emri duraklarındaki FASON carilere borç yazar' }); } }
+
+  // ---- K6 ortak harcama: harcama kaydı tutarı = kasa çıkışı ----
+  if (tur === 'ortakHarcama') { const b = {}; for (const o of liste('ortakHarcama')) if (o.hesapId != null) ekle(b, `h|${parca(o.hesapId)}|bakiye`, -kurus(o.tutar)); karsilastir('K6 ortak harcama = kasa çıkışı', b, k => k[0] === 'h'); }
+
   // ---- K4 tür sınırları ----
-  const yasak = { uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], cekTahsil: [], posTahsil: [], cekOdeme: [] }[tur];
+  const yasak = { uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], gunSonu: ['c', 'h', 'u', 'm'], gider: ['c', 'u', 'm'], gelir: ['c', 'u', 'm'], ortakHarcama: ['c', 'u', 'm'] }[tur];
   if (yasak && yasak.length) { kontrol.push('K4 tür sınırı'); for (const k of Object.keys(etki)) if (yasak.includes(k[0])) bulgu.push({ kontrol: 'K4 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: `"${tur}" işlemi bu anahtara dokunamaz` }); }
   for (const k of Object.keys(etki)) if (!anahtarCoz(k)) bulgu.push({ kontrol: 'anahtar biçimi', anahtar: k, beklenen: 0, gercek: etki[k] });
 

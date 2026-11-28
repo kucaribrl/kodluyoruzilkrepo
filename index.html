@@ -1039,11 +1039,20 @@ function _b2Yakala(){if(!_b2)return;const ek=_b2Etiket||_b2Baglam;_b2Etiket=null
 function _b2Alanlar(){const L=MERGE_LISTELER.slice(),S=[];_CTUM.forEach(d=>CANLI_DOMEN[d].forEach(k=>{if(!L.includes(k)&&!S.includes(k))S.push(k)}));return{listeler:L,skalerler:S};}
 // İşlem TÜRÜ bağlamı: aşağıdaki ekran fonksiyonları çalışırken içlerindeki save() bu türle yakalanır (açık b2Etiket önceliklidir).
 // Yalnız Bulut 2 başlayınca kurulur (kapalıyken hiçbir fonksiyon sarılmaz). Tür, sunucu denetçisinin (functions/) beklenen etkiyi hesaplama kuralını seçer.
-const _B2_TUR={transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
+const _B2_TUR={gunSonuKaydet:'gunSonu',kaydetKasaHareket:()=>(typeof _khYon!=='undefined'&&_khYon==='in')?'gelir':'gider',duzenliGiderIsle:'gider',duzenliGiderHepsiniIsle:'gider',kaydetHarcama:'ortakHarcama',transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
   kaydetHammadde:'stok',silHammadde:'stok',kaydetIsEmri:'uretim',durakEkleKaydet:'uretim',durakKaydet:'uretim',durakTeslimKaydet:'uretim',durakSil:'uretim',
-  _isEmriStoklaCommit:'uretim',isEmriIptal:'uretim',ieMalKaydet:'uretim',ieMalStokEkle:'uretim',durakKontrolTik:'uretim',maliyetKaydet:'uretim',maliyetDuzenleKaydet:'uretim',
+  isEmriIptal:'uretim',ieMalKaydet:'uretim',ieMalStokEkle:'uretim',durakKontrolTik:'uretim',maliyetKaydet:'uretim',maliyetDuzenleKaydet:'uretim',
   cekTahsil:(id)=>{const c=(db.cekler||[]).find(x=>x.id===id);return !c?'genel':c.tip==='alinan'?(c.tur==='kk'?'posTahsil':'cekTahsil'):'cekOdeme';}};
-function _b2TurBagla(){Object.keys(_B2_TUR).forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;const tur=_B2_TUR[ad];
+// Mamul stoğa giriş (_isEmriStoklaCommit — parmak iziyle korunan fonksiyon DEĞİŞTİRİLMEZ): Bulut 2'de dıştan sarılır →
+// izlenebilir stok giriş kaydı (stokGiris) ve iş emrinden türetilen kimlik (ies-{ie}: iki cihazda aynı stoklama BİR kez) önceden hazırlanır.
+function _b2UretimSar(){const f=window._isEmriStoklaCommit;if(typeof f!=='function'||f.__b2Tur)return;
+  const s=function(id,rowsData,hedefLok){const i=(db.isemirleri||[]).find(v=>v.id===id);const uygun=i&&i.durum!=='tamam'&&!i.stoklandi;
+    if(uygun){const lk=hedefLok||aktifLok,sat=(rowsData||[]).filter(r=>+r.adet>0).map(r=>({ad:r.ad,adet:+r.adet}));
+      i.stokGiris={lok:lk,urunId:i.urunId||null,toplam:sat.reduce((a,r)=>a+r.adet,0),satirlar:sat,tarih:Date.now()};
+      b2Etiket({tur:'uretim',id:'ies-'+_b2Parca(id),aciklama:'Mamul stoğa giriş · İE #'+id+' · '+lokAd(lk)});}
+    try{return f.apply(this,arguments)}finally{if(uygun&&!i.stoklandi){delete i.stokGiris;_b2Etiket=null;}}};
+  s.__b2Tur=1;window._isEmriStoklaCommit=s;}
+function _b2TurBagla(){_b2UretimSar();Object.keys(_B2_TUR).forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;const tur=_B2_TUR[ad];
   const s=function(){const once=_b2Baglam;let t='genel';try{t=typeof tur==='function'?tur.apply(null,arguments):tur}catch(e){}
     _b2Baglam={tur:t,aciklama:t+' · '+ad};try{return f.apply(this,arguments)}finally{_b2Baglam=once}};s.__b2Tur=1;window[ad]=s;});}
 // Kayıt numarası sayaçları (seq) GERİ GİTMEZ: buluttan gelen ile yereldeki anahtar bazında büyük olan alınır (aksi halde cihaz kendi eski kimliğini yeniden üretebilir)
@@ -1062,7 +1071,7 @@ async function bulut2Baslat(o){o=o||{};
   _b2Basliyor=(async()=>{try{
     const [C,M,A]=await Promise.all([import('./js/bulut2/cekirdek.mjs'),import('./js/bulut2/motor.mjs'),test?null:import('./js/bulut2/firestore-adaptor.mjs')]);
     const rol=canliRol(),alan=_b2Alanlar();
-    const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol)});
+    const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol),listeSuzgec:C.rolListeSuzgec(rol)});
     const kul=()=>{try{return test?(window.__b2TestKul||'test'):firebase.auth().currentUser.uid}catch(e){return null}};
     const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,degisimDamgasi:(L,r)=>r._m,/* save() → _damgala her içerik değişikliğinde _m'yi yeniler → değişmeyen kayıt yeniden işlenmez */
       kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi,skalerBirlestir:_b2SkalerBirlestir}});
@@ -1347,7 +1356,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-178'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-179'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -7600,6 +7609,7 @@ function durakTeslimKaydet(id,x){
     const bitti=bittiForce||((d.gelen+d.defolu)>=gonTop);
     if(bitti){d.durum='tamam';d.bittiElle=!!bittiForce;if(x<i.duraklar.length-1){const nx=i.duraklar[x+1];if(nx.durum==='bekliyor'){nx.gonderilenRenk={...d.renkGelen};nx.gonderilen=d.gelen;nx.durum='devam';nx.baslama=Date.now()}}}
     else d.durum='devam';
+    if(bulut2Aktif())b2Etiket({tur:'uretim',id:'dtk-'+_b2Parca(id)+'-'+x+'-'+_b2Parca(oncekiTop),aciklama:'Durak teslimi · İE #'+id+' · '+(d.ad||'')}); /* aynı teslim iki cihazda → ikincisi REDDEDİLİR */
     save();closeM();uretimDetay(id);toast(bitti?'Durak tamamlandı ✓':iePc(i,tAdet)+' adet teslim alındı ✓');
     if(_artik)setTimeout(()=>toast('ℹ️ Girilen adet tam seriye bölünmedi — en yakın seriye yuvarlandı'),1200);
   };
@@ -7737,6 +7747,7 @@ function isEmriIptal(id){const i=db.isemirleri.find(v=>v.id===id);if(!i)return;
     oto.forEach(s=>{s.durum='iptal';s.iptalNot='iş emri #'+id+' iptal edildi';});
     // soft-delete: kayıt silinmez — üzeri çizili kalır ("hiçbir şey yok olmasın")
     i.iptal=true;i.durum='iptal';i.iptalTarih=Date.now();
+    if(bulut2Aktif())b2Etiket({tur:'uretim',id:'iei-'+_b2Parca(id),aciklama:'İş emri iptali #'+id}); /* iki cihazda iptal → stok bir kez geri gelir */
     save();closeM();rUretim();toast('🗑 İş emri iptal edildi — kumaş/malzeme stoğa geri geldi (kayıt çizili kalır)');
   },'İptal Et','İş Emri İptali');
 }

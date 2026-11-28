@@ -9,7 +9,7 @@ const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-preconditio
 // z: her özet / kayıt / ayar belgesinde SUNUCU zamanı. Katılan cihaz önce sayfa sayfa okur, sonra yalnız z > son görülen zamanı dinler
 // (büyük koleksiyonu tek dinleyiciyle baştan çekmek hem pahalı hem emülatörün kanal sınırını aşıyor; yeniden açılışta yalnız aradaki değişiklik okunur).
 // Gerçek projede gereken bileşik dizin: ozet (t ASC, z ASC) — firestore.v2.indexes.json
-export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, ozetTurleri = ['c', 'h', 'u', 'm'], sayfa = 500, ortusme = 5000 }) {
+export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, ozetTurleri = ['c', 'h', 'u', 'm'], listeSuzgec = {}, sayfa = 500, ortusme = 5000 }) {
   const kok = fs.collection('isletme').doc(iid);
   const islemRef = (id) => kok.collection('islemler').doc(id);
   const kayitBelge = (x, opId, m) => {
@@ -41,7 +41,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     kayit: (L) => (id, d) => ({ t: 'kayit', v: { L, id, j: d && !d._s ? d.j : null, z: zMs(d) } }),
     ayar: (alanlar) => (id, d) => d && alanlar.skalerler.includes(id) ? { t: 'skaler', v: { ad: id, j: d.j, z: zMs(d) } } : null };
   const kaynaklar = (alanlar) => [...(ozetTurleri.length ? [{ ad: 'ozet', q: ozetQ(), c: cevir.ozet, meta: true }] : []),
-    ...alanlar.listeler.map(L => ({ ad: L, q: kok.collection('k_' + L), c: cevir.kayit(L) })), { ad: 'ayar', q: kok.collection('ayar'), c: cevir.ayar(alanlar) }];
+    ...alanlar.listeler.map(L => ({ ad: L, q: listeSuzgec[L] ? kok.collection('k_' + L).where(...listeSuzgec[L]) : kok.collection('k_' + L), c: cevir.kayit(L) })), { ad: 'ayar', q: kok.collection('ayar'), c: cevir.ayar(alanlar) }];
   // Bütün veriyi SAYFA SAYFA oku (katılım). Her sayfa ayrı paket → motor.gelen.
   // Dönen değer: bundan SONRAKİ değişikliklerin dinleneceği sunucu zamanı (ms). Okuma sürerken yazılan belge, daha önce okunmuş bir
   // sayfaya düşmüş olabilir → en büyük görülen zamandan okuma SÜRESİ kadar geri gidilir (dinleyici o belgeleri yeniden getirir; uygulama idempotent).

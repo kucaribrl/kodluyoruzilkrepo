@@ -140,7 +140,7 @@ service cloud.firestore {
     //  2) Özet (bakiye/stok) YALNIZ aynı toplu yazımda yeni oluşturulan işlemin "etki" değeri kadar değişir
     //     (deger_yeni == deger_eski + etki[anahtar]); işlemsiz bakiye/stok değişikliği REDDEDİLİR.
     //  3) Kayıt ve ayar belgeleri de yalnız yeni bir işlemle birlikte (_op) değişir → her değişiklik izlenebilir.
-    //  4) İşlemin ilk 8 anahtarının özet belgesi aynı yazımda güncellenmiş olmalı (kısmi uygulama engeli).
+    //  4) İşlemin ilk 12 anahtarının özet belgesi aynı yazımda güncellenmiş olmalı (kısmi uygulama engeli).
     //     Daha büyük işlemler (toplu yükleme) yalnız yönetici + ortak rolündedir; tam denetim için sunucu katmanı gerekir.
     // Rol: kullanicilar/{uid}.rol (onay==true); isteğe bağlı kullanicilar/{uid}.lokler = [lokasyon kimlikleri]
     //      (yoksa bütün lokasyonlar). Mağaza / depocu yalnız kendi lokasyonlarının stok ve kasasını değiştirir.
@@ -184,15 +184,16 @@ service cloud.firestore {
         allow create: if uye() && d().id == id && d().kul == request.auth.uid
           && d().etki is map && d().anahtarlar is list
           && d().anahtarlar.size() == d().etki.size() && d().etki.keys().hasAll(d().anahtarlar)
-          && (d().anahtarlar.size() <= 8 || yonetici()) && d().anahtarlar.size() <= 400
+          && (d().anahtarlar.size() <= 12 || yonetici()) && d().anahtarlar.size() <= 400
           && d().kayitlar is list && d().skalerler is list
           && d().zaman == request.time
-          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','iade','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman'])
+          && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','iade','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman','gunSonu','gider','gelir','ortakHarcama'])
           && (!('tur' in d()) || !(d().tur in ['tahsilat','tahsilatCek'])
               || (d().kesik is int && d().kesik >= 0 && d().cariAnahtar in d().anahtarlar
                   && (d().tur == 'tahsilatCek' ? d().kasaAnahtar == null && d().kayitlar.size() >= 1 : d().kasaAnahtar in d().anahtarlar)))
           && yazildi(d().anahtarlar, 0) && yazildi(d().anahtarlar, 1) && yazildi(d().anahtarlar, 2) && yazildi(d().anahtarlar, 3)
-          && yazildi(d().anahtarlar, 4) && yazildi(d().anahtarlar, 5) && yazildi(d().anahtarlar, 6) && yazildi(d().anahtarlar, 7);
+          && yazildi(d().anahtarlar, 4) && yazildi(d().anahtarlar, 5) && yazildi(d().anahtarlar, 6) && yazildi(d().anahtarlar, 7)
+          && yazildi(d().anahtarlar, 8) && yazildi(d().anahtarlar, 9) && yazildi(d().anahtarlar, 10) && yazildi(d().anahtarlar, 11);
         allow update, delete: if false;
       }
 
@@ -207,7 +208,13 @@ service cloud.firestore {
             || (p()[0] == 'c' && rolAd() == 'magaza')
             || (p()[0] == 'h' && rolAd() == 'magaza' && lokIzin(get(/databases/$(database)/documents/isletme/$(iid)/k_hesaplar/$(p()[1])).data.q_lokId))
             || (p()[0] == 'u' && rolAd() in ['magaza','depocu'] && p().size() == 4 && p()[3] != '-' && lokIzin(p()[3]))
-            || (p()[0] == 'm' && rolAd() in ['depocu','fasontakip']);
+            || (p()[0] == 'm' && rolAd() == 'depocu')
+            // FASON TAKİPÇİ (en az yetki): yalnız ÜRETİM işleminde — hammadde düşümü (iptalde geri), kendi lokasyonuna mamul girişi,
+            // ve yalnız FASON tipindeki carinin borcu (iş emri durağı teslimi). Kasa, satış, müşteri carisi YOK.
+            || (rolAd() == 'fasontakip' && op().tur == 'uretim' && (
+                 p()[0] == 'm'
+              || (p()[0] == 'u' && p().size() == 4 && p()[3] != '-' && lokIzin(p()[3]) && fark() > 0)
+              || (p()[0] == 'c' && p()[2] == 'bakiye' && get(/databases/$(database)/documents/isletme/$(iid)/k_cariler/$(p()[1])).data.q_tip == 'fason')));
         }
         function onceki() { return resource == null ? 0 : resource.data.deger; }
         function op() { return getAfter(islemYolu(request.resource.data.son)).data; }
@@ -222,6 +229,7 @@ service cloud.firestore {
           return yonetici()
             || (p()[0] == 'h' && op().tur in ['tahsilat','satis'] && fark() > 0
                 && (op().tur != 'tahsilat' || (op().kasaAnahtar == k && op().etki[op().cariAnahtar] == -(fark() + op().kesik))))
+            || (p()[0] == 'c' && p()[2] == 'bakiye' && rolAd() == 'fasontakip' && op().tur == 'uretim')
             || (p()[0] == 'c' && p()[2] == 'bakiye' && (fark() > 0
                 || (op().tur == 'tahsilat' && op().cariAnahtar == k && op().kasaAnahtar != null && op().etki[op().kasaAnahtar] == -fark() - op().kesik)
                 || (op().tur == 'tahsilatCek' && op().cariAnahtar == k && op().kasaAnahtar == null)))
@@ -249,9 +257,13 @@ service cloud.firestore {
           && (request.resource.data.j == null || (request.resource.data.j is string && request.resource.data.j.size() < 1000000)); }
         // Mağaza kasaya ait hareket / çek kaydını yalnız OLUŞTURABİLİR (tahsilat), düzenleyemez
         function kasaEki() { return rolAd() == 'magaza' && L() in ['hareketler','cekler'] && resource == null; }
+        // Fason takipçi hammadde kartını (tüketim/parti) ve stoklamada yeni mamul kartını YALNIZ üretim işlemiyle yazar
+        function uretimEki() { return rolAd() == 'fasontakip' && L() in ['hammadde','urunler'] && getAfter(islemYolu(request.resource.data._op)).data.tur == 'uretim'; }
         // Mağaza kasa HESAP LİSTESİNİ (ad, lokasyon) okur — bakiye ayrı özet belgesinde olduğundan görmez; tahsilatta hesap seçebilsin
-        allow read: if kayitKol() && uye() && (okur(domen(L())) || (L() == 'hesaplar' && rolAd() == 'magaza'));
-        allow create, update: if kayitKol() && uye() && (yazar(domen(L())) || kasaEki())
+        // Fason takipçi YALNIZ fason tipindeki cari kayıtlarını okur (durak borcu için); sorgu where('q_tip','==','fason') ile kurulur
+        allow read: if kayitKol() && uye() && (okur(domen(L())) || (L() == 'hesaplar' && rolAd() == 'magaza')
+          || (L() == 'cariler' && rolAd() == 'fasontakip' && resource.data.q_tip == 'fason'));
+        allow create, update: if kayitKol() && uye() && (yazar(domen(L())) || kasaEki() || uretimEki())
           && alanlarUygun() && yeniIslem(request.resource.data._op);
         allow delete: if false;
       }

@@ -14,7 +14,7 @@
 // hareket ↔ özet doğrulaması. Firestore ile konuşan kısım: firestore-adaptor.mjs; akış: motor.mjs.
 
 export const SURUM = 1;
-export const ISLEM_TURLERI = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'iade', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim', 'hesapAc', 'virman'];
+export const ISLEM_TURLERI = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'iade', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim', 'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama'];
 export const OLCEK = { para: 100, miktar: 1000 };            // kuruş · 1/1000 adet-metre → özetler HEP tamsayı
 export const PARCA_SINIRI = 400;                              // bir toplu yazımdaki en çok belge (Firestore sınırı 500; pay bırakıldı)
 export const KAYIT_SINIRI = 900000;                           // bir kaydın JSON'u bundan büyükse gönderilmez (Firestore belge sınırı 1 MiB)
@@ -207,8 +207,13 @@ export function rolIzinli(rol) {
     if (yoneticiRol(rol)) return true;
     if (tur === 'kayit') return rolYazar(rol, domenBul(ad)) || (rol === 'magaza' && (ad === 'hareketler' || ad === 'cekler'));
     if (tur === 'skaler') return ad !== 'rolAyar' && rolYazar(rol, 'ayar');
-    if (tur === 'ozet') { const t = String(ad)[0]; return (t === 'c' && rol === 'magaza') || (t === 'h' && rol === 'magaza') || (t === 'u' && (rol === 'magaza' || rol === 'depocu')) || (t === 'm' && (rol === 'depocu' || rol === 'fasontakip')); }
+    /* fason takipçi: üretim işleminde hammadde düşümü ve (stoklamada) yeni mamul kaydı — kurallar işlem türünü 'uretim' ile sınırlar */
+    if (tur === 'kayit' && rol === 'fasontakip' && (ad === 'hammadde' || ad === 'urunler')) return true;
+    if (tur === 'ozet') { const t = String(ad)[0]; return (t === 'c' && (rol === 'magaza' || rol === 'fasontakip')) || (t === 'h' && rol === 'magaza') || (t === 'u' && (rol === 'magaza' || rol === 'depocu' || rol === 'fasontakip')) || (t === 'm' && (rol === 'depocu' || rol === 'fasontakip')); }
     return false; };
 }
 // Rolün dinleyebildiği alanlar
-export const rolAlanlari = (rol, alanlar) => ({ listeler: alanlar.listeler.filter(L => rolOkur(rol, domenBul(L)) || (rol === 'magaza' && L === 'hesaplar')), skalerler: alanlar.skalerler });
+export const rolAlanlari = (rol, alanlar) => ({ listeler: alanlar.listeler.filter(L => rolOkur(rol, domenBul(L)) || (rol === 'magaza' && L === 'hesaplar') || (rol === 'fasontakip' && L === 'cariler')), skalerler: alanlar.skalerler });
+// Rolün listeyi yalnız bir alt kümesiyle okuyabildiği durumlar (kurallar sorguyu bütün olarak denetler → sorgu aynı süzgeçle kurulmalı)
+// fason takipçi: yalnız FASON tipindeki cari kayıtları (adı, ücret bilgisi) — bakiye ayrı özet belgesinde ve OKUNMAZ
+export const rolListeSuzgec = (rol) => rol === 'fasontakip' ? { cariler: ['q_tip', '==', 'fason'] } : {};

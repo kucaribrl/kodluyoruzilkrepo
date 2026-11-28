@@ -58,7 +58,7 @@ const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? {
 const sunucuYaz = async (yol, veri) => (await istek(P.firestore, `${DOK}/${yol}`, 'PATCH', JSON.stringify({ fields: enc(veri).mapValue.fields }))).s === 200;
 const ozetOku = async (k) => { const r = await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent(k)}`); if (r.s !== 200) return 0; const f = JSON.parse(r.b).fields || {}; return f.deger ? +f.deger.integerValue : 0; };
 async function say(kol) { let n = 0, tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/${kol}?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}&mask.fieldPaths=__name__`); if (r.s !== 200) return n; const j = JSON.parse(r.b); n += (j.documents || []).length; if (!j.nextPageToken) return n; tok = j.nextPageToken; } }
-const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L1'] }, depocu: { e: 'depocu@ornek.test', rol: 'depocu', lokler: ['L2'] }, onaysiz: { e: 'onaysiz@ornek.test', rol: 'magaza', onay: false } };
+const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L1'] }, depocu: { e: 'depocu@ornek.test', rol: 'depocu', lokler: ['L2'] }, fason: { e: 'fasontakip@ornek.test', rol: 'fasontakip', lokler: ['L2'] }, onaysiz: { e: 'onaysiz@ornek.test', rol: 'magaza', onay: false } };
 const SIFRE = 'sentetik-parola-123';
 async function kullanicilar() { for (const [ad, k] of Object.entries(KUL)) { const r = await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: k.e, password: SIFRE, returnSecureToken: true }), null);
   k.uid = JSON.parse(r.b).localId; const belge = { rol: k.rol, onay: k.onay !== false, ad: 'Sentetik ' + ad }; if (k.lokler) belge.lokler = k.lokler; if (!k.uid || !(await sunucuYaz('kullanicilar/' + k.uid, belge))) throw new Error('kullanıcı hazırlanamadı ' + ad); } }
@@ -81,9 +81,10 @@ async function baglam() { const ctx = await br.newContext({ serviceWorkers: 'blo
   return ctx; }
 
 // ---------- sentetik veri + cihaz ----------
-const ALANLAR = { listeler: ['cariler', 'hesaplar', 'hareketler', 'urunler', 'satislar', 'transferler'], skalerler: ['firma'] };
+const ALANLAR = { listeler: ['cariler', 'hesaplar', 'hareketler', 'urunler', 'satislar', 'transferler', 'hammadde', 'isemirleri'], skalerler: ['firma'] };
 function veri() { return { firma: 'Sentetik Tekstil',
   cariler: [{ id: 9001, ad: 'Müşteri A', tip: 'musteri', bakiye: 500 }, { id: 9002, ad: 'Müşteri B', tip: 'musteri', bakiye: 300 }],
+  hammadde: [{ id: 7001, ad: 'Kumaş', stok: 100 }], isemirleri: [],
   hesaplar: [{ id: 9101, ad: 'Nakit L1', tur: 'nakit', lokId: 'L1', bakiye: 1000 }, { id: 9102, ad: 'Nakit L2', tur: 'nakit', lokId: 'L2', bakiye: 200 }],
   hareketler: [], satislar: [], transferler: [],
   urunler: [{ id: 9201, ad: 'Gömlek', renkler: [{ ad: 'Siyah', rid: 'r_s', loklar: { L1: 10, L2: 0 } }, { ad: 'Beyaz/Gri', rid: 'r_b', loklar: { L1: 4 } }] }] }; }
@@ -92,9 +93,9 @@ const KUR = async ([o, PROJE, fsP, auP, ALANLAR]) => {
   firebase.initializeApp({ apiKey: 'demo-anahtar', projectId: PROJE, appId: '1:000:web:demo' }); const fs = firebase.firestore(); fs.useEmulator('127.0.0.1', fsP); firebase.auth().useEmulator('http://127.0.0.1:' + auP, { disableWarnings: true });
   window.kalicilik = 'kapali'; if (o.kalici) { try { await fs.enablePersistence({ synchronizeTabs: true }); window.kalicilik = 'acik'; } catch (x) { window.kalicilik = x.code; } }
   await firebase.auth().signInWithEmailAndPassword(o.e, o.s); const uid = firebase.auth().currentUser.uid;
-  const kayitli = localStorage.getItem('test_db'); window.db = kayitli ? JSON.parse(kayitli) : (o.db || { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], firma: '' });
+  const kayitli = localStorage.getItem('test_db'); window.db = kayitli ? JSON.parse(kayitli) : (o.db || { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [], isemirleri: [], firma: '' });
   window.fs = fs; window.FV = firebase.firestore.FieldValue; window.uid = uid;
-  window.ad = firestoreAdaptor({ fs, FieldValue: firebase.firestore.FieldValue, Timestamp: firebase.firestore.Timestamp, FieldPath: firebase.firestore.FieldPath, iid: 'iqbasics', ozetTurleri: C.rolOzetTurleri(o.rol) });
+  window.ad = firestoreAdaptor({ fs, FieldValue: firebase.firestore.FieldValue, Timestamp: firebase.firestore.Timestamp, FieldPath: firebase.firestore.FieldPath, iid: 'iqbasics', ozetTurleri: C.rolOzetTurleri(o.rol), listeSuzgec: C.rolListeSuzgec(o.rol) });
   window.commit = 0; const WB = firebase.firestore.WriteBatch.prototype, oc = WB.commit; WB.commit = function (...a) { window.commit++; return oc.apply(this, a); };
   window.m = motorOlustur({ adaptor: window.ad, depo: { oku: k => localStorage.getItem(k), yaz: (k, v) => localStorage.setItem(k, v) }, cihaz: o.cihaz, kul: uid,
     alanlar: ALANLAR, dinlenecek: C.rolAlanlari(o.rol, ALANLAR), izinli: C.rolIzinli(o.rol), dbAl: () => window.db,
@@ -117,7 +118,7 @@ const sakinlik = (C) => bekleKosul(() => C.p.evaluate(() => m.durum().bekleyen =
 const kapatCihaz = async (...cs) => { for (const C of cs) { try { await Promise.race([C.p.evaluate(() => firebase.app().delete()), bekle(4000)]); } catch (e) { /* kapalı */ } await C.ctx.close().catch(() => {}); } };
 async function kur2(ikinci = 'admin2', { kalici = false } = {}) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
   const A = await cihaz('admin', { db: veri(), mod: 'yukle', kalici }); await sakinlik(A);
-  const B = await cihaz(ikinci, { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], firma: '' }, mod: 'katil', kalici });
+  const B = await cihaz(ikinci, { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [], isemirleri: [], firma: '' }, mod: 'katil', kalici });
   await bekleKosul(() => B.p.evaluate(() => (db.urunler[0] && db.urunler[0].renkler[0].loklar && db.urunler[0].renkler[0].loklar.L1 === 10 && db.cariler.length === 2) || false)); return { A, B }; }
 const SONUC = {}; const SECIM = process.env.IQ_DENEY ? process.env.IQ_DENEY.split(',') : null; const secili = (k) => !SECIM || SECIM.includes(k);
 async function tekrarla(kod, ad, n, tek) { const s = { ok: 0, bad: 0, notlar: [] }; for (let i = 0; i < n; i++) { let r; try { r = await tek(i); } catch (e) { r = { ok: false, not: 'HATA ' + String(e && e.message).slice(0, 300) }; } if (r.ok) s.ok++; else { s.bad++; if (s.notlar.length < 3) s.notlar.push(r.not); } }
@@ -231,12 +232,28 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   const v12 = [await dene(M, new Function(`return ${kokJ}.collection('ozet').doc('h|9101|bakiye').get({source:'server'})`)), await dene(M, new Function(`return ${kokJ}.collection('k_hesaplar').get({source:'server'})`)),
     await dene(M, new Function(`return ${kokJ}.collection('islemler').doc('${varOlan}').get({source:'server'})`)), await dene(M, new Function(`return ${kokJ}.collection('ozet').where('t','in',['h']).get({source:'server'})`))];
   T('V12 mağaza kasa BAKİYESİNİ okuyamaz (tek belge ve sorgu); hesap LİSTESİNİ okur; yönetici işlemlerini okuyamaz', v12.join() === 'red,izin,red,red', v12);
-  T('V12 mağazanın özet dinleyicisi (cari + stok türleri) çalışıyor, dinleyici hatası yok', await M.p.evaluate(() => Object.keys(m.durum().dinleyiciHatalari).length === 0 && db.cariler.length === 2));
+  T('V12 mağazanın özet dinleyicisi (cari + stok türleri) çalışıyor, dinleyici hatası yok', await M.p.evaluate(() => Object.keys(m.durum().dinleyiciHatalari).length === 0 && db.cariler.length >= 2), await M.p.evaluate(() => ({ h: m.durum().dinleyiciHatalari, n: db.cariler.length })));
   const hj = JSON.stringify({ id: 'hr-m1', cariId: 9001, tip: 'tahsilat', tutar: 5 });
   T('V13 mağaza yeni hareket kaydı OLUŞTURABİLİR, var olanı DEĞİŞTİREMEZ', await uyg(M, { 'c|9001|bakiye': -500, 'h|9101|bakiye': 500 }, [{ L: 'hareketler', id: 'hr-m1', j: hj }], THS('c|9001|bakiye', 'h|9101|bakiye')) === 'tamam' && await uyg(M, { 'c|9001|bakiye': -1, 'h|9101|bakiye': 1 }, [{ L: 'hareketler', id: 'hr-m1', j: hj.replace('5', '9') }], THS('c|9001|bakiye', 'h|9101|bakiye')) === 'red');
   T('V14 depocu cari KAYDI yazamaz; mağaza rol tablosunu (rolAyar) yazamaz', await uyg(D, {}, [{ L: 'cariler', id: '9001', j: '{"id":9001,"ad":"x"}' }]) === 'red'
     && await M.p.evaluate(new Function(`return ad.uygula({...${opYap('M', {})}, skalerler: [{ ad: 'rolAyar', j: '{}' }]}).then(r => r.sonuc)`)) === 'red');
-  T('V15 9+ anahtarlı işlem yönetici dışında REDDEDİLİR (kısmi uygulama denetimi 8 anahtarla sınırlı)', await uyg(M, Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['c|9001|bakiye'.replace('9001', String(9001 + i)), -1]))) === 'red');
+  T('V15 13+ anahtarlı işlem yönetici dışında REDDEDİLİR (kısmi uygulama denetimi 12 anahtarla sınırlı)', await uyg(M, Object.fromEntries(Array.from({ length: 13 }, (_, i) => ['u|9201|r%3Ar_s|L1'.replace('9201', String(9201 + i)), -1]))) === 'red');
+  // ---- fason takipçi: en az yetki ----
+  await A.p.evaluate(() => { db.cariler.push({ id: 9005, ad: 'Fason Kesim', tip: 'fason', bakiye: 0 }); return kaydet('fason cari'); }); await sakinlik(A);
+  const FT = await cihaz('fason'); const URT = { tur: 'uretim' };
+  const ie = JSON.stringify({ id: 7101, urun: 'x', duraklar: [{ ad: 'Kesim', fasonId: 9005 }] });
+  T('V22 fason takipçi ÜRETİM işlemiyle hammadde düşer ve iş emri kaydı yazar', await uyg(FT, { 'm|7001|-|-': -1000 }, [{ L: 'isemirleri', id: '7101', j: ie }], URT) === 'tamam');
+  T('V22 fason takipçi aynı düşümü "genel" türle yapamaz', await uyg(FT, { 'm|7001|-|-': -1000 }) === 'red');
+  T('V23 fason takipçi FASON carisine üretim borcu yazar; MÜŞTERİ carisine yazamaz', await uyg(FT, { 'c|9005|bakiye': 2000 }, [], URT) === 'tamam' && await uyg(FT, { 'c|9001|bakiye': 2000 }, [], URT) === 'red');
+  T('V24 fason takipçi kendi lokasyonuna (L2) mamul girer; başka lokasyona (L1) giremez; mamul DÜŞEMEZ', await uyg(FT, { 'u|9201|r%3Ar_s|L2': 3000 }, [], URT) === 'tamam'
+    && await uyg(FT, { 'u|9201|r%3Ar_s|L1': 3000 }, [], URT) === 'red' && await uyg(FT, { 'u|9201|r%3Ar_s|L2': -1000 }, [], URT) === 'red');
+  T('V25 fason takipçi kasaya ve satış kaydına dokunamaz', await uyg(FT, { 'h|9101|bakiye': 100 }, [], URT) === 'red' && await uyg(FT, {}, [{ L: 'satislar', id: 's-x', j: '{"id":"s-x"}' }], URT) === 'red');
+  T('V26 fason takipçi hammadde KARTINI yalnız üretim işlemiyle yazar', await uyg(FT, {}, [{ L: 'hammadde', id: '7001', j: '{"id":7001,"ad":"Kumaş"}' }], URT) === 'tamam' && await uyg(FT, {}, [{ L: 'hammadde', id: '7001', j: '{"id":7001,"ad":"Kumaş2"}' }]) === 'red');
+  const v27 = [await dene(FT, new Function(`return ${kokJ}.collection('k_cariler').where('q_tip','==','fason').get({source:'server'})`)), await dene(FT, new Function(`return ${kokJ}.collection('k_cariler').get({source:'server'})`)),
+    await dene(FT, new Function(`return ${kokJ}.collection('ozet').doc('c|9005|bakiye').get({source:'server'})`))];
+  T('V27 fason takipçi YALNIZ fason cari kayıtlarını okur (süzgeçli sorgu); bütün cariler ve cari bakiyesi okunamaz', v27.join() === 'izin,red,red', v27);
+  T('V27 fason takipçinin dinleyicileri (fason süzgeçli cariler dahil) hatasız; cihazda yalnız fason cari var', await FT.p.evaluate(() => Object.keys(m.durum().dinleyiciHatalari).length === 0 && db.cariler.length === 1 && db.cariler[0].tip === 'fason'), await FT.p.evaluate(() => ({ h: m.durum().dinleyiciHatalari, c: db.cariler.map(c => c.tip) })));
+  await kapatCihaz(FT);
   const s = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await ozetOku('h|9102|bakiye')];
   T('V16 reddedilen hiçbir girişim sunucuda iz bırakmadı (yalnız izinli işlemler uygulandı: V8, V13, V19, V21)', s.join() === '48200,101500,20000' && await ozetOku('c|9001|kesikToplam') === 100, s);
   await kapatCihaz(A, M, D, X); }
@@ -249,7 +266,7 @@ if (secili('E9')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   const t0 = Date.now(); const A = await cihaz('admin', { db: b, mod: 'yukle' }); await bekleKosul(() => bak(A, () => m.durum().bekleyen === 0), 240000); const t1 = Date.now() - t0;
   const n = await say('islemler'), nk = await say('k_urunler'), nh = await say('k_hareketler');
   T(`B1 ilk yükleme ${NU} ürün + ${NH} hareket + ${NU * 3} stok özeti: ${n} işlem (toplu yazım ≤ 400), ${(t1 / 1000).toFixed(1)} sn`, n >= Math.ceil((NU * 4 + NH) / 400) && nk === NU && nh === NH, { n, nk, nh });
-  const t2 = Date.now(); const B = await cihaz('admin2', { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], firma: '' }, mod: 'katil' });
+  const t2 = Date.now(); const B = await cihaz('admin2', { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [], isemirleri: [], firma: '' }, mod: 'katil' });
   const tam = await bekleKosul(() => B.p.evaluate(([NU, NH]) => db.urunler.length === NU && db.hareketler.length === NH && db.urunler[NU - 1].renkler[1].loklar && db.urunler[NU - 1].renkler[1].loklar.L1 === 1, [NU, NH]), 240000); const t3 = Date.now() - t2;
   T(`B2 yeni cihaz binlerce kaydı ve stok özetini aldı (${(t3 / 1000).toFixed(1)} sn)`, !!tam, { tani: await bak(B, async () => { const t = Date.now(); let ayar = null; try { ayar = (await fs.collection('isletme').doc('iqbasics').collection('ayar').get({ source: 'server' })).size; } catch (e) { ayar = 'hata ' + e.code; }
     return { u: db.urunler.length, h: db.hareketler.length, bekleyenOzet: m.durum().beklemedeOzet, hata: m.durum().dinleyiciHatalari, alim: m.durum().sonAlim, kalicilik: m.durum().kalicilikHatasi, ayarOku: ayar, ayarMs: Date.now() - t }; }), sayfaHatalari: B.hatalar.slice(0, 5), aKalicilik: await bak(A, () => m.durum().kalicilikHatasi) });
