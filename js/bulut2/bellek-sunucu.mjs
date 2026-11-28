@@ -1,7 +1,12 @@
 // IQ Basics — BULUT 2 · bellek içi SUNUCU + istemci adaptörü (testler ve ağsız deneme için).
 // firestore.v2.rules'un temel değişmezlerini aynen uygular: işlem kimliği yalnız BİR KEZ oluşturulur; özet yalnız işlemdeki
 // fark kadar değişir (increment); toplu yazım atomiktir (biri reddedilirse hiçbiri uygulanmaz). Ağ kesintisi ve hata enjeksiyonu var.
-export function bellekSunucu({ izin = () => null } = {}) {
+import { denetle } from './denetim.mjs';
+import { ozetle } from './cekirdek.mjs';
+// sunucuDenetim: true → GÜVENİLİR SUNUCU KİPİNİN (functions/islemUygula) içerik denetimi aynen uygulanır: kayıtların ÖNCEKİ hali, kaynak satış,
+// öteki iadeler, cihazın gördüğü sürüm (eşzamanlı değişiklik) ve stokların önceki değeriyle denetle(); uyuşmazsa HİÇBİR ŞEY yazılmaz.
+export function bellekSunucu({ izin = () => null, sunucuDenetim = false } = {}) {
+  const denetimler = [];
   const islemler = new Map(), ozet = new Map(), kayit = new Map(), ayar = new Map(); let surum = 0; const degisim = [];   // degisim: {s, t, anahtar}
   const istemciler = new Set(); const enjeksiyon = [];
   const not = (t, a) => degisim.push({ s: ++surum, t, a });
@@ -9,6 +14,14 @@ export function bellekSunucu({ izin = () => null } = {}) {
     for (const f of enjeksiyon) { const r = f(op); if (r) return r; }
     if (islemler.has(op.id)) return { hata: 'permission-denied', mesaj: 'işlem zaten var' };
     const red = izin(op); if (red) return { hata: 'permission-denied', mesaj: red };
+    if (sunucuDenetim) { const oku = (L, id) => { const v = kayit.get(L + '\u0000' + String(id)); return v && v.j ? v : null; };
+      const once = {}, onceH = {}; for (const x of op.kayitlar) { const v = oku(x.L, x.id); (once[x.L] = once[x.L] || {})[String(x.id)] = v ? JSON.parse(v.j) : null; if (v) onceH[x.L + '/' + x.id] = ozetle(v.j); }
+      const kb = (L) => (id) => { const x = op.kayitlar.find(y => y.L === L && String(y.id) === String(id)); if (x && x.j) return JSON.parse(x.j); const v = oku(L, id); return v ? JSON.parse(v.j) : null; };
+      const iadeler = (kid) => [...kayit.values()].filter(v => v.L === 'satislar' && v.j).map(v => JSON.parse(v.j)).filter(r => r.tip === 'iade' && String(r.kaynakId) === String(kid));
+      const r = denetle(op, op.kayitlar.map(x => ({ L: x.L, id: String(x.id), j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), { urun: kb('urunler'), cari: kb('cariler'),
+        satis: (id) => (once.satislar || {})[String(id)] || (oku('satislar', id) ? JSON.parse(oku('satislar', id).j) : null), iadeler, onceHash: (L, id) => onceH[L + '/' + id] || null, ozet: (k) => ozet.get(k) || 0 }, once);
+      denetimler.push({ id: op.id, tur: op.tur, aciklama: op.aciklama, sonuc: r.sonuc, kontrol: r.kontrol, bulgu: r.bulgu, atlanan: r.atlanan, uyari: r.uyari });
+      if (r.sonuc === 'uyusmaz') return { hata: 'denetim', mesaj: r.bulgu.slice(0, 3).map(b => b.kontrol + ': ' + b.anahtar + (b.not ? ' — ' + b.not : '')).join(' · ') }; }
     for (const [k, d] of Object.entries(op.etki)) if (!Number.isInteger(d)) return { hata: 'permission-denied', mesaj: 'fark tamsayı değil ' + k };
     if (op.anahtarlar.length !== Object.keys(op.etki).length) return { hata: 'permission-denied', mesaj: 'anahtar listesi' };
     islemler.set(op.id, JSON.parse(JSON.stringify({ id: op.id, etki: op.etki, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama, anahtarlar: op.anahtarlar })));
@@ -36,6 +49,10 @@ export function bellekSunucu({ izin = () => null } = {}) {
       dinle(alanlar, cb, hataCb, bCb) { dinleyici = { alanlar, cb }; baglantiCb = bCb; gorulen = 0; if (bCb) bCb(cevrimici); queueMicrotask(() => c._yay()); return () => { dinleyici = null; }; },
       async varMi(id) { if (!cevrimici) throw Object.assign(new Error('çevrimdışı'), { code: 'unavailable' }); return islemler.has(id); },
       async bosMu() { return islemler.size === 0; },
+      // red / "zaten" sonrası etkilenen belgelerin sunucudaki hali (firestore-adaptor.yenidenOku ile aynı biçim)
+      async yenidenOku(op) { if (!cevrimici) throw Object.assign(new Error('çevrimdışı'), { code: 'unavailable' });
+        return { ozet: op.anahtarlar.map(k => ({ k, v: ozet.get(k) || 0 })), kayit: op.kayitlar.map(x => { const v = kayit.get(x.L + '\u0000' + String(x.id)); return { L: x.L, id: String(x.id), j: v ? v.j : null }; }),
+          skaler: op.skalerler.filter(x => ayar.has(x.ad)).map(x => ({ ad: x.ad, j: ayar.get(x.ad) })) }; },
       yazimlariBekle() { return bekleyen.length ? new Promise(r => bekleyenSoz.push(r)) : Promise.resolve(); },
       async islemleriOku({ anahtar } = {}) { return [...islemler.values()].filter(x => !anahtar || x.anahtarlar.includes(anahtar)).map(x => JSON.parse(JSON.stringify(x))); },
       async ozetOku() { return Object.fromEntries([...ozet.entries()].filter(([, v]) => v)); },
@@ -49,7 +66,7 @@ export function bellekSunucu({ izin = () => null } = {}) {
     };
     istemciler.add(c); return c;
   }
-  return { istemci, hataEkle: (f) => enjeksiyon.push(f), hataTemizle: () => { enjeksiyon.length = 0; },
+  return { denetimler, istemci, hataEkle: (f) => enjeksiyon.push(f), hataTemizle: () => { enjeksiyon.length = 0; },
     islemler, ozet, kayit, ayar, get surum() { return surum; },
     ozetNesne: () => Object.fromEntries([...ozet.entries()].filter(([, v]) => v)) };
 }

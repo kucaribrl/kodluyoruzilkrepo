@@ -1,0 +1,69 @@
+# Bulut 2 — gerçek Firebase'e geçmeden önce kontrol listesi
+
+Bu liste **işletme sahibi** içindir. Hiçbir madde uygulama tarafından kendiliğinden yapılmaz. Sıra önemlidir: bir madde
+tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye almak, eski yolları kapatmak) için: `docs/GECIS-PLANI-bulut2.md`.
+
+İşaretler: ☐ yapılmadı · ☑ yapıldı · **ENGEL** = bu yapılmadan canlıya geçilmez.
+
+## 1. Firebase planı ve maliyet
+- ☐ **ENGEL** Proje **Blaze** (kullandıkça öde) planında. Sunucu işlevleri (Cloud Functions) ücretsiz planda çalışmaz.
+  Blaze olmadan güvenilir sunucu kipi (`sunucuZorunlu`) AÇILAMAZ; o durumda satış/fason denetimi yalnız sonradan uyarı verir, reddetmez.
+- ☐ Google Cloud Console → Faturalandırma → **Bütçe ve uyarı**: aylık bir üst sınır (ör. 10 $) ve %50 / %90 / %100 e-posta uyarısı.
+- ☐ Beklenen kullanım: işlem başına 3–5 küçük belge yazımı (~1 KB) + 1 işlev çağrısı. Eski sistemde her işlem 1–2 MB yazıyordu (test 44).
+  Yeni cihaz katılımı bütün kayıtları bir kez okur (16 000 kayıtta ≈ 16 000 okuma).
+
+## 2. Güvenlik kuralları (Firestore)
+- ☐ **ENGEL** Emülatör testleri bu sürümde geçti mi: `40e` (kurallar), `40f` (gerçek uygulama), `40g` (sunucu işlevleri). Sonuçlar `docs/ILERLEME-bulut2.md`.
+- ☐ `firestore.v2.rules` içindeki **sahip e-posta listesi** (`sahipMi`) doğru hesap(lar)ı içeriyor.
+- ☐ Firebase Console → Firestore → Kurallar: mevcut kuralların bir kopyasını bilgisayara kaydet (geri dönüş için).
+- ☐ `firestore.v2.rules` içeriğini yapıştır → **Yayınla**. Bu dosya eski kuralların TAMAMINI içerir; eski senkron aynen çalışmaya devam eder.
+- ☐ Yayından sonra: bir mağaza ve bir yönetici cihazında uygulamayı aç, bir satış yap, hata yok.
+
+## 3. İndeksler
+- ☐ `firestore.v2.indexes.json` içindeki bileşik dizinler oluşturuldu (Console → Firestore → Dizinler, ya da `firebase deploy --only firestore:indexes`).
+  Oluşması dakikalar sürebilir; durum "Etkin" olmadan yeni cihaz katılımı yavaş kalır ya da hata verir.
+- ☐ Tek alanlı dizinler (ör. iadelerde kaynak satış sorgusu `q_kaynakId`) Firestore'da kendiliğinden vardır; kapatılmadığını doğrula.
+
+## 4. Sunucu işlevleri (Cloud Functions)
+- ☐ **ENGEL** Kendi bilgisayarında: `node functions/hazirla.mjs` → `cd functions && npm ci` → `firebase deploy --only functions`.
+- ☐ Console → Functions: `islemUygula`, `islemDenetle`, `mutabakat` görünüyor; bölge **europe-west1**.
+- ☐ Uygulamanın çağırdığı adres `https://europe-west1-<proje>.cloudfunctions.net/islemUygula` ve `/mutabakat` — tarayıcıdan bu adrese
+  POST (giriş yapmadan) "unauthenticated" yanıtı vermeli (işlev ayakta, giriş istiyor).
+- ☐ Yönetici cihazında Bulut 2 durum ekranı → "🔎 Sunucu mutabakatı" çalışıyor.
+- ☐ İşlev günlüklerinde (Logs) hata yok.
+
+## 5. Fotoğraflar (Storage)
+- ☐ Firebase Storage etkin; `storage.rules` yayınlandı (yalnız giriş yapmış personel yükler).
+- ☐ Bir ürüne fotoğraf ekle → başka cihazda görünüyor. (Ya da Cloudinary ayarlı: Ayarlar → fotoğraf deposu.)
+- ☐ Bulut 2 durum ekranında "📷 belge sınırını aşan kayıt" uyarısı YOK (varsa "Fotoğrafları buluta taşı").
+
+## 6. Yedekleme (geçişten ÖNCE, sonra da düzenli)
+- ☐ **ENGEL** Her mağaza cihazında Ayarlar → **yedek indir** (dosya bilgisayarda saklanır).
+- ☐ **ENGEL** Firestore yönetilen dışa aktarma: `gcloud firestore export gs://<kova>/iq-yedek-<tarih>` (Blaze gerekir). Geri yükleme
+  `gcloud firestore import …` ile yapılır — üretim verisinin ÜZERİNE yazar; yalnız gerçek felaket durumunda.
+- ☐ (Önerilir) Firestore **zamana nokta geri dönüş (PITR)** açık: son 7 günün her dakikasına dönülebilir.
+- ☐ Yedekten **prova**: dışa aktarılan veriyi emülatöre yükleyip (`firebase emulators:start --import`) uygulamayı onunla aç; mutabakat ✅.
+
+## 7. Uygulama sürümü
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-182` ya da sonrası.
+- ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
+
+## 8. Gerçek veriyle prova (önerilir, ENGEL değil)
+- ☐ Gerçek verinin yedek dosyasıyla emülatörde (gerçek Firebase'e DOKUNMADAN) ilk yükleme denendi: yükleme tamamlandı, "Hareketler ↔ bakiyeler"
+  doğrulaması ✅, durum ekranında reddedilen / gönderilemeyen yok. Eski kayıtlarda sunucu denetiminin red verdiği satış varsa önce incelenir.
+
+## 9. Geçiş ve geri dönüş
+- ☐ `docs/GECIS-PLANI-bulut2.md` adım 4 (geçiş), 5 (en az 7 gün gözlem: mutabakat + eski yol denetimi), 6 (`eskiKapali`), 7 (`sunucuZorunlu`).
+- Geri dönüş, her adım için:
+
+| Adım | Geri dönüş |
+|---|---|
+| Kurallar yayını | Kaydedilen eski kuralları yeniden yapıştır |
+| İşlev yayını | `firebase functions:delete islemUygula islemDenetle mutabakat` |
+| Geçiş (cihazlar Bulut 2'de) | Her cihazda "Bulut 2'yi kapat" (yalnız `eskiKapali` yokken); veri gerekirse cihaz yedeğinden |
+| `eskiKapali: true` | Alanı `false` yap |
+| `sunucuZorunlu: true` | Alanı `false` yap (işlemler yine kurallarla doğrudan yazılır) |
+| Veri bozulması | PITR ile dakikası seçilerek geri dön ya da yönetilen dışa aktarmadan içe aktar |
+
+## Canlıya geçişi ENGELLEYEN bilinen eksikler (bu sürüm)
+Ayrıntı ve güncel durum: `docs/ILERLEME-bulut2.md` → "Bilinen sınırlar". Rapor sonunda da listelenir.

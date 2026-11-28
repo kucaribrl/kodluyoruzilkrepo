@@ -67,7 +67,12 @@ export function motorOlustur(o) {
   }
 
   // ---- 2) GÖNDER: idempotent; ağ yoksa SDK kuyruğunda bekler, hata türüne göre yeniden dener ----
+  // Güvenilir sunucu kipinde (adaptör kendi gecikme telafisini yapmaz) işlemler SIRAYLA gönderilir: sunucu her işlemi kayıtların ÖNCEKİ
+  // haliyle denetler (K7/K9); aynı satışın / iş emrinin ardışık iki değişikliği ters sırayla ulaşırsa ikincisi haksız reddedilirdi.
+  // SDK kipinde Firestore yazımları zaten sırayla gider.
+  const sirali = adaptor.yerelTelafi === false;
   async function gonder(op) {
+    if (sirali) { if (gonderiliyor.size) return; const ilk = kuyruk.find(x => x.durum === 'bekliyor'); if (!ilk) return; op = ilk; }
     if (kapali || gonderiliyor.has(op.id)) return; gonderiliyor.add(op.id); op.durum = 'gonderiliyor'; op.deneme = (op.deneme || 0) + 1; kaydetErtele(); bildir();
     let r; try { r = await adaptor.uygula(op); } catch (e) { r = { sonuc: 'gecici', kod: e && e.code, mesaj: String(e && e.message || e) }; }
     gonderiliyor.delete(op.id); if (kapali) return;
@@ -80,6 +85,7 @@ export function motorOlustur(o) {
     if ((r.sonuc === 'red' || r.sonuc === 'zaten') && adaptor.yenidenOku) { try { const p = await adaptor.yenidenOku(op);
       if (r.sonuc === 'red') { const gelenK = new Set(p.ozet.map(x => x.k)); for (const [k, d] of Object.entries(op.etki)) if (!gelenK.has(k)) p.ozet.push({ k, v: (taban.ozet[k] || 0) - d }); }
       gelen(p, { zorla: true }); } catch (e) { /* bir sonraki dinleyici olayı düzeltir */ } }
+    if (sirali && r.sonuc !== 'gecici' && !kapali) { const sonraki = kuyruk.find(x => x.durum === 'bekliyor'); if (sonraki) gonder(sonraki); }
     return r;
   }
   function tekrarPlanla() { if (tekrarT || kapali) return; const bekle = Math.min(60000, 2000 * Math.pow(2, Math.min(5, Math.max(0, ...kuyruk.map(x => x.deneme || 0)) - 1)));

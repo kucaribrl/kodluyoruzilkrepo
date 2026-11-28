@@ -9,7 +9,10 @@
 //  K2 cari    : tahsilat / ödeme / alım / çek cirosu hareketleri ve yeni satış / iade kayıtlarından cari farkı (TL cari; dövizli cari atlanır).
 //  K3 stok    : yeni satış (−), iade (+, defolu hariç), transfer çıkışı / teslimi; renkli üründe renk adı → renk kimliği ürün kaydından.
 //  K4 tür     : türün dokunamayacağı anahtar (ör. üretimde kasa) ya da açıklanamayan fark.
+//  K9 satış   : satır / toplam / ödeme tutarlılığı (her yerde) + önceki halle satış etkisi (yeni, düzeltme, iptal, geri alma, taksit, iade,
+//               iade geri alma; cari, kesik, kasa, stok, çek/POS, kasa hareketi) ve eşzamanlı değişiklik / kimlik çakışması (yalnız sunucuda). satis.mjs
 import { anahtarCoz, parca } from './cekirdek.mjs';
+import { satisDenetle, eksiStokUyarisi } from './satis.mjs';
 
 const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
 const PARA_TURLERI_CARI = ['tahsilat', 'tahsilatCek', 'alim', 'cekCiro', 'satis', 'iade', 'fasonOdeme'];
@@ -34,15 +37,21 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
     for (const k of anah) { const b = beklenen[k] || 0, g = etki[k] || 0; if (b !== g) bulgu.push({ kontrol: ad, anahtar: k, beklenen: b, gercek: g }); } };
   const ekle = (m, k, v) => { if (v) m[k] = (m[k] || 0) + v; };
 
+  // ---- K9 satış bütünlüğü (önceki hal biliniyorsa K2/K3'ün satış kısmının yerini alır) ----
+  const k9 = satisDenetle(op, kayitlar, bul, once); kontrol.push(...k9.kontrol); bulgu.push(...k9.bulgu); atlanan.push(...k9.atlanan);
+  const k9Etki = !!once && k9.kontrol.includes('K9 satış etkisi = satış kaydı');
+  const uyari = eksiStokUyarisi(op, kayitlar, bul.ozet);
+
   // ---- K1 kasa ----
   const hareket = kay.hareketler || [];
   if (tur === 'hesapAc') atlanan.push('K1: açılış bakiyesi hareket üretmez');
   else if (hareket.some(x => x.j === null)) atlanan.push('K1: işlemde silinen hareket var');
   else { const b = {}; for (const h of hareket.map(coz).filter(Boolean)) if (h.hesapId != null && (h.yon === 'in' || h.yon === 'out')) ekle(b, `h|${parca(h.hesapId)}|bakiye`, (h.yon === 'in' ? 1 : -1) * kurus(h.tutar));
+    for (const [k, v] of Object.entries(k9.kasaHareketsiz)) ekle(b, k, v);   /* eski satış kaydının iptali: ödeme satırı olmayan eski satışta kasa hareketsiz düşer (revertSatis) */
     if (Object.keys(b).length || Object.keys(etki).some(k => k[0] === 'h')) karsilastir('K1 kasa = kasa hareketleri', b, k => k[0] === 'h'); }
 
   // ---- K2 cari ----
-  if (PARA_TURLERI_CARI.includes(tur)) { const b = {}; let dovizli = false;
+  if (PARA_TURLERI_CARI.includes(tur) && !(k9Etki && ['satis', 'iade'].includes(tur))) { const b = {}; let dovizli = false;
     const cariTL = (id) => { const c = cariBul(id); if (c && c.doviz === 'USD') { dovizli = true; return false; } return true; };
     for (const h of hareket.map(coz).filter(Boolean)) { if (h.cariId == null) continue; if (!cariTL(h.cariId)) continue; const ck = `c|${parca(h.cariId)}|`;
       if (h.tip === 'tahsilat') { ekle(b, ck + 'bakiye', -kurus((+h.tutar || 0) + (+h.kesik || 0))); ekle(b, ck + 'kesikToplam', kurus(h.kesik)); }
@@ -71,6 +80,7 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
   if (tur === 'transfer') for (const t of liste('transferler')) { if (t.iptal) { stokAtla = 'transfer iptali'; continue; } stokVar = true;
     for (const k of t.kalemler || []) { const kk = { uid: k.uid, renkler: k.renk ? [{ ad: k.renk, mik: k.adet }] : null, mik: k.adet };
       if (t.durum === 'yolda') kalemEtki(kk, -1, t.fromLok); else if (t.durum === 'teslim') kalemEtki(kk, +1, t.toLok); } }
+  if (k9Etki && ['satis', 'iade'].includes(tur)) { stokVar = false; stokAtla = null; }   /* K9 kesin denetledi */
   if (stokAtla) atlanan.push('K3: ' + stokAtla);
   else if (stokVar) karsilastir('K3 stok = satış/iade/transfer kalemleri', stokBek, k => k[0] === 'u');
 
@@ -124,5 +134,5 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
   if (yasak && yasak.length) { kontrol.push('K4 tür sınırı'); for (const k of Object.keys(etki)) if (yasak.includes(k[0])) bulgu.push({ kontrol: 'K4 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: `"${tur}" işlemi bu anahtara dokunamaz` }); }
   for (const k of Object.keys(etki)) if (!anahtarCoz(k)) bulgu.push({ kontrol: 'anahtar biçimi', anahtar: k, beklenen: 0, gercek: etki[k] });
 
-  return { sonuc: bulgu.length ? 'uyusmaz' : kontrol.length ? 'tamam' : 'kontrolsuz', kontrol, bulgu, atlanan };
+  return { sonuc: bulgu.length ? 'uyusmaz' : uyari.length ? 'uyari' : kontrol.length ? 'tamam' : 'kontrolsuz', kontrol, bulgu, atlanan, uyari };
 }

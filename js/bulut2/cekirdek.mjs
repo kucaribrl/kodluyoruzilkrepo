@@ -14,7 +14,7 @@
 // hareket ↔ özet doğrulaması. Firestore ile konuşan kısım: firestore-adaptor.mjs; akış: motor.mjs.
 
 export const SURUM = 1;
-export const ISLEM_TURLERI = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'iade', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim', 'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
+export const ISLEM_TURLERI = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim', 'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
 export const OLCEK = { para: 100, miktar: 1000 };            // kuruş · 1/1000 adet-metre → özetler HEP tamsayı
 export const PARCA_SINIRI = 400;                              // bir toplu yazımdaki en çok belge (Firestore sınırı 500; pay bırakıldı)
 export const KAYIT_SINIRI = 900000;                           // bir kaydın JSON'u bundan büyükse gönderilmez (Firestore belge sınırı 1 MiB)
@@ -24,7 +24,7 @@ export const STOK_LISTE = { urunler: 'u', hammadde: 'm' };
 const KOD = { cariler: 'c', hesaplar: 'h', urunler: 'u', hammadde: 'm' };
 const LISTE_KOD = { c: 'cariler', h: 'hesaplar', u: 'urunler', m: 'hammadde' };
 // Sunucuda sorgulanabilsin diye kayıt belgesine AYRICA düz alan olarak konan alanlar (yalnız ilkel değerler)
-export const SORGU_ALAN = ['cariId', 'mid', 'tarih', 'lokId', 'tip', 'tur', 'durum', 'hesapId', 'urunId', 'iptal'];
+export const SORGU_ALAN = ['cariId', 'mid', 'tarih', 'lokId', 'tip', 'tur', 'durum', 'hesapId', 'urunId', 'iptal', 'kaynakId'];
 
 // ---------- yardımcılar ----------
 export const parca = (s) => encodeURIComponent(String(s)).replace(/\./g, '%2E').replace(/\|/g, '%7C');
@@ -93,14 +93,14 @@ export function artimliFark(db, alanlar, taban, ob, izinli = () => true) {
     for (const r of arr) { if (!r || typeof r !== 'object' || r.id == null) { if (kayitli) kimliksiz[L] = (kimliksiz[L] || 0) + 1; continue; }
       const id = String(r.id); gor.add(id); const d = ob.damga(L, r), ke = 'k\u0000' + L + '\u0000' + id; let e = ob.harita.get(ke); let degisti = false;
       if (!(e && e.d === d && e.r === r)) { const j = kararliJSON(kayitTemizle(L, r)); e = { d, r, v: { h: ozetle(j), j } }; ob.harita.set(ke, e); degisti = true; }
-      if (kayitli && izinli('kayit', L) && tk[id] !== e.v.h) kayitlar.push({ L, id, j: e.v.j, h: e.v.h });
+      if (kayitli && izinli('kayit', L) && tk[id] !== e.v.h) kayitlar.push({ L, id, j: e.v.j, h: e.v.h, o: tk[id] || null });
       if (!ozetli) continue; const ko = 'o\u0000' + L + '\u0000' + id, eo = ob.harita.get(ko);
       if (eo && eo.d === d && eo.r === r && !degisti) continue;
       const yeni = new Map(kayitOzeti(L, r)); const keys = new Set([...yeni.keys(), ...(eo ? eo.v.map(x => x[0]) : tabanAnahtarlari(L, id))]);
       ozetKarsilastir(keys, yeni); ob.harita.set(ko, { d, r, v: [...yeni.entries()] }); }
     // silinen: önceki çalıştırmada (ya da tabanda) olup şimdi olmayan
     const islenen = new Set(); for (const id of (onceki || new Set(Object.keys(tk)))) if (!gor.has(id)) { islenen.add(kayitOzetOneki(L, id));
-      if (izinli('kayit', L) && tk[id]) kayitlar.push({ L, id, j: null, h: null });
+      if (izinli('kayit', L) && tk[id]) kayitlar.push({ L, id, j: null, h: null, o: tk[id] });
       if (ozetli) { const eo = ob.harita.get('o\u0000' + L + '\u0000' + id); ozetKarsilastir(new Set([...(eo ? eo.v.map(x => x[0]) : []), ...tabanAnahtarlari(L, id)]), new Map()); ob.harita.delete('o\u0000' + L + '\u0000' + id); }
       ob.harita.delete('k\u0000' + L + '\u0000' + id); }
     // ilk çalıştırma: tabanda özeti olup veride hiç olmayan kayıt (tam taramanın yakaladığı durum) → özet anahtarları sıfırlanır
@@ -164,8 +164,8 @@ export function fark(taban, g, izinli = () => true) {
   for (const k of anah) { const d = (g.ozet[k] || 0) - ((taban.ozet || {})[k] || 0); if (d && izinli('ozet', k)) etki[k] = d; }
   for (const L of new Set([...Object.keys(taban.kayit || {}), ...Object.keys(g.kayit)])) { if (!izinli('kayit', L)) continue;
     const t = (taban.kayit || {})[L] || {}, s = g.kayit[L] || {};
-    for (const id of Object.keys(s)) if (t[id] !== s[id].h) kayitlar.push({ L, id, j: s[id].j, h: s[id].h });
-    if (g.kayit[L]) for (const id of Object.keys(t)) if (!s[id]) kayitlar.push({ L, id, j: null, h: null }); }   // kayıt listeden çıktı → mezar taşı (fiziksel silme yok)
+    for (const id of Object.keys(s)) if (t[id] !== s[id].h) kayitlar.push({ L, id, j: s[id].j, h: s[id].h, o: t[id] || null });
+    if (g.kayit[L]) for (const id of Object.keys(t)) if (!s[id]) kayitlar.push({ L, id, j: null, h: null, o: t[id] }); }   // kayıt listeden çıktı → mezar taşı (fiziksel silme yok)
   for (const ad of Object.keys(g.skaler)) if (izinli('skaler', ad) && (taban.skaler || {})[ad] !== g.skaler[ad].h) skalerler.push({ ad, j: g.skaler[ad].j, h: g.skaler[ad].h });
   return { etki, kayitlar, skalerler, bos: !Object.keys(etki).length && !kayitlar.length && !skalerler.length };
 }

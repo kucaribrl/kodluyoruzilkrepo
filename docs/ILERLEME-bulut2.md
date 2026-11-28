@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v181
+Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v182
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -149,16 +149,43 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
   belge "hâlâ eski kipte cihaz var" uyarısı verir (40g G4; yönetici ekranı 45 E5b). Adım adım plan: `docs/GECIS-PLANI-bulut2.md`.
 - Üretim uçtan uca: test 46 Ü8 GERÇEK iş emri açılış formundan (formIsEmri → kaydetIsEmri) durak teslimine ve mamul depoya girişe kadar.
 
+## Satış bütünlüğü — güvenilir sunucuda K9 (v182)
+- `js/bulut2/satis.mjs` (denetim.mjs → K9), uygulamanın satış hesabının birebir karşılığı:
+  - **Satır / toplam**: her satırın ürünü, rengi (ad + rid aynı renge ait), seri adedi (tam sayı), adet, fiyat (≥ 0), kırık seri bedenleri;
+    iskonto (0–100), vade farkı, KDV, taşıma, ekstralar; para birimi (TL'de kur 1); tutar = satırlardan yeniden hesaplanan toplam;
+    ödenen = ödeme satırlarının TL toplamı / kur (+ ödenmiş taksit); kesik ≤ kalan borç.
+  - **Etki** (önceki halle, yalnız sunucuda): yeni satış, düzeltme, iptal (ödenmiş taksit dahil), iptali geri alma, taksit tahsilatı, iade
+    (kaynak satış + öteki iadelere göre fazla iade yok, fiyat/iskonto/KDV/kur kaynakla aynı), iade geri alma, eski biçim satışın iptali.
+    Beklenen cari / kesik / kasa / stok (ürün+renk, satışın lokasyonu) farkı, çek/POS kaydı ve kasa hareketi işlemin bildirdiğiyle
+    karşılaştırılır; açıklanamayan her anahtar (başka cari, hammadde, başka lokasyon) RED. Aktif satış kaydı silinemez.
+  - **Eşzamanlı değişiklik / kimlik çakışması**: cihaz her kaydı gördüğü önceki sürümle (özet) gönderir; sunucudaki sürüm farklıysa satış
+    değişikliği reddedilir (aynı satışı iki cihaz farklı değiştirirse ikincisi; aynı numarayla başka satış). Cihaz red sonrası buluttaki hale döner.
+  - **Eksi stok**: uygulamadaki kural korunur — satış stok yüzünden REDDEDİLMEZ (kullanıcı onaylı "ön sipariş"). İşaretsiz eksiye düşüş
+    (iki cihaz aynı anda son stoğu sattı) kabul edilir ve yöneticiye "eksi stok" UYARISI olarak denetim belgesine yazılır (durum ekranında görünür).
+- İşlem türleri: `satisDuzelt`, `satisIptal`, `satisGeriAl`, `iadeIptal` (kurallar + yetki aynı para kuralıyla); onay penceresinden sonra kaydedilen
+  işlemlerde tür bağlamı korunur. Sunucu kipinde işlemler SIRAYLA gönderilir (önceki halle denetim ardışık değişikliklerde haksız red vermesin).
+- Testler: **47** (CI) 62/62 — 44 saf senaryo (veresiye, kısmi, döviz, iskonto/KDV/taşıma/ekstra, kesik, çek, POS, düzeltme, iptal, geri alma,
+  taksit, iade, nakit iade, fazla iade, iade geri alma, eski kayıt, eşzamanlı değişiklik, kimlik çakışması, eksi stok; 16 sahte işlem RED ve
+  sunucuda hiçbir etki yok) + gerçek satış ekranı iki cihaz (alan doldurma / tıklama / onay pencereleri; eşzamanlı son stok satışı; aynı satışın
+  eşzamanlı değişikliği; sahte işlem). Denetim kapatılınca 30 test kırmızıya döner (testin gerçekten hata yakaladığı sınandı).
+  **40g** G10: gerçek Cloud Functions ile ekrandan satış K9'dan geçer; şişirilmiş satış ve fazla iade sunucuda RED; iki cihaz eşzamanlı son stok →
+  ikisi kabul + eksi stok uyarısı. Mevcut akışlar (41, 43, 45, 46) sunucu denetimi açıkken de haksız ret almadan geçti.
+- Yayın öncesi kontrol listesi: `docs/YAYIN-ONCESI-KONTROL.md`.
+
 ## Bilinen sınırlar (bilerek)
-- Satışın kalem toplamı ↔ cari etkisi, stok etkisinin satış kalemleriyle eşleşmesi kurallarla denetlenemez (kural dilinde döngü yok):
-  tam güven için sunucu katmanı (Cloud Functions) gerekir — henüz yok.
+- Satış satırı ↔ cari/kasa/stok eşleşmesi kural dilinde denetlenemez; K9 bunu SUNUCU İŞLEVİNDE yapar. İşlevler yayınlanıp `sunucuZorunlu`
+  açılmadan (Blaze gerekir) tutarsız satış yalnız SONRADAN denetim belgesinde görünür, reddedilmez.
+- K9 sınırları: kırık seri (beden) stoğu ürün kaydında tutulduğu için satırdaki beden adedi ↔ ürün beden stoğu karşılaştırılmaz (yalnız beden
+  geçerliliği); dövizli ödeme satırının kuru (ör. USD ödeme × kur) satış anındaki cihaz kuruyla kaydedilir, sunucu kuru yeniden doğrulamaz;
+  satır fiyatının liste fiyatına eşitliği denetlenmez (müşteriye özel fiyat iş kuralı); portal siparişi kuralı (0,5 TL yuvarlama, katalogda
+  olmayan ürün) uygulamadaki gibi esnek.
+- Kimlik çakışması: iki cihaz aynı satış numarasını üretirse (cihaz no 1–99 rastgele, aynı sıra) ikinci satış reddedilir, öteki satışın üzerine
+  yazılmaz; ama reddedilen satış o cihazda buluttaki (öteki) kayıtla değişir — içerik yalnız durum ekranındaki reddedilen işlemde kalır.
 - Yönetici dışı rolde iade, satış düzeltmesi (cariyi azaltan) ve kasadan para çıkışı REDDEDİLİR → yöneticiye kalır (bilinçli iş kuralı).
 - Aynı kayıt (ör. cari adı) iki cihazda aynı anda düzenlenirse kayıt düzeyinde son yazan kazanır (sayaçlar etkilenmez).
 - `save()` Bulut 2 açıkken hâlâ ≈ 30–40 ms fazla (büyük veride); eski `_damgala` taraması (≈ 27 ms) ile birleştirilebilir.
 
 ## Sıradaki adımlar
-1. Canlıya geçmeden önce (SAHİP yapar, `docs/GECIS-PLANI-bulut2.md`): yedek → bütün cihazlar v181+ → `firestore.v2.rules` + `firestore.v2.indexes.json`
-   yayını → `functions/` yayını (`node functions/hazirla.mjs`, sonra deploy) → "Bütün cihazları Bulut 2'ye geçir" → 7 gün gözlem (mutabakat +
-   eski yol denetimi) → `eskiKapali: true` → isteğe bağlı `sunucuZorunlu: true`.
-2. Eski senkron kodunun uygulamadan kaldırılması (bütün cihazlar geçip eski yollar kapandıktan sonra, ayrı onaylı iş).
-3. Satış kalemleri ↔ cari/stok etkisinin sunucuda kalem kalem doğrulanması (şu an K1–K8 denetimleri; satış için tür sınırı).
+1. Canlıya geçmeden önce (SAHİP yapar): `docs/YAYIN-ONCESI-KONTROL.md` → `docs/GECIS-PLANI-bulut2.md`.
+2. Bulut 2'de cihaz numarasının çakışmasız atanması (kimlik çakışması riskini sıfırlar).
+3. Eski senkron kodunun uygulamadan kaldırılması (bütün cihazlar geçip eski yollar kapandıktan sonra, ayrı onaylı iş).

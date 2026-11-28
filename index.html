@@ -1045,6 +1045,7 @@ function _b2Alanlar(){const L=MERGE_LISTELER.slice(),S=[];_CTUM.forEach(d=>CANLI
 // Yalnız Bulut 2 başlayınca kurulur (kapalıyken hiçbir fonksiyon sarılmaz). Tür, sunucu denetçisinin (functions/) beklenen etkiyi hesaplama kuralını seçer.
 const _B2_TUR={gunSonuKaydet:'gunSonu',kaydetKasaHareket:()=>(typeof _khYon!=='undefined'&&_khYon==='in')?'gelir':'gider',duzenliGiderIsle:'gider',duzenliGiderHepsiniIsle:'gider',kaydetHarcama:'ortakHarcama',transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
   kaydetHammadde:'stok',silHammadde:'stok',kaydetIsEmri:'uretim',durakEkleKaydet:'uretim',durakKaydet:'uretim',durakTeslimKaydet:'uretim',durakSil:'uretim',
+  satisGeriAl:'satisGeriAl',iadeSil:'iadeIptal',portalOnay:'satis',
   isEmriIptal:'uretim',ieMalKaydet:'uretim',ieMalStokEkle:'uretim',durakKontrolTik:'uretim',maliyetKaydet:'uretim',maliyetDuzenleKaydet:'uretim',
   cekTahsil:(id)=>{const c=(db.cekler||[]).find(x=>x.id===id);return !c?'genel':c.tip==='alinan'?(c.tur==='kk'?'posTahsil':'cekTahsil'):'cekOdeme';}};
 // Mamul stoğa giriş (_isEmriStoklaCommit — parmak iziyle korunan fonksiyon DEĞİŞTİRİLMEZ): Bulut 2'de dıştan sarılır →
@@ -1056,7 +1057,10 @@ function _b2UretimSar(){const f=window._isEmriStoklaCommit;if(typeof f!=='functi
       b2Etiket({tur:'uretim',id:'ies-'+_b2Parca(id),aciklama:'Mamul stoğa giriş · İE #'+id+' · '+lokAd(lk)});}
     try{return f.apply(this,arguments)}finally{if(uygun&&!i.stoklandi){delete i.stokGiris;_b2Etiket=null;}}};
   s.__b2Tur=1;window._isEmriStoklaCommit=s;}
-function _b2TurBagla(){_b2UretimSar();Object.keys(_B2_TUR).forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;const tur=_B2_TUR[ad];
+/* Onay pencereleri (askConfirm / askKritik) geri çağrıyı SONRA çalıştırır → tür bağlamı o ana taşınır (ör. "İptali geri al" onaydan sonra kaydeder) */
+function _b2OnayBagla(){['askConfirm','askKritik'].forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;
+  const s=function(msg,fn){const b=_b2Baglam;const a=[].slice.call(arguments);if(b&&typeof fn==='function')a[1]=function(){const o=_b2Baglam;_b2Baglam=b;try{return fn.apply(this,arguments)}finally{_b2Baglam=o}};return f.apply(this,a)};s.__b2Tur=1;window[ad]=s;});}
+function _b2TurBagla(){_b2UretimSar();_b2OnayBagla();Object.keys(_B2_TUR).forEach(ad=>{const f=window[ad];if(typeof f!=='function'||f.__b2Tur)return;const tur=_B2_TUR[ad];
   const s=function(){const once=_b2Baglam;let t='genel';try{t=typeof tur==='function'?tur.apply(null,arguments):tur}catch(e){}
     _b2Baglam={tur:t,aciklama:t+' · '+ad};try{return f.apply(this,arguments)}finally{_b2Baglam=once}};s.__b2Tur=1;window[ad]=s;});}
 // Kayıt numarası sayaçları (seq) GERİ GİTMEZ: buluttan gelen ile yereldeki anahtar bazında büyük olan alınır (aksi halde cihaz kendi eski kimliğini yeniden üretebilir)
@@ -1089,8 +1093,8 @@ async function bulut2Baslat(o){o=o||{};
     const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
     _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();
     /* Sunucu denetçisinin (Cloud Functions) bulduğu uyuşmazlıklar — yalnız yönetici okur (kurallar) */
-    if(!test&&['admin','ortak'].includes(rol)){try{const un=_fb.collection('isletme').doc(MAGAZA_ID).collection('denetim').where('sonuc','==','uyusmaz').onSnapshot(q=>{
-      _b2.denetim=q.docs.map(d=>({id:d.id,...d.data()}));try{b2RozetCiz()}catch(e){}},()=>{});const d0=_b2.durdur;_b2.durdur=()=>{try{un()}catch(e){}d0&&d0();};}catch(e){}}
+    if(!test&&['admin','ortak'].includes(rol)){try{const un=_fb.collection('isletme').doc(MAGAZA_ID).collection('denetim').where('sonuc','in',['uyusmaz','uyari']).onSnapshot(q=>{
+      const t=q.docs.map(d=>({id:d.id,...d.data()}));_b2.denetim=t.filter(x=>x.sonuc==='uyusmaz');_b2.denetimUyari=t.filter(x=>x.sonuc==='uyari');try{b2RozetCiz()}catch(e){}},()=>{});const d0=_b2.durdur;_b2.durdur=()=>{try{un()}catch(e){}d0&&d0();};}catch(e){}}
     if(r.mod==='yukle')toast('☁️ Bulut 2: bu cihazın verisi buluta yükleniyor…');else if(r.mod==='katil')toast('☁️ Bulut 2: buluttaki veri alınıyor…');
     return true;
   }catch(e){console.warn('bulut2',e);_b2=null;toast('⚠️ Bulut 2 başlatılamadı: '+((e&&e.message)||e));return false;}finally{_b2Basliyor=null;}})();
@@ -1145,6 +1149,7 @@ function bulut2DurumAc(){
     ${d.kuyruk.length?`<div class="mini" style="margin-top:12px;font-weight:800">İşlem kuyruğu</div>${d.kuyruk.slice(-30).reverse().map(satir).join('')}`:'<div class="mini" style="margin-top:10px">✓ Bekleyen işlem yok.</div>'}
     ${d.son.length?`<div class="mini" style="margin-top:12px;font-weight:800">Son gönderilenler</div><div class="mini" style="line-height:1.7">${d.son.slice(-10).reverse().map(x=>'✓ '+esc(x.aciklama||'işlem')+(x.sonuc==='zaten'?' (zaten uygulanmıştı)':x.sonuc==='vazgecildi'?' (vazgeçildi)':'')+' · '+tstr(x.zaman)).join('<br>')}</div>`:''}
     ${yon&&(_b2.denetim||[]).length?`<div class="warnbox" style="margin-top:12px">🧮 Sunucu denetimi ${(_b2.denetim||[]).length} işlemde UYUŞMAZLIK buldu (işlemin bildirdiği etki kayıtlarla tutmuyor):</div>${(_b2.denetim||[]).slice(0,20).map(x=>`<div class="card" style="padding:8px 11px;margin-top:6px"><b>${esc(x.aciklama||x.tur||'işlem')}</b> <span class="mini">${esc(x.tur||'')} · ${esc(x.cihaz||'')}</span>${(x.bulgu||[]).slice(0,5).map(b=>`<div class="mini">${esc(b.kontrol)}: ${esc(_b2.C.anahtarAdi(b.anahtar))} — beklenen ${b.beklenen}, bildirilen ${b.gercek}</div>`).join('')}</div>`).join('')}`:''}
+    ${yon&&(_b2.denetimUyari||[]).length?`<div class="infobox" style="margin-top:12px">⚠️ ${(_b2.denetimUyari||[]).length} işlemde stok EKSİYE düştü (kabul edildi; satış ön sipariş işaretsizse iki cihaz aynı anda son stoğu satmış olabilir):</div>${(_b2.denetimUyari||[]).slice(0,20).map(x=>`<div class="card" style="padding:8px 11px;margin-top:6px"><b>${esc(x.aciklama||x.tur||'işlem')}</b> <span class="mini">${esc(x.cihaz||'')}</span>${(x.uyari||[]).slice(0,5).map(u=>`<div class="mini">${esc(_b2.C.anahtarAdi(u.anahtar))}: ${+(u.once/1000).toFixed(3)} → ${+(u.sonra/1000).toFixed(3)} · ${esc(u.not||'')}</div>`).join('')}</div>`).join('')}`:''}
     ${yon?`<button class="btn" style="margin-top:12px" onclick="bulut2Dogrula()">🧮 Hareketler ↔ bakiyeler doğrula</button><button class="btn ghost" style="margin-top:8px" onclick="bulut2Mutabakat()">🔎 Sunucu mutabakatı + eski yol denetimi</button>`:''}
     <button class="btn ghost" style="margin-top:8px" onclick="bulut2Kapat()">⏹ Bulut 2'yi bu cihazda kapat</button>`);}
 // Sunucu mutabakatı (functions/mutabakat — yalnız yönetici): bütün işlemlerden özet yeniden hesaplanır + eski 8 belgenin son yazım zamanı
@@ -1390,7 +1395,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-181'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-182'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -4307,7 +4312,7 @@ function kaydetSatis(){
   const commit=()=>{
     if(old&&satisKilitliCek(old))return toast('⚠️ Bu satışın çeki tahsil/ciro edilmiş — düzenlemek için önce Çekler ekranından işlemi geri al');
     if(old)revertSatis(old);
-    if(sEdit&&old){data.id=old.id;data.tarih=old.tarih;Object.assign(old,data);applySatis(old);if(bulut2Aktif())b2Etiket({tur:'genel',aciklama:'Satış düzeltme #'+old.id});save();try{musVeriGuncelle(old.mid)}catch(e){}closeM();go('satis');toast('Satış güncellendi ✓')}
+    if(sEdit&&old){data.id=old.id;data.tarih=old.tarih;Object.assign(old,data);applySatis(old);if(bulut2Aktif())b2Etiket({tur:'satisDuzelt',aciklama:'Satış düzeltme #'+old.id});save();try{musVeriGuncelle(old.mid)}catch(e){}closeM();go('satis');toast('Satış güncellendi ✓')}
     else{data.id=nid('s');data.tarih=Date.now();db.satislar.push(data);applySatis(data);if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış #'+data.id+' · '+(data.mus||'')});save();try{satisTaslakSil()}catch(e){}try{musVeriGuncelle(data.mid)}catch(e){}closeM();go('satis');toast('Satış kaydedildi ✓ '+money(tutar,sPB));
       if(db.otoYazdir)try{yaziciyaGonder(data.id,true)}catch(e){}
       if(db.otoSipTakip!==false){const _m=cari(data.mid);if(_m&&_m.tel)setTimeout(()=>{try{sipTakipBaslat(data.id,{sessiz:true})}catch(e){}},400);}} // telefonu olan müşteri → aşama takibi + ilk WhatsApp
@@ -5677,7 +5682,7 @@ function silSatis(id){const s0=db.satislar.find(x=>x.id===id);
   const s=p.s;
   /* Kalıcı kayıt başarısızsa iptal BAŞARILI SAYILMAZ: bellek iptal öncesine döner; başarı mesajı ve anında bulut yazımı YOK.
      save()'in kurduğu IndexedDB / bulut / yayın zamanlayıcıları veriyi çalıştıkları anda okur → geri alınmış (eski) durumu yazar. */
-  if(bulut2Aktif()){const _ipN=+s.iptalSay||0;s.iptalSay=_ipN+1;b2Etiket({tur:'genel',id:'ipt-'+_b2Parca(id)+'-'+_ipN,aciklama:'Satış iptal #'+id});} /* kimlik satıştan + iptal sırasından türetilir → iki cihaz AYNI iptali yaparsa ikincisi REDDEDİLİR (stok/bakiye iki kez geri alınmaz); geri alıp yeniden iptal yeni kimlik alır */if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
+  if(bulut2Aktif()){const _ipN=+s.iptalSay||0;s.iptalSay=_ipN+1;b2Etiket({tur:'satisIptal',id:'ipt-'+_b2Parca(id)+'-'+_ipN,aciklama:'Satış iptal #'+id});} /* kimlik satıştan + iptal sırasından türetilir → iki cihaz AYNI iptali yaparsa ikincisi REDDEDİLİR (stok/bakiye iki kez geri alınmaz); geri alıp yeniden iptal yeni kimlik alır */if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
   if(p.tak>0&&p.m)setTimeout(()=>toast('ℹ️ Ödenmiş taksitler ('+money(p.tak,s.pb||'TL')+') müşteri alacağına yazıldı — kasa değişmedi'),900);
   try{canliYazHemen(['satis','stok','cari','cek','kasa'])}catch(e){}try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış iptal edildi ✓ (çizili olarak duruyor)')},'İptal Et','Satış İptali')}
 // İptal edilmiş satışı tekrar aktifleştir (müşteri siparişi iptal edip yeniden almak isterse) — silSatis'in birebir tersi

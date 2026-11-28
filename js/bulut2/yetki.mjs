@@ -3,7 +3,7 @@
 // kararı vermeli (test/emulator/40g her ikisini de aynı ihlallerle sınar). Bir kural değişirse burası da değişmeli.
 import { anahtarCoz, domenBul, rolYazar, yoneticiRol } from './cekirdek.mjs';
 
-const TURLER = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'iade', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim',
+const TURLER = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim',
   'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
 export const YETKI_TURLERI = TURLER;
 const lokIzin = (k, lok) => yoneticiRol(k.rol) || !Array.isArray(k.lokler) || k.lokler.includes(lok);

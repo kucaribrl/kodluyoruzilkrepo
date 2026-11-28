@@ -19,7 +19,7 @@ Okuma açık kalır (inceleme ve gerekirse geri dönüş için).
 | # | Adım | Kim / nerede | Kontrol | Geri dönüş |
 |---|---|---|---|---|
 | 0 | **Yedek**: Ayarlar → yedek indir (her mağaza cihazında bir kez). İsteğe bağlı: Firestore dışa aktarma (Console → Firestore → Import/Export). | Sahip | Yedek dosyası bilgisayarda | — |
-| 1 | **Bütün cihazları v181'e güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-181` ya da sonrası). | Her cihaz | Ayarlar'daki sürüm | — |
+| 1 | **Bütün cihazları v182'ye güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-182` ya da sonrası). | Her cihaz | Ayarlar'daki sürüm | — |
 | 2 | **Kuralları yayınla**: `firestore.v2.rules` içeriğini Console → Firestore → Rules'a yapıştır → Publish. Dizinler: `firestore.v2.indexes.json`. Bu dosya eski kuralların TAMAMINI içerir; `eskiKapali` işareti olmadığı sürece eski senkron aynen çalışır. | Sahip, Console | Uygulama eskisi gibi çalışıyor | Eski `firestore.rules` içeriğini yeniden yapıştır |
 | 3 | (Önerilen) **Sunucu katmanını yayınla**: `node functions/hazirla.mjs`, sonra `firebase deploy --only functions` (Blaze planı gerekir). Henüz `sunucuZorunlu` AÇMA. | Sahip, kendi bilgisayarı | Console → Functions'da `islemUygula`, `islemDenetle`, `mutabakat` | `firebase functions:delete …` |
 | 4 | **Geçiş**: yönetici cihazında Ayarlar → Canlı Bulut → "Bütün cihazları Bulut 2'ye geçir". Yedek alınır, veri yeni yapıya yüklenir, eski ayar belgesine `bulutMimari: 2` yazılır; öteki cihazlar açılınca kendiliğinden geçer. | Yönetici | Bulut 2 durum ekranı: bekleyen 0, reddedilen 0 · "🧮 Hareketler ↔ Bakiyeler" doğrulaması ✅ | Her cihazda "Bulut 2'yi kapat" (adım 6'dan önce mümkün); veri yedekten |
@@ -31,7 +31,7 @@ Okuma açık kalır (inceleme ve gerekirse geri dönüş için).
 ## `eskiKapali: true` olunca ne olur?
 - Kurallar: `isletme/{iid}/veri/*` belgelerine **yazım reddedilir** (yönetici dahil), okuma açık. Bulut 2 işlemleri etkilenmez
   (emülatör testi `test/emulator/40e` E10: V28–V30).
-- Uygulama (v181+): işletme belgesini her Bulut 2 açılışında okur ve işareti cihazda saklar. İşaret varken:
+- Uygulama (v181 ve sonrası): işletme belgesini her Bulut 2 açılışında okur ve işareti cihazda saklar. İşaret varken:
   "Bulut 2'yi kapat" reddedilir; eski senkron başlatılmak istenirse cihaz Bulut 2'ye geri döner (test 45 E6).
   Bulut 2'de olmayan bir cihaz eski senkronu açarken işareti okursa kendiliğinden Bulut 2'ye geçer.
 - Eski sürüm (v181 öncesi) bir cihaz: eski belgelere yazamaz (veri bozamaz); "izin yok" hatası alır → güncellenmesi gerekir.

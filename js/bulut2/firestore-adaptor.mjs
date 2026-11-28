@@ -20,7 +20,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a];
     return d; };
   const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
-    etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,
+    etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,
     cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null });
   async function sunucuUygula(op) {
     let tok; try { tok = await sunucu.token(); } catch (e) { return { sonuc: 'gecici', kod: 'kimlik', mesaj: String(e && e.message || e) }; }
