@@ -8,7 +8,8 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { denetle } from './bulut2/denetim.mjs';
-import { dogrula, SORGU_ALAN, anahtarCoz } from './bulut2/cekirdek.mjs';
+import { dogrula, SORGU_ALAN, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele } from './bulut2/cekirdek.mjs';
+import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
 
@@ -60,7 +61,8 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
   const kok = vt.collection('isletme').doc(iid);
   return vt.runTransaction(async (tx) => {
     const iref = kok.collection('islemler').doc(op.id);
-    if ((await tx.get(iref)).exists) return { sonuc: 'zaten' };
+    const imza = islemImzasi(op), var0 = await tx.get(iref);
+    if (var0.exists) { const i = var0.data().imza; if (i && i !== imza && var0.data().imzaSon !== imza && islemKimligiRastgele(op.id)) return { sonuc: 'red', kod: 'islemKimligiCakisti', ihlal: ['bu işlem kimliği sunucuda BAŞKA içerikli bir işleme ait — uygulanmadı'] }; return { sonuc: 'zaten' }; }
     const ks = await tx.get(vt.collection('kullanicilar').doc(req.auth.uid)); const k = ks.exists ? { uid: req.auth.uid, ...ks.data() } : { uid: req.auth.uid };
     // kayıtların ÖNCEKİ hali + yardımcı belgeler (hesap lokasyonu, cari tipi, ürün renkleri)
     const once = {}, onceH = {}; const kref = op.kayitlar.map(x => kok.collection('k_' + x.L).doc(String(x.id)));
@@ -94,7 +96,7 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
     if (plan.length) { const ids = sayacGerek(plan), sy = {}; (await tx.getAll(...ids.map(id => kok.collection('sayac').doc(id)))).forEach((x, n) => { sy[ids[n]] = x.exists ? x.data() : null; });
       numara = numaraUygula(op, plan, sy, simdi); }
     // ---- atomik uygulama ----
-    tx.create(iref, { id: op.id, grup: op.grup || op.id, parca: op.parca || 1, parcaSayisi: op.parcaSayisi || 1, surum: op.surum || 1, kul: req.auth.uid, cihaz: op.cihaz || null, tarih: op.tarih || null,
+    tx.create(iref, { id: op.id, imza, ...(plan.length ? { imzaSon: islemImzasi(op) } : {}), /* imzaSon: numara eklenmiş hali — cihaz numarayı alıp aynı işlemi yeniden gönderirse de "zaten" */ grup: op.grup || op.id, parca: op.parca || 1, parcaSayisi: op.parcaSayisi || 1, surum: op.surum || 1, kul: req.auth.uid, cihaz: op.cihaz || null, tarih: op.tarih || null,
       aciklama: String(op.aciklama || '').slice(0, 200), lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar, tur: op.tur || 'genel', kesik: op.kesik || 0, cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null,
       kayitlar: op.kayitlar.map(x => x.L + '/' + x.id), skalerler: op.skalerler.map(x => x.ad), zaman: FieldValue.serverTimestamp(), sunucu: true, denetim: r.sonuc });
     for (const [key, d] of Object.entries(op.etki)) tx.set(kok.collection('ozet').doc(key), { deger: FieldValue.increment(d), son: op.id, t: key[0], z: FieldValue.serverTimestamp() }, { merge: true });
@@ -104,6 +106,67 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
     for (const [id, v] of Object.entries(numara.yaz)) tx.set(kok.collection('sayac').doc(id), v);
     return { sonuc: 'tamam', denetim: r.sonuc, numaralar: numara.verilen };
   });
+});
+
+// ===================================================================================================================
+// MÜŞTERİ PORTALI SUNUCUDA (v188) — işletme belgesinde portalSunucu=true iken yönetici cihazı gerekmez:
+//  • portalSiparisAl: müşterinin yazdığı siparisler/{id} belgesi → hesap ONAYLI müşteri mi (kullanicilar) → cari kimliği hesaptan (müşteriden değil)
+//    → Bulut 2 kaydı k_bekleyenPortal/{türetilmiş kimlik} + işlem (ps-{id}) TEK transaction'da; işlem zaten varsa hiçbir şey yazılmaz (tetikleyici
+//    tekrar çalışsa da çift kayıt yok). Personel cihazları kaydı olağan Bulut 2 dinleyicisiyle alır.
+//  • musteriYansit: her Bulut 2 işleminden sonra, işlemin dokunduğu MÜŞTERİ carileri için musteri_veri/{uid} sunucuda yeniden yazılır (bakiye, son
+//    satışlar, açık siparişler) ve portal siparişinin durumu (onaylandı / reddedildi) siparisler belgesine işlenir. Okuma anı damgası: eski okumanın
+//    sonucu yenisinin üzerine yazılmaz. İstemci (yönetici cihazı) bu kipte musteri_veri'ye ve siparis durumuna YAZAMAZ (kurallar) → çift yayın yok.
+const portalAcikMi = async (kok) => { const s = await kok.get(); return !!(s.exists && s.data().portalSunucu === true); };
+const islemBelgesi = (id, aciklama, kayitlar) => ({ id, grup: id, parca: 1, parcaSayisi: 1, surum: 1, kul: 'sunucu', cihaz: 'sunucu', tarih: Date.now(), aciklama, lokId: null,
+  etki: {}, anahtarlar: [], tur: 'genel', kesik: 0, cariAnahtar: null, kasaAnahtar: null, kayitlar, skalerler: [], zaman: FieldValue.serverTimestamp(), sunucu: true, denetim: 'uyumlu' });
+export const portalSiparisAl = onDocumentCreated({ document: 'siparisler/{id}', region: BOLGE }, async (ev) => {
+  const o = ev.data && ev.data.data(); if (!o) return;
+  const iid = String(o.magaza || 'iqbasics').replace(/[^A-Za-z0-9_-]/g, ''); const kok = vt.collection('isletme').doc(iid);
+  if (!(await portalAcikMi(kok))) return;   /* bayrak kapalı: eski yol (yönetici cihazı çeker) */
+  const ref = ev.data.ref, zaman = Date.now();
+  const ks = o.uid ? await vt.collection('kullanicilar').doc(String(o.uid)).get() : null; const k = ks && ks.exists ? ks.data() : null;
+  if (!k || k.onay !== true || !['musteri', 'calisan'].includes(k.rol)) { await ref.set({ durum: 'red', redNedeni: 'hesap onaylı müşteri değil', islendi: FieldValue.serverTimestamp() }, { merge: true }); return; }
+  const istek = o.tip === 'istek', L = istek ? 'stokBildirim' : 'bekleyenPortal';
+  const kayit = istek ? stokIstegiKaydi(ev.params.id, o, zaman) : portalBekleyenKaydi(ev.params.id, o, k.rol === 'musteri' ? (+k.cariId || 0) : 0, zaman);
+  const opId = 'ps-' + ev.params.id;
+  await vt.runTransaction(async (tx) => { const iref = kok.collection('islemler').doc(opId); if ((await tx.get(iref)).exists) return;
+    tx.create(iref, islemBelgesi(opId, istek ? 'Portal stok isteği (sunucu)' : 'Portal siparişi (sunucu)', [L + '/' + kayit.id]));
+    tx.set(kok.collection('k_' + L).doc(String(kayit.id)), kayitBelgesi({ L, id: kayit.id, j: kararliJSON(kayitTemizle(L, kayit)) }, opId, zaman));
+    tx.set(ref, { alindi: FieldValue.serverTimestamp(), bpId: kayit.id }, { merge: true }); });
+});
+async function musteriBelgesiYaz(kok, cariId, opId, okumaBas) {
+  const q = await vt.collection('kullanicilar').where('cariId', '==', isNaN(+cariId) ? cariId : +cariId).get();
+  const uidler = q.docs.filter(d => d.data().rol === 'musteri' && d.data().onay === true).map(d => d.id); if (!uidler.length) return 0;
+  const idv = isNaN(+cariId) ? cariId : +cariId;
+  const [cs, oz, sq, mq] = await Promise.all([kok.collection('k_cariler').doc(String(cariId)).get(), kok.collection('ozet').doc('c|' + encodeURIComponent(String(cariId)) + '|bakiye').get(),
+    kok.collection('k_satislar').where('q_mid', '==', idv).orderBy('q_tarih', 'desc').limit(60).get(),
+    kok.collection('k_musSiparis').where('q_mid', '==', idv).orderBy('q_tarih', 'desc').limit(200).get()]);   /* dizin: firestore.v2.indexes.json (q_mid, q_tarih desc) */
+  const coz = (d) => { const x = d.data(); if (!x || !x.j) return null; try { return JSON.parse(x.j); } catch (e) { return null; } };
+  const cari = cs.exists ? coz(cs) : null; if (!cari) return 0;
+  const belge = { ...musteriBelgesi({ cari, bakiyeKurus: oz.exists ? +oz.data().deger || 0 : 0, satislar: sq.docs.map(coz).filter(Boolean), siparisler: mq.docs.map(coz).filter(Boolean), zaman: Date.now() }),
+    kaynak: 'sunucu', islem: opId, okuma: okumaBas };
+  await Promise.all(uidler.map(uid => vt.runTransaction(async (tx) => { const r = vt.collection('musteri_veri').doc(uid); const e = await tx.get(r);
+    if (e.exists && +e.data().okuma > okumaBas) return;   /* daha YENİ bir okumanın sonucu zaten yazılmış — eski okuma onu ezmez */
+    tx.set(r, belge); })));
+  return uidler.length; }
+export const musteriYansit = onDocumentCreated({ document: 'isletme/{iid}/islemler/{id}', region: BOLGE }, async (ev) => {
+  const op = ev.data && ev.data.data(); if (!op) return; const kok = vt.collection('isletme').doc(ev.params.iid);
+  if (!(await portalAcikMi(kok))) return;
+  const okumaBas = Date.now(), cariler = new Set(), durum = [];
+  for (const k of op.anahtarlar || []) { const a = anahtarCoz(k); if (a && a.L === 'cariler') cariler.add(String(a.id)); }
+  const ilgili = (op.kayitlar || []).filter(y => /^(musSiparis|satislar|hareketler|bekleyenPortal|cariler)\//.test(y));
+  const bulutlar = new Set(), silinenBp = [];
+  await Promise.all(ilgili.map(async (yol) => { const i = yol.indexOf('/'); const L = yol.slice(0, i), id = yol.slice(i + 1);
+    const s = await kok.collection('k_' + L).doc(id).get(); const d = s.exists ? s.data() : null; if (L === 'cariler') cariler.add(id);
+    if (L === 'bekleyenPortal' && d && d._s) { silinenBp.push(isNaN(+id) ? id : +id); return; }
+    let r = null; try { r = d && d.j ? JSON.parse(d.j) : null; } catch (e) { r = null; } if (!r) return;
+    for (const a of ['mid', 'cariId']) if (r[a] != null && +r[a]) cariler.add(String(r[a]));
+    if ((L === 'satislar' || L === 'musSiparis') && r.bulutId) bulutlar.add(String(r.bulutId)); }));
+  /* portal siparişinin durumu: aynı işlemde siparişe / satışa dönüştüyse onaylandı, yalnız kaldırıldıysa reddedildi */
+  for (const b of bulutlar) durum.push([b, 'onaylandi']);
+  for (const bp of silinenBp) { const q = await vt.collection('siparisler').where('bpId', '==', bp).limit(1).get(); for (const d of q.docs) if (!bulutlar.has(d.id)) durum.push([d.id, 'red']); }
+  await Promise.all(durum.map(([id, dr]) => vt.collection('siparisler').doc(id).set({ durum: dr, islendi: FieldValue.serverTimestamp() }, { merge: true }).catch(() => {})));
+  for (const c of cariler) { try { await musteriBelgesiYaz(kok, c, ev.params.id, okumaBas); } catch (e) { console.warn('musteriYansit', c, e && e.message); } }
 });
 
 // Mutabakat: bütün işlemlerden özetleri (bakiye/stok) yeniden hesaplar ve sunucudakilerle karşılaştırır — yalnız onaylı yönetici/ortak

@@ -74,9 +74,9 @@ export function motorOlustur(o) {
   async function gonder(op) {
     const sirali = sirali_();
     if (sirali && kuyruk.includes(op)) { if (gonderiliyor.size) return; const ilk = kuyruk.find(x => x.durum === 'bekliyor'); if (!ilk) return; op = ilk; }   /* kuyruk dışı (doğrudan) gönderim sıraya girmez */
-    if (kapali || gonderiliyor.has(op.id)) return; gonderiliyor.add(op.id); op.durum = 'gonderiliyor'; op.deneme = (op.deneme || 0) + 1; kaydetErtele(); bildir();
+    if (kapali || gonderiliyor.has(op.id)) return; const gid = op.id; gonderiliyor.add(gid); op.durum = 'gonderiliyor';   /* adaptör kimlik çakışmasında op.id'yi türetebilir (v188) → başlangıç kimliği tutulur */ op.deneme = (op.deneme || 0) + 1; kaydetErtele(); bildir();
     let r; try { r = await adaptor.uygula(op); } catch (e) { r = { sonuc: 'gecici', kod: e && e.code, mesaj: String(e && e.message || e) }; }
-    gonderiliyor.delete(op.id); if (kapali) return;
+    gonderiliyor.delete(gid); if (kapali) return;
     if (r.sonuc === 'tamam' && kancalar.kabulEdildi) { try { kancalar.kabulEdildi(op); } catch (e) { /* uygulama hatası motoru durdurmaz */ } }   /* yalnız SUNUCUNUN KABUL ETTİĞİ yerel işlem (ör. stok geldi bildirimi) */
     if (r.sonuc === 'tamam' || r.sonuc === 'zaten') { kuyruk = kuyruk.filter(x => x.id !== op.id); son.push({ id: op.id, aciklama: op.aciklama, sonuc: r.sonuc, zaman: simdi(), anahtar: op.anahtarlar.length, kayit: op.kayitlar.length }); durum.sonGonderim = simdi(); }
     else if (r.sonuc === 'red') { op.durum = 'reddedildi'; op.hata = `${r.kod || ''} ${r.mesaj || ''}`.trim(); durum.sonHata = op.hata; }

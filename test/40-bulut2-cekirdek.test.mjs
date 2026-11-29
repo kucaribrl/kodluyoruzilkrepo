@@ -98,8 +98,9 @@ async function ikiCihaz() { const s = bellekSunucu(); const A = cihaz(s, 'A'); a
 
 // ================= 3) idempotency, yeniden açılış, kısmi hata =================
 { const s = bellekSunucu(); const A = cihaz(s, 'A'); await A.m.baslat(); await sakin();
-  islem.tahsilat(A.db, 9001, 10); const [id] = A.m.yakala('t'); await sakin(); const op = A.m._ic.kuyruk.find(x => x.id === id) || null;
-  const kopya = { id, grup: id, parca: 1, parcaSayisi: 1, kul: 'uid-A', cihaz: 'A', etki: { 'c|9001|bakiye': -1000, 'h|9101|bakiye': 1000 }, anahtarlar: ['c|9001|bakiye', 'h|9101|bakiye'], kayitlar: [], skalerler: [] };
+  islem.tahsilat(A.db, 9001, 10); const [id] = A.m.yakala('t'); const ilk = JSON.parse(JSON.stringify(A.m._ic.kuyruk.find(x => x.id === id))); await sakin(); const op = A.m._ic.kuyruk.find(x => x.id === id) || null;
+  /* v188: yeniden gönderim = AYNI içerik (aynı kimliğe FARKLI içerik bir kimlik çakışmasıdır → test 51 I5) */
+  const kopya = JSON.parse(JSON.stringify(ilk));
   const r2 = await A.adaptor.uygula(kopya); const r3 = await A.adaptor.uygula(kopya);
   T('I1 aynı işlem 3 kez gönderildi: sunucuda BİR kez uygulandı, tekrarlar "zaten" döndü', op === null && r2.sonuc === 'zaten' && r3.sonuc === 'zaten' && sOzet(s, 'c|9001|bakiye') === 49000, { r2, r3, v: sOzet(s, 'c|9001|bakiye') });
 }

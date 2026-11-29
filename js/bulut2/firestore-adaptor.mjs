@@ -1,7 +1,7 @@
 // IQ Basics — BULUT 2 · Firestore adaptörü (compat SDK). Motorun konuştuğu tek Firestore katmanı.
 // Yol düzeni (isletme/{iid} altında): islemler/{id} · ozet/{anahtar} · k_{liste}/{id} · ayar/{alan}
 // Eski 8 domen belgesi (isletme/{iid}/veri/{domen}) bu adaptörce OKUNMAZ ve YAZILMAZ.
-import { SORGU_ALAN } from './cekirdek.mjs';
+import { SORGU_ALAN, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele } from './cekirdek.mjs';
 
 const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-precondition', 'already-exists', 'out-of-range', 'not-found', 'unauthenticated', 'resource-exhausted'];
 
@@ -37,8 +37,10 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     if (!r.ok) { const st = j && j.error && j.error.status; if (r.status >= 500 || !st || st === 'UNAVAILABLE' || st === 'DEADLINE_EXCEEDED') return { sonuc: 'gecici', kod: 'http ' + r.status }; return { sonuc: 'red', kod: st, mesaj: String(j.error.message || '').slice(0, 300) }; }
     const res = (j && j.result) || {}; if (res.sonuc === 'tamam' || res.sonuc === 'zaten') return { sonuc: res.sonuc };
     const tum = JSON.stringify(res.ihlal || res.bulgu || '');   /* kimlik çakışması kesilen metinde kaybolmasın: ayrı kodla bildirilir (uygulama satışı yeni kimlikle yeniden gönderir) */
-    return { sonuc: 'red', kod: /kimlik çakışması/.test(tum) ? 'kimlikCakismasi' : (res.kod || 'sunucu'), mesaj: tum.slice(0, 300) }; }
-  async function uygula(op) {
+    return { sonuc: 'red', kod: res.kod === 'islemKimligiCakisti' ? res.kod : /kimlik çakışması/.test(tum) ? 'kimlikCakismasi' : (res.kod || 'sunucu'), mesaj: tum.slice(0, 300) }; }
+  async function uygula(op) { const r = await uygula1(op); if (r.sonuc !== 'red' || r.kod !== 'islemKimligiCakisti' || ISLEM_EK.test(op.id)) return r;
+    op.id = islemKimligiTuret(op); return uygula1(op); }
+  async function uygula1(op) {
     if (sunucu) return sunucuUygula(op);
     const r0 = await dogrudanUygula(op);
     if (r0.sonuc === 'red' && r0.kod === 'permission-denied' && sunucuBul) { let zorunlu = false;
@@ -48,7 +50,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     return r0; }
   async function dogrudanUygula(op) {
     const b = fs.batch();
-    b.set(islemRef(op.id), { id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
+    b.set(islemRef(op.id), { id: op.id, imza: islemImzasi(op), grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
       aciklama: op.aciklama || '', lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar,
       tur: op.tur || 'genel', kesik: op.kesik || 0, cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null,
       kayitlar: op.kayitlar.map(x => x.L + '/' + x.id), skalerler: op.skalerler.map(x => x.ad), zaman: FieldValue.serverTimestamp() });
@@ -57,7 +59,9 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     for (const x of op.skalerler) b.set(kok.collection('ayar').doc(x.ad), { j: x.j, _op: op.id, _m: op.tarih, z: FieldValue.serverTimestamp() });
     try { await b.commit(); return { sonuc: 'tamam' }; }
     catch (e) { const kod = e && e.code;
-      if (KALICI_RED.includes(kod)) { try { const s = await islemRef(op.id).get({ source: 'server' }); if (s.exists) return { sonuc: 'zaten', kod }; }
+      if (KALICI_RED.includes(kod)) { try { const s = await islemRef(op.id).get({ source: 'server' }); if (s.exists) { const i = s.data().imza;
+          if (i && i !== islemImzasi(op) && s.data().imzaSon !== islemImzasi(op) && islemKimligiRastgele(op.id)) return { sonuc: 'red', kod: 'islemKimligiCakisti', mesaj: 'bu işlem kimliği sunucuda BAŞKA içerikli bir işleme ait — uygulanmadı' };
+          return { sonuc: 'zaten', kod }; } }
         catch (x) { if (x && x.code === 'permission-denied') return { sonuc: 'red', kod, mesaj: 'yetki yok: ' + String(e && e.message || e).slice(0, 240) };   // denetim de yasak → kesin red
           return { sonuc: 'gecici', kod: 'denetlenemedi', mesaj: String(x && x.message || x) }; }
         return { sonuc: 'red', kod, mesaj: String(e && e.message || e).slice(0, 300) }; }

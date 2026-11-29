@@ -48,6 +48,17 @@ export function kararliJSON(v) {
 export function ozetle(str) { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (h2 >>> 0).toString(36) + '.' + (h1 >>> 0).toString(36) + '.' + str.length.toString(36); }
+// İŞLEM İMZASI (v188): işlemin içeriğinin (etki + kayıtların içerik özeti + ayarlar) özeti. Sunucu aynı kimlikli işlemi "zaten" sayarken
+// imzayı da karşılaştırır: kimlik aynı, içerik FARKLI ise (iki cihaz aynı işlem kimliğini üretmiş) "zaten" değil RED — öteki işlem sessizce düşmez.
+export function islemImzasi(op) { return ozetle(kararliJSON({ e: (op && op.etki) || {}, k: ((op && op.kayitlar) || []).map(x => [x.L, String(x.id), x.j == null ? null : ozetle(x.j)]),
+  s: ((op && op.skalerler) || []).map(x => [x.ad, ozetle(x.j || '')]) })); }
+// Kimlik çakışmasında işlem KAYBOLMAZ: aynı içerik, içerikten TÜRETİLEN ek kimlikle bir kez yeniden gönderilir. Türetme deterministiktir →
+// cihaz çöküp aynı işlemi yeniden gönderse de aynı kimlik çıkar ve sunucu "zaten" der (ikinci kez uygulanmaz). Kayıt kimlikleri değişmez.
+export const ISLEM_EK = /-y[0-9a-z]{6,}$/;
+// Yalnız RASTGELE teknik kimlik (islemKimligi: "i-…") çakışabilir. İş kaydından TÜRETİLEN kimlikler (tal-/ipt-/ies-… "şu transferin teslimi",
+// "şu satışın iptali") bilerek tekildir: iki cihaz aynı işi yaparsa ilk gelen geçerli, ikincisi "zaten" (içerik farkı = aynı işin başka cihazdaki hali).
+export function islemKimligiRastgele(id) { return /^i-/.test(String(id || '')); }
+export function islemKimligiTuret(op) { return op.id + '-y' + islemImzasi(op).replace(/[^0-9a-z]/gi, '').toLowerCase().slice(0, 12); }
 export function islemKimligi(cihaz, simdi = Date.now(), rastgele = Math.random) {
   let r = ''; for (let i = 0; i < 8; i++) r += '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rastgele() * 36)];
   return `i-${parca(cihaz)}-${simdi.toString(36)}-${r}`; }
@@ -243,8 +254,8 @@ export function anahtarAdi(k, adBul = () => null) {
 }
 
 // ---------- ROL / DOMEN (firestore.v2.rules ile AYNI tablo — biri değişirse öteki de değişmeli; test 40e sınar) ----------
-const DOMEN_TABLO = { stok: ['urunler', 'hammadde', 'malSiparis', 'malKat', 'transferler', 'spBildirim', 'kirikTransfer'], cari: ['cariler'], kasa: ['hesaplar', 'hareketler', 'ortakHarcama', 'gunSonu', 'poslar'],
-  satis: ['satislar', 'musSiparis', 'bekleyenPortal', 'islenenSiparis', 'kuponlar', 'stokBildirim'], cek: ['cekler'], uretim: ['isemirleri', 'maliyetler', 'uretimPlan'], yonetim: ['rolAyar'] };
+const DOMEN_TABLO = { stok: ['urunler', 'hammadde', 'malSiparis', 'malKat', 'transferler', 'spBildirim', 'kirikTransfer'], cari: ['cariler'], kasa: ['hesaplar', 'hareketler', 'ortakHarcama', 'gunSonu'],
+  satis: ['satislar', 'musSiparis', 'bekleyenPortal', 'islenenSiparis', 'kuponlar', 'stokBildirim'], cek: ['cekler'], uretim: ['isemirleri', 'maliyetler', 'uretimPlan'], yonetim: ['rolAyar', 'poslar'] };   /* v188: POS tanımı (komisyon, bağlı hesap) bütün personelce OKUNUR, yalnız yönetici yazar — mağazanın kart satışı POS bilgisini kaydeder */
 export function domenBul(L) { for (const [d, l] of Object.entries(DOMEN_TABLO)) if (l.includes(L)) return d; return 'ayar'; }
 const OKU = { magaza: ['stok', 'cari', 'satis', 'ayar', 'yonetim'], depocu: ['stok', 'ayar', 'yonetim'], fasontakip: ['stok', 'uretim', 'ayar', 'yonetim'] };
 const YAZ = { magaza: ['stok', 'cari', 'satis', 'ayar'], depocu: ['stok'], fasontakip: ['uretim', 'ayar'] };

@@ -39,7 +39,7 @@ fs.copyFileSync(path.join(ROOT, 'firestore.v2.rules'), path.join(GECICI, 'test.r
 // functions: depodaki kod + ortak saf mantığın kopyası (hazirla.mjs ile aynı) + geçici klasördeki bağımlılıklar (bağlantı)
 fs.mkdirSync(path.join(GECICI, 'functions/bulut2'), { recursive: true });
 for (const f of ['index.js', 'package.json']) fs.copyFileSync(path.join(ROOT, 'functions', f), path.join(GECICI, 'functions', f));
-for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs', 'siparis.mjs', 'numara.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
+for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs', 'siparis.mjs', 'numara.mjs', 'portal.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
 fs.symlinkSync(path.join(FN, 'node_modules'), path.join(GECICI, 'functions/node_modules'));
 fs.writeFileSync(path.join(GECICI, 'firebase.json'), JSON.stringify({ firestore: { rules: 'test.rules' }, functions: { source: 'functions' },
   emulators: { firestore: { host: '127.0.0.1', port: P.firestore, websocketPort: P.ws }, auth: { host: '127.0.0.1', port: P.auth }, functions: { host: '127.0.0.1', port: P.functions }, eventarc: { host: '127.0.0.1', port: P.eventarc }, tasks: { host: '127.0.0.1', port: P.tasks }, hub: { host: '127.0.0.1', port: P.hub }, logging: { host: '127.0.0.1', port: P.logging }, ui: { enabled: false }, singleProjectMode: true } }));
@@ -331,6 +331,18 @@ const opG = (id, tur, etki, kayitlar) => ({ id, grup: 'g', parca: 1, parcaSayisi
   await S2.p.evaluate((u) => { window.__b2SunucuUrl = u; _b2.m.yenidenDene(); }, gercekUrl); await sakin(S1, S2); await bekle(1000);
   const d2 = await S2.p.evaluate(() => { const d = _b2.m.durum(); return { b: d.bekleyen, r: d.reddedilen }; });
   T('G13 işlev gelince bekleyen tahsilat sunucu denetiminden geçip BİR KEZ uygulandı (cari −15, 1 işlem); kuyruk boş', d2.b === 0 && d2.r === 0 && (await islemIdleri()).length === n0 + 1 && await ozetOku('c|9002|bakiye') === c0 - 1500, { d2, c: await ozetOku('c|9002|bakiye') - c0 }); }
+// ================= G14 v188: aynı İŞLEM kimliği, farklı içerik → "zaten" değil; türetilmiş kimlikle bir kez (gerçek işlev, transaction) =================
+{ const n0 = (await islemIdleri()).length;
+  const kartOp = (C, cid, ad) => C.p.evaluate(async ([cid, ad]) => { const op = { id: 'i-g14-sabit', grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'G14', tur: 'genel',
+    etki: {}, anahtarlar: [], kayitlar: [{ L: 'cariler', id: cid, j: JSON.stringify({ id: cid, ad, tip: 'musteri' }), o: null }], skalerler: [], kesik: 0, cariAnahtar: null, kasaAnahtar: null };
+    const r = await _b2.m.gonder(op); return { r, id: op.id }; }, [cid, ad]);
+  const ra = await kartOp(S1, 'g14a', 'G14 Müşteri A'), rb = await kartOp(S2, 'g14b', 'G14 Müşteri B'); await bekle(800);
+  const ids = (await islemIdleri()).filter(x => x.id.startsWith('i-g14-sabit')).map(x => x.id);
+  T('G14 iki cihaz AYNI işlem kimliğiyle farklı iki işlem: ikisi de sunucuda uygulandı (ikincisi içerikten türetilen kimlikle), hiçbiri "zaten" sayılıp DÜŞMEDİ',
+    ra.r.sonuc === 'tamam' && rb.r.sonuc === 'tamam' && /-y[0-9a-z]+$/.test(rb.id) && ids.length === 2 && await kayitVar('cariler', 'g14a') && await kayitVar('cariler', 'g14b'), { ra, rb, ids });
+  const rt = await S2.p.evaluate(async () => { const op = { id: 'i-g14-sabit', grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: 1, aciklama: 'G14 tekrar', tur: 'genel',
+    etki: {}, anahtarlar: [], kayitlar: [{ L: 'cariler', id: 'g14b', j: JSON.stringify({ id: 'g14b', ad: 'G14 Müşteri B', tip: 'musteri' }), o: null }], skalerler: [], kesik: 0, cariAnahtar: null, kasaAnahtar: null }; return _b2.m.gonder(op); });
+  T('G14 aynı işlem (çöken cihaz, eski kimlikle) yeniden gönderildi → "zaten"; ikinci kez uygulanmadı', rt.sonuc === 'zaten' && (await islemIdleri()).length === n0 + 2, rt); }
 await kapat(S1, F1, S2);
 await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 

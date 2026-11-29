@@ -27,7 +27,8 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 
 ## 4. Sunucu işlevleri (Cloud Functions)
 - ☐ **ENGEL** Kendi bilgisayarında: `node functions/hazirla.mjs` → `cd functions && npm ci` → `firebase deploy --only functions`.
-- ☐ Console → Functions: `islemUygula`, `islemDenetle`, `mutabakat` görünüyor; bölge **europe-west1**.
+- ☐ Console → Functions: `islemUygula`, `islemDenetle`, `mutabakat`, `portalSiparisAl`, `musteriYansit` görünüyor; bölge **europe-west1**.
+- ☐ (v188) `firestore.v2.indexes.json` içindeki `k_satislar` ve `k_musSiparis` (`q_mid` artan + `q_tarih` azalan) dizinleri **Etkin** — `musteriYansit` bunlarla okur.
 - ☐ Uygulamanın çağırdığı adres `https://europe-west1-<proje>.cloudfunctions.net/islemUygula` ve `/mutabakat` — tarayıcıdan bu adrese
   POST (giriş yapmadan) "unauthenticated" yanıtı vermeli (işlev ayakta, giriş istiyor).
 - ☐ Yönetici cihazında Bulut 2 durum ekranı → "🔎 Sunucu mutabakatı" çalışıyor.
@@ -62,7 +63,25 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 - ☐ Sunucu kipi açıkken eski 8 belgeli senkrona da yazılamaz (kurallar). Eski sürüm cihaz kalmadığından emin olun.
 - ☐ Kırık stok geçiş provası emülatörde gerçek verinin yedeğiyle yapıldı (`test/emulator/40i` sentetik veriyle; gerçek yedekle aynı adımlar:
   yükle → "Geçiş: bilinmeyen" → sayım gir → toplamlar korunuyor mu). Gerçek veride geçiş yalnız fiili sayımla yapılır.
-- ☐ Portal: müşteri "Hesabım" ekranı canlı güncellenir; yönetici (admin) cihazı açık olmalı (portal siparişlerini ve müşteri belgesini admin yazar).
+- ☐ Portal: müşteri "Hesabım" ekranı canlı güncellenir. `portalSunucu` kapalıyken yönetici (admin) cihazı açık olmalı (portal siparişlerini ve müşteri belgesini admin yazar).
+
+## 6e. Portal sunucuda — yönetici cihazı kapalıyken (v188)
+- ☐ **ENGEL (portal sunucuya alınacaksa)** Önce işlevler (`portalSiparisAl`, `musteriYansit`) ve v188 dizinleri yayınlı (bölüm 3–4), bütün cihazlar v188.
+- ☐ Console → Firestore → `isletme/{iid}` belgesine `portalSunucu` (boolean) = `true`. Bundan sonra: portal siparişini SUNUCU alır, müşteri belgesini
+  ve sipariş durumunu SUNUCU yazar; uygulama (yönetici dahil) bu yazımları yapmaz, kurallar da reddeder → çift yayın / çift finansal hareket yok.
+- ☐ Deneme: test müşteri hesabından bir sipariş → birkaç saniyede `siparisler` belgesinde `alindi` görünür; mağaza cihazında "Portal" listesinde çıkar;
+  onaylanınca müşteri "Onaylandı" görür — yönetici bilgisayarı KAPALIYKEN.
+- ☐ Yönetici cihazı "alınmamış portal siparişi" uyarısı verirse: işlev günlüklerine bak (işlev yok / hata). Geri dönüş: `portalSunucu` = `false`
+  (eski yol: yönetici cihazı dinler ve yayınlar; bekleyen siparişler kaybolmaz).
+- ☐ Maliyet izlenir: `musteriYansit` her işlemde çalışır (bayrak kapalıyken 1 okuma). Çok aktif portal müşterisinde satış başına birkaç yüz okumaya
+  çıkabilir (`docs/ILERLEME-bulut2.md` → v188 Maliyet). Console → Usage ilk hafta günlük izlenir.
+
+## 6f. Veri geçiş provası (v188)
+- ☐ Geçiş düğmesi önce veriyi denetler: kimliksiz / aynı kimlikli kayıt varsa "⛔ Bulut 2 geçişi DURDURULDU" — HİÇBİR şey yüklenmez. Listelenen kayıtlar
+  düzeltilmeden geçiş yapılmaz. 900 KB üstü kayıt ve eksi stok onay metninde uyarı olarak görünür.
+- ☐ Prova emülatörde: `test/emulator/40k` (sentetik). Gerçek yedekle aynı adımlar emülatörde (gerçek Firebase'e dokunmadan) tekrarlanabilir:
+  kayıt sayıları, stok, cari (TL + USD), kasa, çek, iş emri, kumaş toplamları kaynakla aynı olmalı.
+- ☐ Yükleme yarıda kesilirse (ağ, cihaz kapandı): aynı cihazı yeniden aç — yükleme kaldığı yerden tamamlanır, çift kayıt olmaz. Başka cihazdan yeniden başlatma.
 
 ## 6a. Ön sipariş onayı ve sipariş türleri (v184)
 - ☐ Personele anlatıldı: **stok gelince sistem kendiliğinden ayırmaz**; "🔔 stok geldi" bildirimi gelir, ayırmayı yalnız yönetici / ortak
@@ -81,7 +100,7 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   Eski satış kimlikleri ve bağlantıları değişmez.
 
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-187` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-188` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)
@@ -95,7 +114,8 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 | Adım | Geri dönüş |
 |---|---|
 | Kurallar yayını | Kaydedilen eski kuralları yeniden yapıştır |
-| İşlev yayını | `firebase functions:delete islemUygula islemDenetle mutabakat` |
+| İşlev yayını | `firebase functions:delete islemUygula islemDenetle mutabakat portalSiparisAl musteriYansit` (önce `portalSunucu` = `false`) |
+| `portalSunucu: true` | Alanı `false` yap (yönetici cihazı yeniden dinler / yayınlar) |
 | Geçiş (cihazlar Bulut 2'de) | Her cihazda "Bulut 2'yi kapat" (yalnız `eskiKapali` yokken); veri gerekirse cihaz yedeğinden |
 | `eskiKapali: true` | Alanı `false` yap |
 | `sunucuZorunlu: true` | Alanı `false` yap (işlemler yine kurallarla doğrudan yazılır) |

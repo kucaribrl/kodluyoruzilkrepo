@@ -55,6 +55,10 @@ service cloud.firestore {
 
     // SİPARİŞLER — giriş yapmış kullanıcı KENDİ adına oluşturur,
     // kendi siparişini okur; yönetici hepsini okur/günceller.
+    // PORTAL SUNUCUDA (v188): işletme belgesinde portalSunucu=true iken müşteri belgesini ve sipariş durumunu YALNIZ güvenilir sunucu
+    // (functions: portalSiparisAl, musteriYansit — yönetici SDK'sı kuralları atlar) yazar; yönetici cihazı yazamaz → çift yayın olmaz.
+    function portalSunucu() { return exists(/databases/$(database)/documents/isletme/iqbasics)
+      && get(/databases/$(database)/documents/isletme/iqbasics).data.get('portalSunucu', false) == true; }
     match /siparisler/{id} {
       // alan tipleri: tutar sayı, kalemler liste, mus metin (istemci belgeyi serbest yazar → en azından tip kapısı)
       allow create: if girisli() && request.resource.data.uid == request.auth.uid
@@ -62,7 +66,7 @@ service cloud.firestore {
         && request.resource.data.kalemler is list
         && (!('mus' in request.resource.data) || request.resource.data.mus is string);
       allow read:   if girisli() && (resource.data.uid == request.auth.uid || adminMi());
-      allow update, delete: if adminMi();
+      allow update, delete: if adminMi() && !portalSunucu();
     }
 
     // PAZAR ANALİTİĞİ — müşteri KENDİ oturum belgesini yazar (kim neye baktı,
@@ -76,7 +80,7 @@ service cloud.firestore {
     // MÜŞTERİ ÖZEL VERİ (fiyat/bakiye/geçmiş) — yalnız o müşteri + yönetici (Faz 2b)
     match /musteri_veri/{uid} {
       allow read:  if girisli() && (request.auth.uid == uid || adminMi());
-      allow write: if adminMi();
+      allow write: if adminMi() && !portalSunucu();
     }
 
     // FASON İŞ EMİRLERİ — yalnız o fason (okur+durum günceller) + yönetici (Faz 3)
@@ -161,11 +165,11 @@ service cloud.firestore {
       function domen(L) {
         return L in ['urunler','hammadde','malSiparis','malKat','transferler','spBildirim','kirikTransfer'] ? 'stok'
           : L == 'cariler' ? 'cari'
-          : L in ['hesaplar','hareketler','ortakHarcama','gunSonu','poslar'] ? 'kasa'
+          : L in ['hesaplar','hareketler','ortakHarcama','gunSonu'] ? 'kasa'
           : L in ['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'] ? 'satis'
           : L == 'cekler' ? 'cek'
           : L in ['isemirleri','maliyetler','uretimPlan'] ? 'uretim'
-          : L == 'rolAyar' ? 'yonetim' : 'ayar';
+          : L in ['rolAyar','poslar'] ? 'yonetim' : 'ayar';   // v188: POS tanımı personelce okunur, yalnız yönetici yazar
       }
       function okur(d) { return yonetici()
         || (rolAd() == 'magaza' && d in ['stok','cari','satis','ayar','yonetim'])
@@ -197,6 +201,7 @@ service cloud.firestore {
           && d().anahtarlar.size() == d().etki.size() && d().etki.keys().hasAll(d().anahtarlar)
           && (d().anahtarlar.size() <= 12 || yonetici()) && d().anahtarlar.size() <= 400
           && d().kayitlar is list && d().skalerler is list
+          && (!('imza' in d()) || d().imza is string)
           && d().zaman == request.time
           && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','satisDuzelt','satisIptal','satisGeriAl','siparis','seriDonusum','kirikAktar','iade','iadeIptal','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman','gunSonu','gider','gelir','ortakHarcama','fasonOdeme','fasonIade'])
           && (!('tur' in d()) || !(d().tur in ['tahsilat','tahsilatCek'])

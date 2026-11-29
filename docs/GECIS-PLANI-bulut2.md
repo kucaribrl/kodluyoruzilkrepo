@@ -19,7 +19,7 @@ Okuma açık kalır (inceleme ve gerekirse geri dönüş için).
 | # | Adım | Kim / nerede | Kontrol | Geri dönüş |
 |---|---|---|---|---|
 | 0 | **Yedek**: Ayarlar → yedek indir (her mağaza cihazında bir kez). İsteğe bağlı: Firestore dışa aktarma (Console → Firestore → Import/Export). | Sahip | Yedek dosyası bilgisayarda | — |
-| 1 | **Bütün cihazları v187'ye güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-187` ya da sonrası). v185 öncesi cihaz mağaza rolünde rezervasyon dener → kural reddeder (veri bozulmaz, güncelleyin). | Her cihaz | Ayarlar'daki sürüm | — |
+| 1 | **Bütün cihazları v188'e güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-188` ya da sonrası). v185 öncesi cihaz mağaza rolünde rezervasyon dener → kural reddeder (veri bozulmaz, güncelleyin). | Her cihaz | Ayarlar'daki sürüm | — |
 | 2 | **Kuralları yayınla**: `firestore.v2.rules` içeriğini Console → Firestore → Rules'a yapıştır → Publish. Dizinler: `firestore.v2.indexes.json`. Bu dosya eski kuralların TAMAMINI içerir; `eskiKapali` işareti olmadığı sürece eski senkron aynen çalışır. | Sahip, Console | Uygulama eskisi gibi çalışıyor | Eski `firestore.rules` içeriğini yeniden yapıştır |
 | 3 | (Önerilen) **Sunucu katmanını yayınla**: `node functions/hazirla.mjs`, sonra `firebase deploy --only functions` (Blaze planı gerekir). Henüz `sunucuZorunlu` AÇMA. | Sahip, kendi bilgisayarı | Console → Functions'da `islemUygula`, `islemDenetle`, `mutabakat` | `firebase functions:delete …` |
 | 3b | **Eksi stok raporu** (v183): yönetici cihazında Satışlar → "⚠️ Eksi stok". Eski eksi stoklar taşınır ama yeni kuralda yalnız artırılabilir; gerçek sayımla düzeltin (silinmez, sıfırlanmaz). | Yönetici | Rapor boş ya da her satır incelendi | — |
@@ -29,7 +29,18 @@ Okuma açık kalır (inceleme ve gerekirse geri dönüş için).
 | 5 | **Gözlem (en az 7 gün)**: her cihazın Bulut 2 rozetini gör. Yönetici cihazında Bulut 2 durum ekranı → "🔎 Sunucu mutabakatı + eski yol denetimi" (adım 3 gerekir): eski 8 belgenin son yazım zamanı listelenir; geçişten **sonra** yazılan belge kırmızı uyarı verir → o belge türüne yazan cihaz (ör. cari → mağaza) hâlâ eski kipte: uygulamayı kapatıp açtır. Ayrıca bütün işlemlerden bakiye/stok yeniden hesaplanır. | Sahip / yönetici | "✓ Geçişten sonra eski belgelere yazım yok" | Adım 4'ün geri dönüşü |
 | 6 | **Eski yolları kapat**: Console → Firestore → `isletme/{iid}` belgesine `eskiKapali` (boolean) = `true` ekle. | Sahip, Console | Bir cihazda "Bulut 2'yi kapat" denenince uygulama "eski senkron kapatıldı" der | Alanı `false` yap (eski yol yeniden yazılabilir) |
 | 7 | (İsteğe bağlı, adım 3 yapıldıysa) **Güvenilir sunucu kipi**: aynı belgeye `sunucuZorunlu` = `true`. Bütün işlemler sunucuda doğrulanıp atomik uygulanır; istemci doğrudan işlem yazamaz, eski belgelere de yazamaz (v187). İşlev yoksa işlemler cihazda BEKLER (kaybolmaz) — önce adım 3'ün çalıştığını doğrulayın. | Sahip, Console | Bir tahsilat → durum ekranında gönderildi; `denetim` koleksiyonunda kayıt | Alanı `false` yap |
+| 7b | (İsteğe bağlı, adım 3 yapıldıysa, v188) **Portal sunucuda**: aynı belgeye `portalSunucu` = `true`. Portal siparişini ve müşteri belgesini sunucu işler; yönetici bilgisayarı kapalıyken de müşteri güncel durumu görür. Uygulama ve kurallar eski yayın yolunu kapatır. | Sahip, Console | Test müşterisinden sipariş → `siparisler` belgesinde `alindi`; onayda müşteri "Onaylandı" görür | `portalSunucu` = `false` |
 | 8 | (Aylar sonra, ayrı onaylı iş) Eski senkron kodunun uygulamadan kaldırılması ve eski `veri/*` belgelerinin dışa aktarılıp arşivlenmesi. | Geliştirme + sahip | — | Arşivden geri yükleme |
+
+## Veri geçiş provası ve hatalı geçişte durma / geri dönüş (v188)
+- **Ön denetim (otomatik, adım 4'ten önce):** kimliksiz ya da aynı kimlikli kayıt varsa geçiş BAŞLAMAZ (hiçbir şey yüklenmez, eski işaret yazılmaz);
+  sebep listesi gösterilir. Uyarılar (900 KB üstü kayıt, eksi stok) onay metninde.
+- **Yarıda kesilme:** yükleme parça parça ve idempotenttir; cihaz kapanırsa yeniden açılışta kaldığı yerden tamamlanır. Tekrar çalıştırma ve
+  eski veriyle açılan ikinci cihazın katılımı çift kayıt üretmez (emülatör 40k R2, R4).
+- **Karşılaştırma (adım 5):** kayıt sayıları (ürün, cari, satış, hareket, çek, iş emri, sipariş), lokasyon bazlı stok, kırık stok (bilinmeyen kova dahil),
+  cari TL + USD, kasa, çek portföyü, kumaş — yönetici cihazında "Hareketler ↔ bakiyeler" + sunucu mutabakatı. Emülatör 40k R3 aynı karşılaştırmayı yapar.
+- **Hatalı geçişte durma:** fark görülürse `eskiKapali` AÇILMAZ; her cihazda "Bulut 2'yi kapat" → eski 8 belge hiç değişmediği için cihazlar eski veriye
+  döner (40k R5). Bulut 2 belgeleri silinmez (inceleme için kalır); düzeltmeden sonra geçiş yeniden yapılır (idempotent).
 
 ## `eskiKapali: true` olunca ne olur?
 - Kurallar: `isletme/{iid}/veri/*` belgelerine **yazım reddedilir** (yönetici dahil), okuma açık. Bulut 2 işlemleri etkilenmez

@@ -158,6 +158,21 @@ T('I1 yeni kimlikler güvenli tamsayı ve eski kimliklerden büyük (≥ 2^33); 
   const sp0 = tum.ms[0]; await D.p.evaluate((id) => spIptal(id), sp0); await bekle(150); try { await D.p.click('#cYes', { timeout: 1500 }); } catch (e) { /* onaysız */ } await sakin(...H);
   T('I3 başka cihazın siparişi (yeni kimlik) öteki cihazda iptal edildi; kayıt silinmedi, iptal işaretli', sk('musSiparis', sp0) && sk('musSiparis', sp0).iptal === true && await durumR() === 0); }
 
+// ---------- I5 İŞLEM kimliği çakışması (v188): aynı işlem kimliği, FARKLI içerik → "zaten" sayılıp düşmez; içerikten türetilen kimlikle bir kez gider ----------
+{ const tah = (X, mid, t) => X.p.evaluate(([mid, t]) => { const h = db.hesaplar[0], m = cari(mid); h.bakiye = (+h.bakiye || 0) + t; m.bakiye = (+m.bakiye || 0) - t;
+    db.hareketler.push({ id: nid('hr'), cariId: mid, tip: 'tahsilat', tutar: t, tur: 'Nakit', aciklama: 'aynı işlem kimliği denemesi', tarih: Date.now(), hesapId: h.id, yon: 'in' });
+    b2Etiket({ tur: 'tahsilat', id: 'i-sabit-k1', aciklama: 'Tahsilat (zorla aynı işlem kimliği)', cariAnahtar: 'c|' + mid + '|bakiye', kasaAnahtar: 'h|' + h.id + '|bakiye', kesik: 0 }); save(); }, [mid, t]);
+  const c1 = so('c|9001|bakiye'), c2 = so('c|9002|bakiye'), h0 = so('h|9101|bakiye'), n0 = sunucu.islemler.size;
+  await agKes(A); await agKes(B); await tah(A, 9001, 7); await tah(B, 9002, 11);
+  await agAc(A); await sakin(A); await agAc(B); await sakin(...H); await bekle(400);
+  const idler = [...sunucu.islemler.keys()].filter(k => k.startsWith('i-sabit-k1'));
+  T('I5 iki cihaz AYNI işlem kimliğiyle FARKLI iki tahsilat (zorla): ikisi de uygulandı — ikincisi "zaten" sayılıp DÜŞMEDİ, içerikten türetilen kimlikle gitti; cari ve kasa tam (−7, −11, +18)',
+    idler.length === 2 && idler.some(k => /-y[0-9a-z]+$/.test(k)) && so('c|9001|bakiye') - c1 === -700 && so('c|9002|bakiye') - c2 === -1100 && so('h|9101|bakiye') - h0 === 1800 && await durumR() === 0, { idler, d: await durumR() });
+  const turet = [...sunucu.islemler.keys()].find(k => /^i-sabit-k1-y/.test(k)), kopya = JSON.parse(JSON.stringify(B.ops.find(o => o.id === turet || o.id === 'i-sabit-k1' && o.etki['c|9002|bakiye'])));
+  kopya.id = 'i-sabit-k1';   /* çöken cihaz aynı işlemi ESKİ kimliğiyle yeniden gönderir */
+  const r1 = await sunucu.istemci().uygula(JSON.parse(JSON.stringify(kopya))), r2 = await sunucu.istemci().uygula(JSON.parse(JSON.stringify(A.ops.find(o => o.id === 'i-sabit-k1'))));
+  T('I5 aynı işlemin yeniden gönderimi (eski kimlikle de, türetilmiş kimlikle de) "zaten" — İKİNCİ KEZ uygulanmadı', r1.sonuc === 'zaten' && r2.sonuc === 'zaten' && so('c|9002|bakiye') - c2 === -1100 && sunucu.islemler.size === n0 + 2, { r1, r2 }); }
+
 // ---------- I4 Bulut 2 kapalıyken eski numaralama ----------
 { const k = await A.p.evaluate(() => { localStorage.setItem('iq_bulutMimari', '1'); const r = ['ms', 'hr', 'c', 'cek', 's'].map(x => nid(x, false)); localStorage.setItem('iq_bulutMimari', '2'); return r; });
   T('I4 Bulut 2 KAPALIYKEN bütün türlerde eski numaralama aynen (küçük sayı)', k.every(v => v < 1e9), k); }

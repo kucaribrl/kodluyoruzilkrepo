@@ -107,7 +107,8 @@ const B = await cihaz('B'), C = await cihaz('C'), D = await cihaz('D'), M = awai
   console.log(`BİLGİ K2 4 cihaz × 30 satış (2'si çevrimdışı) ${sure} ms; sunucu ${sv.length - n0} yeni satış kaydı`);
   T('K2 4 cihaz (AYNI cihaz no) aynı anda 120 satış (ikisi çevrimdışıyken): 120 kimlik farklı, sunucuda tam 120 yeni satış, cari +12 000, stok −120, red / hata yok',
     new Set(idler).size === 120 && sv.length - n0 === 120 && idler.every(id => sk('satislar', id)) && so('c|9001|bakiye') - c0 === 1200000 && s0 - so(SK('L-ana')) === 120000 && kirmizi === 0, { farkli: new Set(idler).size, sunucu: sv.length - n0, c: so('c|9001|bakiye') - c0, st: s0 - so(SK('L-ana')), kirmizi, yeni });
-  const esit = await Promise.all(H.map(X => X.p.evaluate(() => db.satislar.length)));
+  /* "sakin" yalnız GİDEN kuyruğu bekler; gelen kayıtlar dinleyiciyle biraz sonra ulaşır → eşitlenene kadar (en çok 10 sn) beklenir (v188: önceden ölçüm erken yapılıyordu, aralıklı kalıyordu) */
+  let esit = []; for (let i = 0; i < 50; i++) { esit = await Promise.all(H.map(X => X.p.evaluate(() => db.satislar.length))); if (new Set(esit).size === 1 && esit[0] === skHepsi('satislar').length) break; await bekle(200); }
   T('K2 beş cihaz da aynı satış sayısını görüyor (çoğalma / kayıp yok)', new Set(esit).size === 1 && esit[0] === skHepsi('satislar').length, esit); }
 
 // ================= K3 zorla çakıştırılmış kimlikler =================

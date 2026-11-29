@@ -2,6 +2,7 @@
 // firestore.v2.rules'un temel değişmezlerini aynen uygular: işlem kimliği yalnız BİR KEZ oluşturulur; özet yalnız işlemdeki
 // fark kadar değişir (increment); toplu yazım atomiktir (biri reddedilirse hiçbiri uygulanmaz). Ağ kesintisi ve hata enjeksiyonu var.
 import { denetle } from './denetim.mjs';
+import { islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele } from './cekirdek.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './numara.mjs';
 // sunucuDenetim: true → GÜVENİLİR SUNUCU KİPİNİN (functions/islemUygula) içerik denetimi aynen uygulanır: kayıtların ÖNCEKİ hali, kaynak satış,
 // öteki iadeler, cihazın gördüğü sürüm (eşzamanlı değişiklik) ve stokların önceki değeriyle denetle(); uyuşmazsa HİÇBİR ŞEY yazılmaz.
@@ -13,7 +14,8 @@ export function bellekSunucu({ izin = () => null, sunucuDenetim = false, saat = 
   const not = (t, a) => degisim.push({ s: ++surum, t, a });
   function uygula(op) {   // atomik: önce hepsi denetlenir, sonra hepsi yazılır
     for (const f of enjeksiyon) { const r = f(op); if (r) return r; }
-    if (islemler.has(op.id)) return { hata: 'permission-denied', mesaj: 'işlem zaten var' };
+    const imza = islemImzasi(op);   /* islemUygula ile aynı: imza GELEN içerikten (satış numarası eklenmeden önce) */
+    if (islemler.has(op.id)) { const i = islemler.get(op.id).imza; if (i && i !== imza && islemler.get(op.id).imzaSon !== imza && islemKimligiRastgele(op.id)) return { hata: 'islemKimligiCakisti', mesaj: 'bu işlem kimliği sunucuda BAŞKA içerikli bir işleme ait — uygulanmadı' }; return { hata: 'permission-denied', mesaj: 'işlem zaten var' }; }
     const red = izin(op); if (red) return { hata: 'permission-denied', mesaj: red };
     // kurallarla aynı: ürün stoğu (fiziksel / rezerve / kırık) eksiye düşmez; eksideki eski stok yalnız artabilir
     const toplu = (op.parcaSayisi || 1) > 1 || /ilk yükleme/.test(op.aciklama || '');   /* yöneticinin toplu ilk yüklemesi eski eksi stoğu YENİ anahtar olarak taşır */
@@ -35,7 +37,7 @@ export function bellekSunucu({ izin = () => null, sunucuDenetim = false, saat = 
         const n = numaraUygula(op, plan, sy, simdi); for (const [id, v] of Object.entries(n.yaz)) sayac.set(id, v); denetimler[denetimler.length - 1].numaralar = n.verilen; } }
     for (const [k, d] of Object.entries(op.etki)) if (!Number.isInteger(d)) return { hata: 'permission-denied', mesaj: 'fark tamsayı değil ' + k };
     if (op.anahtarlar.length !== Object.keys(op.etki).length) return { hata: 'permission-denied', mesaj: 'anahtar listesi' };
-    islemler.set(op.id, JSON.parse(JSON.stringify({ id: op.id, etki: op.etki, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama, anahtarlar: op.anahtarlar })));
+    islemler.set(op.id, JSON.parse(JSON.stringify({ id: op.id, imza, imzaSon: islemImzasi(op), etki: op.etki, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama, anahtarlar: op.anahtarlar })));
     not('islem', op.id);
     for (const [k, d] of Object.entries(op.etki)) { ozet.set(k, (ozet.get(k) || 0) + d); not('ozet', k); }
     for (const x of op.kayitlar) { kayit.set(x.L + '\u0000' + x.id, { L: x.L, id: String(x.id), j: x.j }); not('kayit', x.L + '\u0000' + x.id); }
@@ -55,7 +57,7 @@ export function bellekSunucu({ izin = () => null, sunucuDenetim = false, saat = 
     const c = {
       tur: 'bellek',
       _yay() { if (cevrimici && dinleyici) { const p = paket(gorulen, dinleyici.alanlar); gorulen = surum; if (p.ozet.length || p.kayit.length || p.skaler.length) dinleyici.cb(p); } },
-      uygula(op) { return new Promise((coz) => { const dene = () => { const h = uygula(op); if (!h) return coz({ sonuc: 'tamam' }); if (islemler.has(op.id) && h.hata === 'permission-denied') return coz({ sonuc: 'zaten', kod: h.hata }); coz({ sonuc: 'red', kod: h.hata, mesaj: h.mesaj }); };
+      uygula(op) { return new Promise((coz) => { const dene = () => { let h = uygula(op); if (h && h.hata === 'islemKimligiCakisti' && !ISLEM_EK.test(op.id)) { op.id = islemKimligiTuret(op); h = uygula(op); } if (!h) return coz({ sonuc: 'tamam' }); if (islemler.has(op.id) && h.hata === 'permission-denied') return coz({ sonuc: 'zaten', kod: h.hata }); coz({ sonuc: 'red', kod: h.hata, mesaj: h.mesaj }); };
         if (cevrimici) { dene(); } else bekleyen.push(dene); }); },
       dinle(alanlar, cb, hataCb, bCb) { dinleyici = { alanlar, cb }; baglantiCb = bCb; gorulen = 0; if (bCb) bCb(cevrimici); queueMicrotask(() => c._yay()); return () => { dinleyici = null; }; },
       async varMi(id) { if (!cevrimici) throw Object.assign(new Error('çevrimdışı'), { code: 'unavailable' }); return islemler.has(id); },

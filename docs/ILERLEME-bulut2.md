@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-28 · dal `claude/busy-einstein-wxx9a9` · uygulama v183
+Son güncelleme: 2026-11-29 · dal `claude/busy-einstein-wxx9a9` · uygulama v188
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -25,12 +25,13 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v187)
+## Testler (son sonuç, v188)
 - CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
   44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 60/60 ·
-  49 onay/kırık/portal/teknik kimlik 39/39 · 50 stres 16/16 · **51 satış dışı kimlik stresi 14/14** (yeni).
-- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 81/81 (V37 yeni) · 40f gerçek uygulama 25/25 (F7 yeni) ·
-  40g Cloud Functions 41/41 (G13 yeni) · **40h portal iki müşteri cihazı 20/20** (yeni) · **40i kırık stok geçiş provası 20/20** (yeni).
+  49 onay/kırık/portal/teknik kimlik 39/39 · 50 stres 16/16 · 51 kimlik stresi 16/16 (I5 yeni) · **52 işletme simülasyonu 28/28** (yeni) ·
+  **53 portal saf mantık + kırık kararı 10/10** (yeni).
+- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 81/81 · 40f gerçek uygulama 25/25 · 40g Cloud Functions 43/43 (G14 yeni) ·
+  40h portal iki müşteri cihazı 20/20 · 40i kırık stok geçiş provası 20/20 · **40j portal sunucuda 22/22** (yeni) · **40k veri geçiş provası 20/20** (yeni).
 - Eski paket 01–39: hepsi geçti; 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti.
 - Önceki sürüm sonuçları (v186): 50 stres 16/16 — 8 cihaz aynı cihaz numarasıyla 1 200 000 teknik kimlik → 0 tekrar; portal dürüst / zorla /
   eşzamanlı onay → eksi stok yok; 60 rastgele kırık işlemde korunum.
@@ -231,6 +232,49 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Gerçek işletmeye hazırlık: portal sunucuda, işletme simülasyonu, işlem imzası, veri geçiş provası (v188)
+Yeni ticari özellik YOK; hedef yönetici bilgisayarı kapalıyken de çalışan portal ve iki mağazalı işletmede kayıtların bağımsız mutabakatla kanıtı.
+
+1. **Portal sunucuda** (`js/bulut2/portal.mjs` saf mantık + `functions/index.js`), işletme belgesinde `portalSunucu: true` ile açılır:
+   - `portalSiparisAl` (siparisler/{belge} oluşunca): hesabı `kullanicilar/{uid}` ile doğrular (onaylı müşteri / çalışan), siparişi normalleştirir
+     (cari kimliği MÜŞTERİDEN alınmaz, hesaptan), `ps-{belge}` işlemiyle Bulut 2 bekleyen kaydını atomik oluşturur. Kayıt kimliği belge kimliğinden
+     türetilir (2^52 üstü, teknik kimliklerle çakışmaz) → tetikleyici iki kez çalışsa da tek kayıt. Onaysız hesap → `durum: 'red'`.
+   - `musteriYansit` (her Bulut 2 işlemi oluşunca): işlemin dokunduğu carilerin portal hesapları için müşteri belgesini (`musteri_veri/{uid}`: bakiye,
+     son 20 satış, açık siparişler) sunucudaki kayıtlardan yeniden yazar; portal siparişinin durumunu (onaylandı / red) günceller. Eski okuma yeni
+     sonucu ezmez (`okuma` damgası). Biçim uygulamanın `musVeriBelge`'siyle birebir (test 53).
+   - Eski yönetici yayın yolu kontrollü kapanır: bayrak açıkken uygulama sipariş dinleyicisini başlatmaz, müşteri belgesi / sipariş durumu yazmaz;
+     kurallar da (`portalSunucu()`) istemcinin `siparisler` güncellemesini ve `musteri_veri` yazımını reddeder → çift yayın / çift finansal hareket yok.
+     Yönetici cihazı açılınca 10 dakikadan eski "alınmamış" portal siparişi varsa uyarır (işlevler yayınlanmamış olabilir).
+   - Emülatör: 40j (J0–J7, yönetici cihazı kapalı).
+2. **İşlem imzası** (`islemImzasi`): işlem belgesi içeriğin özetini taşır. Aynı RASTGELE kimlik (`i-…`) sunucuda başka içerikle varsa artık "zaten"
+   sayılıp düşmez: `islemKimligiCakisti` → cihaz içerikten türetilen kimlikle (`…-y{imza}`) bir kez yeniden gönderir (deterministik; cihaz çöküp
+   yeniden gönderse de "zaten"). İş kaydından TÜRETİLEN kimliklerde (`tal-` transfer teslimi, `ipt-` satış iptali, `ies-` stoklama…) ilk gelen geçerli,
+   ikincisi "zaten" (iki cihaz aynı işi yaparsa bir kez uygulanır). Sunucunun eklediği satış numarası yüzünden yeniden gönderimin imzası değişmesin
+   diye numaralı hali de saklanır (`imzaSon`). Cihaz numarası tekillik garantisi sayılmaz. Testler: 51 I5, 40g G14, 48 N4/K9, 41 TR2/İP1.
+3. **Gerçek işletme simülasyonu + bağımsız mutabakat** (test 52, CI): 6 cihaz, 2 mağaza + 3 depo, 2 portal, tek işletme günü zinciri (ürün →
+   kumaş → kesim/dikim/ütü fasonu → mamul depo → transfer → seri/kırık → ön sipariş / özel üretim → bildirim → onaylı rezervasyon → kısmi teslim →
+   TL/USD/EUR satış, nakit/havale/POS/çek, vadeli → iade, iptal, düzeltme → çevrimdışı + yeniden bağlanma → eşzamanlı satış). Beklenenler testin
+   kendi defterinde iş girdilerinden hesaplanır; fark varsa SAPAN ADIM raporlanır, toplamlar zorla eşitlenmez. Defterin kendisi de sınanır (M12).
+   Bulunan ve düzeltilen gerçek hatalar: (a) mağaza `poslar` listesini okuyamıyordu (kasa domeni) → POS'lu satış hesabı ve komisyonu kaybolup tahsilat
+   nakit kasaya gidiyordu → `poslar` `yonetim` domenine taşındı (herkes okur, yalnız admin/ortak yazar; kurallar + `DOMEN_TABLO`); (b) mağaza iade /
+   satış iptali ekranda "başarılı" görünüp sunucuda reddediliyordu → yönetici işi olduğu baştan söylenir, sunucu yetki reddinde genel uyarı.
+4. **Veri geçiş provası** (emülatör 40k, sentetik veri): geçişten önce ön denetim (`bulut2GecisDenetimi`) — kimliksiz ya da aynı kimlikli kayıt
+   varsa geçiş HİÇ başlamaz ("⛔ DURDURULDU", sebep listesi); 900 KB üstü kayıt / eksi stok uyarı olarak onay metninde. Yarıda kesilen yükleme yeniden
+   açılışta tamamlanır; tekrar ve ikinci eski cihaz katılımı çift kayıt üretmez; geri dönüş "Bulut 2'yi kapat". Bulunan ve düzeltilen hata: eski
+   senkronla gelen lokasyonsuz kırık stok, lokasyon listesi (ayar belgesi) henüz gelmeden cihazdaki örnek veri listesine bakılarak tek mağazaya
+   ATANIYORDU (yasak tahmin) → eski senkronla gelen lokasyonsuz kırık için karar ayar belgesi gelene kadar ertelenir, sonra çok lokasyonda
+   "bilinmeyen" kovaya gider. Cihazın kendi oluşturduğu kayıt (ürün kartında yeni renk — `kaydetUrun` çalışma anında sarılır, parmak izi aynı)
+   aktif lokasyona yazılır; diskteki eski veri açılışta v184 kuralıyla (`kirikLokGecis`). Test 53 P5 (CI) + 40k R0/R3.
+5. Test düzeltmeleri (davranış bilinçli değişti / ölçüm erken): 40 I1 yeniden gönderimi aynı içerikle yapar; 50 K2 cihaz sayımı gelen kayıtları
+   bekler (önceki aralıklı kırmızı temiz v187'de de 5'te 2 görüldü, veri kaybı yoktu: 1 sn sonra beş cihaz da 120).
+
+**Maliyet (v188 ölçüm / hesap):**
+- Test 52 işletme günü: 55 işlem (2'si bilinçli red), 283 belge yazımı (işlem başına ort. 5,3, en çok 38 — çok satırlı ilk yükleme).
+- `musteriYansit` her işlemde 1 çağrı + 1 okuma (işletme belgesi); `portalSunucu` açıkken + işlemin ilgili kayıt başına 1 okuma + cari başına 1 sorgu
+  (≥ 1 okuma); yalnız portal hesabı olan caride + 2 belge + en çok 60 satış + en çok 200 sipariş okuması ve hesap başına 1 yazım. Portal müşterisi az
+  olan işletmede ek maliyet işlem başına ≈ 2–4 okuma; çok aktif portal müşterisinde satış başına en çok ≈ 265 okuma olabilir (izlenmeli).
+- `portalSiparisAl` sipariş başına ≈ 3 okuma + 3 yazım. Geçiş (40k sentetik: 5 işlem + 17 özet + 1 022 kayıt) bir kerelik ≈ 1 044 yazım; tekrar ve katılım 0 yazım.
+
 ## Güvenilirlik: çakışmasız kimlikler, sunucu zorunlu kipi, portal uçtan uca, kırık stok geçiş provası (v187)
 Yeni ticari özellik YOK; hedef güvenilirlik ve gerçek işletme testine hazırlık.
 
@@ -343,9 +387,9 @@ V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sa
 - Kırık parça: lokasyonu bilinmeyen eski stok yönetici aktarana kadar satılamaz (bilinçli). Bedenli satırda rezervasyon tek parça stoğundan
   yapılır; tam seriden ayırmak için önce "seri boz" gerekir. Rules katmanı K11/K12 korunumunu denetleyemez (yalnız lokasyon/rol); korunum güvenilir
   sunucu kipinde (`sunucuZorunlu`) kesin, yalnız kurallı kipte sonradan denetim belgesinde görünür.
-- Portal müşteri belgesi (`musteri_veri`) yalnız YÖNETİCİ (admin) cihazından yazılabilir (eski kural); ortak/mağaza onayladığında belge ilk
-  admin işleminde ya da "Yayınla"da güncellenir. Portal siparişlerini de yalnız admin cihazı dinler (kural). İki müşteri cihazıyla uçtan uca:
-  emülatör 40h (gerçek Auth + kurallar); gerçek Firebase'de denenmedi.
+- Portal (v188): `portalSunucu: true` + işlevler yayınlıysa sipariş alımı ve müşteri belgesi SUNUCUDA (yönetici cihazı gerekmez, emülatör 40j).
+  Bayrak kapalıysa eski yol: belge ve sipariş dinlemesi yalnız YÖNETİCİ (admin) cihazından. Bayrak açık ama işlevler yayınlanmamışsa portal
+  siparişleri bekler (kaybolmaz; yönetici cihazı 10 dk sonra uyarır). Gerçek Firebase'de denenmedi.
 - Satış düzeltmesinde stok yetmezse sipariş bölünmez, kaydedilmez (fazla adet için ayrı sipariş).
 - Satış numarası ve çevrimdışı satışın sunucuda siparişe çevrilmesi güvenilir sunucu kipini (`sunucuZorunlu`, Blaze) gerektirir; yalnız kurallarla
   çalışan kipte satışlar numarasız kalır, stok kuralı yine geçerlidir (red → cihaz yine siparişe çevirir).
