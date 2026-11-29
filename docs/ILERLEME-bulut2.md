@@ -229,6 +229,67 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Ön sipariş onayı, özel üretim, kırık stok lokasyon bazlı, portal siparişi, teknik satış kimliği (v184–v185)
+**İş kararları:** stok gelince sistem KENDİLİĞİNDEN rezervasyon yapmaz; rezervasyon yalnız yönetici (admin) ya da ortak onayıyla. Mağaza sipariş
+açabilir, ayıramaz. Normal ön siparişte ödeme alınmaz, borç yazılmaz; yalnız teslim edilen kadar satış olur. Özel üretimde kapora (müşteri avansı).
+
+Sipariş türleri ve durumlar (`musSiparis`):
+| Alan | Ne |
+|---|---|
+| `tur: 'on'` | normal ön sipariş — ödeme yok, borç yok, stok değişmez; bildirim → yönetici onayı → rezervasyon → teslim (satış) |
+| `tur: 'ozel'` | özel üretim — isteğe bağlı kapora (siparişe bağlı tahsilat, cari alacak), teslimde satış bedeline mahsup (`kaporaMahsup`), kalan kapora ayrı iade (`kaporaIade` hareketi), iş emri bağlantısı |
+| (tür yok) | v184 öncesi kayıt: aynen korunur, yeniden sınıflanmaz; eski ön ödeme (`onOdeme`) kuralı geçerli |
+| `onaylar[]` | onay geçmişi (yalnız eklenir): `onay` / `geriAl` / `red` / `ertele` / `iptal`, kullanıcı, zaman, satır, adet, not |
+| `satirlar[].isEmriId` | satırın bağlandığı iş emri (bir kez; değişmez → aynı talep iki iş emrine girmez) |
+| `tahmini`, `planId`, `aciklama`, `kaynak` (`portal` / `cevrimdisi` / `siparis`), `portalId`, `bulutId` | tahmini teslim, planlanan üretim, özel üretim açıklaması, kaynak |
+Durumlar: `bekliyor` → (onay) `kismen_hazir` / `hazir` → (teslim) `kismen_teslim` → `tamamlandi`; her aşamadan `iptal`.
+
+Sunucu (K10, `js/bulut2/siparis.mjs`): yeni sipariş tür `on`/`ozel` olmalı, rezerve ve teslim 0; rezerve artışı yalnız yönetici/ortak rolüyle,
+teslimle aynı işlemde olamaz ve geçmişteki yeni `onay` toplamına eşit olmalı; teslimsiz azalış `geriAl` (yönetici) ya da `iptal` kaydı ister;
+normal ön siparişe ödeme / bağlı tahsilat yazılamaz; özel üretimde Δkapora = bağlı tahsilat − kapora iadesi, mahsup yalnız artar ve kaporayı aşmaz;
+tür ve iş emri bağlantısı değişmez. Kurallar (`firestore.v2.rules`, `yetki.mjs`): rezerve kovası (`~R`, `~R~K:beden`) artışı yönetici/ortak dışında RED.
+
+Stok geldi bildirimi (`spBildirim`, stok domeni): yalnız SUNUCUNUN KABUL ETTİĞİ stok artışından (giriş, transfer teslimi, üretimden mamul, iade,
+beden transferi teslimi, seri bozma), açık talep varsa; kimlik işlemden türer (`bn-<işlem>-<ürün>-<renk>`) → aynı girişten ikinci bildirim yok,
+yalnız işlemi gönderen cihaz üretir (ötekiler eşitlemeyle alır). İçerik: ürün/renk, gelen (lokasyon, beden, adet), açık ön sipariş toplamı,
+müşteriler + istenen + sipariş tarihi + tahmini teslim + iş emri, lokasyon/beden başına kullanılabilir ve ayrılabilir. REZERVASYON YAPMAZ.
+
+"✅ Ön Sipariş Onayları" ekranı (yalnız yönetici/ortak): ürün / renk / beden / lokasyon grupları, en eski ya da en yeni önce, açık talep, canlı
+kullanılabilir / ayrılabilir, başka lokasyondaki stok (önce transfer); satır başına kısmi ya da tam onay (✓), ertele (⏸ 7 gün, sona alınır),
+reddet (✕); sipariş detayında "🔓 Onayı geri al"; onay geçmişi ekranı. İki yöneticinin aynı stoğu aynı anda ayırması: sunucu transaction'ı +
+kayıt sürüm karşılaştırması → biri kabul, öteki RED ve cihazındaki iyimser değişiklik geri alınır (iz bırakmaz).
+
+Planlanan üretim (`uretimPlan`, üretim domeni): planlanan ≠ fiziksel stok ≠ rezervasyon. "📋 Üretim planı / ihtiyaç": planlanan, talep, henüz
+talep edilmemiş; ürün/renk/beden bazında üretim ihtiyacı (iş emrine bağlanmamış açık talep − kullanılabilir stok); ihtiyaçtan iş emri formu
+doldurulur, kaydedilince talep satırları o iş emrine bağlanır (ikinci hazırlamada aynı talep girmez). Üretim bitince mamul girişi bildirim üretir.
+
+Kırık seri, beden × lokasyon (`renk.kirikLok[lok][beden]` kaynak, `renk.kirik` aktif lokasyon izdüşümü; parmak izli `kirikStokUygula`
+değiştirilmedi, çalışma anında sarılır). Sunucu anahtarları: `<lok>~K:<beden>` (parça), `<lok>~R~K:<beden>` (rezerve parça), `~K:<beden>`
+(lokasyonu BİLİNMEYEN eski stok). "✂️ Kırık stok" ekranı: lokasyon bazlı sayım/düzeltme (stok), tam seri ↔ kırık parça dönüşümü
+(`seriDonusum`, K11: aynı lokasyonda Δseri × içerik + Δparça = 0), bilinmeyen kova → lokasyon aktarımı (`kirikAktar`, yalnız yönetici; K11:
+parça yaratılmaz, bilinmeyen kova yalnız azalır), beden bazlı transfer (`kirikTransfer`, K12: gönderimde kaynaktan düşer, kısmi teslim hedefe ekler,
+iptal teslim alınmayan kalanı kaynağa döndürür; kaynak/hedef/satırlar değişmez, teslim geri gitmez; teslim kimliği transfer + sıradan → iki cihaz
+aynı teslimi alamaz). Bir lokasyonun parçası başka lokasyonda satılamaz / ayrılamaz.
+**Eski lokasyonsuz kırık stok geçişi:** tek lokasyonlu işletmede açılışta o lokasyona; çok lokasyonluda "❓ Bilinmeyen" kovaya (SESSİZCE
+hiçbir lokasyona atanmaz, satılamaz, ayrılamaz). Yönetici sayıp hangi lokasyonda olduğunu seçerek aktarır; yapılmayan kalem ekranda görünür kalır.
+
+Portal siparişi: portal onayında (`portalOnay` parmak izli, çalışma anında sarılır) stok yetmezse artık "yine de onayla → stok eksiye" YOK:
+"🕒 Siparişe çevir" → aynı sipariş sistemine normal ön sipariş (`kaynak: 'portal'`, katalog fiyatıyla), stokta olan kısım hemen teslim, kalan
+yönetici onayıyla ayrılır. Çevrimdışı/eşzamanlı onayda sunucu reddederse de siparişe çevrilir (v183). Müşterinin bulut belgesi (`musteri_veri`,
+kurallarda yalnız o müşteri + yönetici okur) artık AÇIK siparişlerini taşır (istenen / teslim / ayrılan, durum, tahmini; fiyat ve iç not yok);
+portal "Hesabım → 🕒 Bekleyen Siparişlerim" kısmi teslimi gösterir. Belge yönetici cihazından yazılır (sipariş değişince 0,8 sn içinde toplu).
+
+Teknik satış kimliği (Bulut 2): `Unix saniyesi × 2^21 + (oturuma özgü kriptografik rastgele başlangıç + sayaç) mod 2^21` — cihaz numarasına
+(1–99) dayanmaz, sayıdır (eski bağlantılar ve onclick çalışır), cihazda hep artar, 2106'ya kadar güvenli tamsayı. Çevrimdışı yeniden gönderimde
+kayıtla saklandığı için değişmez. Yine de çakışırsa sunucu `kimlikCakismasi` koduyla reddeder (öteki satışın üzerine yazılmaz) ve cihaz satışı
+YENİ kimlikle kayıpsız yeniden gönderir (`kimlikDuzeltme.eski` izi). Siparişe bağlı teslim / iade çakışırsa otomatik yazılmaz, kullanıcıya
+yeniden yapması söylenir. Eski (küçük) kimlikler, iade/iptal/düzeltme bağları, mağaza satış numarası sistemi değişmedi.
+
+Testler: **49** (CI, gerçek index.html, dört cihaz: iki yönetici + mağaza + ortak, sunucu denetimli bellek sunucusu + rol kuralı) — sonuç aşağıda
+(Testler bölümü). Güncellenen eski testler (davranış iş kararıyla değişti): **48** (normal ön siparişte ödeme yok, onay geçmişi zorunlu,
+kırık anahtar lokasyonlu, düğme adları), **47** Ç2, **40e** V32 (mağaza kendi lokasyonunda rezervasyon yapabiliyordu → artık RED; ortak yapabilir),
+V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sahte K11/K12).
+
 ## Bilinen sınırlar (bilerek)
 - Satış satırı ↔ cari/kasa/stok eşleşmesi kural dilinde denetlenemez; K9 bunu SUNUCU İŞLEVİNDE yapar. İşlevler yayınlanıp `sunucuZorunlu`
   açılmadan (Blaze gerekir) tutarsız satış yalnız SONRADAN denetim belgesinde görünür, reddedilmez.
@@ -236,13 +297,15 @@ test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak d
   geçerliliği); dövizli ödeme satırının kuru (ör. USD ödeme × kur) satış anındaki cihaz kuruyla kaydedilir, sunucu kuru yeniden doğrulamaz;
   satır fiyatının liste fiyatına eşitliği denetlenmez (müşteriye özel fiyat iş kuralı); portal siparişi kuralı (0,5 TL yuvarlama, katalogda
   olmayan ürün) uygulamadaki gibi esnek.
-- Teknik kimlik çakışması: iki cihaz aynı TEKNİK satış kimliğini üretirse (cihaz no 1–99 rastgele, aynı sıra) ikinci satış reddedilir, öteki satışın
-  üzerine yazılmaz; reddedilen satış o cihazda buluttaki kayıtla değişir — içerik durum ekranındaki reddedilen işlemde kalır. (Görünen satış
-  numarası v183'te sunucuda verildiği için çakışmaz; bu risk yalnız teknik kimlikte.)
-- Kırık parça stoğu lokasyonsuz (uygulamanın veri modeli; `kirikStokUygula` parmak iziyle korunuyor): kırık parça transfer edilemez, mağaza
-  ayrımı yok. Bedenli sipariş satırı rezerve edilemez (yalnız teslim). Rezerve tam seri/adet stoğu içindir.
-- Satış düzeltmesinde stok yetmezse sipariş bölünmez, kaydedilmez (fazla adet için ayrı sipariş). Portal onayı (parmak izli `portalOnay`)
-  stok yetmezse sunucuda reddedilir ve çevrimdışı satış gibi siparişe çevrilir.
+- Teknik kimlik (v185): yalnız SATIŞ kimliği çakışmaya dayanıklı; öteki kayıtlar (hareket, sipariş, transfer…) hâlâ sıra × 100 + cihaz no.
+  Bunlarda çakışma kayıt düzeyinde son yazan kazanır biçiminde kalır (sayaçlar/özet etkilenmez). Satışta çakışma olasılığı ≈ aynı saniyedeki
+  satış sayısı / 2 milyon; olursa sunucu reddeder, cihaz yeni kimlikle yeniden gönderir (siparişe bağlı teslim / iade hariç: kullanıcı yeniden yapar).
+- Kırık parça: lokasyonu bilinmeyen eski stok yönetici aktarana kadar satılamaz (bilinçli). Bedenli satırda rezervasyon tek parça stoğundan
+  yapılır; tam seriden ayırmak için önce "seri boz" gerekir. Rules katmanı K11/K12 korunumunu denetleyemez (yalnız lokasyon/rol); korunum güvenilir
+  sunucu kipinde (`sunucuZorunlu`) kesin, yalnız kurallı kipte sonradan denetim belgesinde görünür.
+- Portal müşteri belgesi (`musteri_veri`) yalnız YÖNETİCİ (admin) cihazından yazılabilir (eski kural); ortak/mağaza onayladığında belge ilk
+  admin işleminde ya da "Yayınla"da güncellenir. Portal ekranı testi gerçek ekran çizimiyle (49 S21), Firestore'dan okuma emülatörde ayrıca sınanmadı.
+- Satış düzeltmesinde stok yetmezse sipariş bölünmez, kaydedilmez (fazla adet için ayrı sipariş).
 - Satış numarası ve çevrimdışı satışın sunucuda siparişe çevrilmesi güvenilir sunucu kipini (`sunucuZorunlu`, Blaze) gerektirir; yalnız kurallarla
   çalışan kipte satışlar numarasız kalır, stok kuralı yine geçerlidir (red → cihaz yine siparişe çevirir).
 - Yönetici dışı rolde iade, satış düzeltmesi (cariyi azaltan) ve kasadan para çıkışı REDDEDİLİR → yöneticiye kalır (bilinçli iş kuralı).
@@ -251,5 +314,5 @@ test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak d
 
 ## Sıradaki adımlar
 1. Canlıya geçmeden önce (SAHİP yapar): `docs/YAYIN-ONCESI-KONTROL.md` → `docs/GECIS-PLANI-bulut2.md`.
-2. Bulut 2'de cihaz numarasının çakışmasız atanması (kimlik çakışması riskini sıfırlar).
+2. Öteki kayıt türlerinde (hareket, sipariş) de çakışmaya dayanıklı teknik kimlik (satışta v185'te yapıldı).
 3. Eski senkron kodunun uygulamadan kaldırılması (bütün cihazlar geçip eski yollar kapandıktan sonra, ayrı onaylı iş).

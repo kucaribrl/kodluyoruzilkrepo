@@ -58,7 +58,7 @@ const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? {
 const sunucuYaz = async (yol, veri) => (await istek(P.firestore, `${DOK}/${yol}`, 'PATCH', JSON.stringify({ fields: enc(veri).mapValue.fields }))).s === 200;
 const ozetOku = async (k) => { const r = await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent(k)}`); if (r.s !== 200) return 0; const f = JSON.parse(r.b).fields || {}; return f.deger ? +f.deger.integerValue : 0; };
 async function say(kol) { let n = 0, tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/${kol}?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}&mask.fieldPaths=__name__`); if (r.s !== 200) return n; const j = JSON.parse(r.b); n += (j.documents || []).length; if (!j.nextPageToken) return n; tok = j.nextPageToken; } }
-const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L1'] }, depocu: { e: 'depocu@ornek.test', rol: 'depocu', lokler: ['L2'] }, fason: { e: 'fasontakip@ornek.test', rol: 'fasontakip', lokler: ['L2'] }, onaysiz: { e: 'onaysiz@ornek.test', rol: 'magaza', onay: false } };
+const KUL = { admin: { e: 'admin@ornek.test', rol: 'admin' }, admin2: { e: 'admin2@ornek.test', rol: 'admin' }, magaza: { e: 'magaza@ornek.test', rol: 'magaza', lokler: ['L1'] }, depocu: { e: 'depocu@ornek.test', rol: 'depocu', lokler: ['L2'] }, fason: { e: 'fasontakip@ornek.test', rol: 'fasontakip', lokler: ['L2'] }, onaysiz: { e: 'onaysiz@ornek.test', rol: 'magaza', onay: false }, ortak: { e: 'ortak@ornek.test', rol: 'ortak' } };
 const SIFRE = 'sentetik-parola-123';
 async function kullanicilar() { for (const [ad, k] of Object.entries(KUL)) { const r = await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: k.e, password: SIFRE, returnSecureToken: true }), null);
   k.uid = JSON.parse(r.b).localId; const belge = { rol: k.rol, onay: k.onay !== false, ad: 'Sentetik ' + ad }; if (k.lokler) belge.lokler = k.lokler; if (!k.uid || !(await sunucuYaz('kullanicilar/' + k.uid, belge))) throw new Error('kullanıcı hazırlanamadı ' + ad); } }
@@ -263,11 +263,24 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   T(`V31 YÖNETİCİ bile stoğu eksiye düşüremez (L1 ${st1 / 1000} → −1) → RED`, await uyg(A, { [SK1]: -(st1 + 1000) }, [], { tur: 'stok' }) === 'red' && await ozetOku(SK1) === st1);
   T('V31 stoğun tamamı düşülebilir (→ 0) ve geri girilebilir', await uyg(A, { [SK1]: -st1 }, [], { tur: 'stok' }) === 'tamam' && await ozetOku(SK1) === 0 && await uyg(A, { [SK1]: st1 }, [], { tur: 'stok' }) === 'tamam');
   const SP = (id, lok) => [{ L: 'musSiparis', id, j: JSON.stringify({ id, tip: 'siparis', lokId: lok, mid: 9001, satirlar: [{ uid: 9201, renk: 'Siyah', rid: 'r_s', istenen: 1, teslim: 0, rezerve: 1, fiyat: 100 }], durum: 'hazir' }) }];
-  T('V32 mağaza KENDİ lokasyonunda (L1) stoğu siparişe ayırabilir (L1 → L1~R)', await uyg(M, { [SK1]: -1000, 'u|9201|r%3Ar_s|L1~R': 1000 }, SP('sp-1', 'L1'), { tur: 'siparis' }) === 'tamam');
+  /* v184 iş kararı: rezervasyon YALNIZ yönetici onayıyla (admin / ortak) — mağaza sipariş açar ama stok ayıramaz (v183'te kendi lokasyonunda ayırabiliyordu) */
+  const OR = await cihaz('ortak');
+  T('V32 mağaza KENDİ lokasyonunda (L1) bile stoğu siparişe AYIRAMAZ (L1 → L1~R) → RED (v184: rezervasyon yönetici onayıyla)', await uyg(M, { [SK1]: -1000, 'u|9201|r%3Ar_s|L1~R': 1000 }, SP('sp-1', 'L1'), { tur: 'siparis' }) === 'red' && await ozetOku('u|9201|r%3Ar_s|L1~R') === 0);
+  T('V32 ORTAK rezervasyonu onaylayabilir (L1 → L1~R) → kabul', await uyg(OR, { [SK1]: -1000, 'u|9201|r%3Ar_s|L1~R': 1000 }, SP('sp-1', 'L1'), { tur: 'siparis' }) === 'tamam' && await ozetOku('u|9201|r%3Ar_s|L1~R') === 1000);
+  T('V32 mağaza rezerveyi teslimde AZALTABİLİR (L1~R → satış)', await uyg(M, { 'u|9201|r%3Ar_s|L1~R': -1000 }, [], { tur: 'satis' }) === 'tamam');
+  T('V32 mağaza rezerve KIRIK kovasını (L1~R~K:M) da artıramaz', await uyg(M, { 'u|9201|r%3Ar_s|L1~R~K%3AM': 1000 }, [], { tur: 'siparis' }) === 'red');
+  await uyg(A, { [SK1]: 1000 }, [], { tur: 'stok' });
   T('V33 mağaza BAŞKA lokasyonun (L2) rezerve kovasına yazamaz', await uyg(M, { 'u|9201|r%3Ar_s|L2': -1000, 'u|9201|r%3Ar_s|L2~R': 1000 }, SP('sp-2', 'L2'), { tur: 'siparis' }) === 'red');
   T('V33 rezerve kovası da eksiye düşmez (rezervede 1 varken 2 teslim) → RED', await uyg(A, { 'u|9201|r%3Ar_s|L1~R': -2000 }, [], { tur: 'satis' }) === 'red');
   const KK = 'u|9201|r%3Ar_s|~K%3AM';
   T('V34 kırık parça (beden M) kovası: giriş kabul, eldekinden fazla çıkış RED', await uyg(A, { [KK]: 2000 }, [], { tur: 'stok' }) === 'tamam' && await uyg(M, { [KK]: -3000 }, [], { tur: 'satis' }) === 'red' && await ozetOku(KK) === 2000);
+  /* v184: lokasyonu BİLİNMEYEN eski kırık kova ('~K:b', boş lokasyon) yalnız yöneticinindir; lokasyonlu kırık kova lokasyon yetkisiyle */
+  const LK = 'u|9201|r%3Ar_s|L1~K%3AM';
+  T('V36 mağaza bilinmeyen kırık kovadan (eldekinden az bile) DÜŞEMEZ; yönetici bilinmeyen → L1 aktarır (kirikAktar)', await uyg(M, { [KK]: -1000 }, [], { tur: 'satis' }) === 'red'
+    && await uyg(A, { [KK]: -2000, [LK]: 2000 }, [], { tur: 'kirikAktar' }) === 'tamam' && await ozetOku(KK) === 0 && await ozetOku(LK) === 2000);
+  T('V36 mağaza KENDİ lokasyonunun kırık kovasından satar; başka lokasyonun (L2) kırık kovasına yazamaz', await uyg(M, { [LK]: -1000 }, [], { tur: 'satis' }) === 'tamam' && await uyg(M, { 'u|9201|r%3Ar_s|L2~K%3AM': 1000 }, [], { tur: 'stok' }) === 'red');
+  T('V36 mağaza kendi lokasyonunda seri ↔ kırık dönüşümü (seriDonusum) yazabilir; ortak da', await uyg(M, { [SK1]: -1000, [LK]: 1000 }, [], { tur: 'seriDonusum' }) === 'tamam' && await uyg(OR, { [SK1]: 1000, [LK]: -1000 }, [], { tur: 'seriDonusum' }) === 'tamam');
+  await kapatCihaz(OR);
   const EK = 'u|9999|-|L1';
   T('V35 yöneticinin TOPLU İLK YÜKLEMESİ eski eksi stoğu (−3) yeni anahtar olarak taşıyabilir (sıfırlanmaz)', await uyg(A, { [EK]: -3000 }, [], { aciklama: 'ilk yükleme' }) === 'tamam' && await ozetOku(EK) === -3000);
   T('V35 eksideki eski stok AZALTILAMAZ (−3 → −4) ama ARTABİLİR (−3 → −2)', await uyg(A, { [EK]: -1000 }, [], { tur: 'stok' }) === 'red' && await uyg(A, { [EK]: 1000 }, [], { tur: 'stok' }) === 'tamam' && await ozetOku(EK) === -2000);

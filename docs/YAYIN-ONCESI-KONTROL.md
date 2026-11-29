@@ -51,15 +51,28 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   sayım girilmeli (ürün kartı). Eski "ön sipariş" satışlar (mal bekleniyor) listesi ayrıca gözden geçirilmeli.
 - ☐ Personele anlatıldı: stok yetmezse satış ekranı eksik kısmı **bekleyen siparişe** alır (stoktan düşmez, borç yazılmaz); siparişler
   Satışlar → "🕒 Bekleyen Siparişler" ekranından rezerve edilir, teslim edilir (teslim edilen kadar satış ve borç yazılır), iptal edilir.
-- ☐ Kırık parça (tek beden) stoğu lokasyonsuz tutulur (mevcut veri modeli) — mağazalar arası kırık parça ayrımı yok; bilinçli kabul.
+- ☐ (v184) Kırık parça (tek beden) stoğu artık LOKASYON BAZLI. Çok lokasyonlu işletmede eski lokasyonsuz kırık stok ilk açılışta
+  "❓ Bilinmeyen" kovaya geçer (satılamaz). **ENGEL değil ama yapılmalı:** Satışlar → 🕒 Bekleyen Siparişler → "✂️ Kırık stok" ekranında her
+  "Bilinmeyen" satırı fiilen sayılıp yönetici tarafından doğru lokasyona aktarıldı ("lokasyona aktar"); kalan satır yok.
+
+## 6a. Ön sipariş onayı ve sipariş türleri (v184)
+- ☐ Personele anlatıldı: **stok gelince sistem kendiliğinden ayırmaz**; "🔔 stok geldi" bildirimi gelir, ayırmayı yalnız yönetici / ortak
+  "✅ Ön Sipariş Onayları" ekranından yapar (kısmi / tam, ertele, reddet, geri al; geçmiş tutulur). Mağaza sipariş açar ama ayıramaz.
+- ☐ Normal ön siparişte **ödeme alınmaz** (borç da yazılmaz); para alınacaksa sipariş "🧵 Özel üretim" olarak açılır (kapora = müşteri avansı,
+  teslimde mahsup, kalan kapora ayrı iade). Eski ön ödemeli siparişler olduğu gibi kalır (yeniden sınıflanmaz).
+- ☐ Portal onayında stok yetmezse "🕒 Siparişe çevir" çıkar (eskiden "yine de onayla → stok eksiye" vardı). Müşteri portalda "Bekleyen
+  Siparişlerim"i görür (yönetici cihazı müşteri belgesini günceller).
+- ☐ Üretim planı (planlanan üretim) fiziksel stok ya da rezervasyon DEĞİLDİR; iş emri ön siparişlerden hazırlanabilir (talep bir kez bağlanır).
 
 ## 6c. Satış numarası (v183)
 - ☐ Güvenilir sunucu kipi açıldıktan sonra yapılan ilk satışların numarası `M01-<yıl>-000001` biçiminde geldi (Ayarlar'dan değil, satış fişinde görünür).
   Mağaza önekleri (M01, M02 …) ilk satış sırasına göre kalıcı atanır; istenirse sahip `sayac/_onek` belgesinde Console'dan değiştirebilir (ilk satıştan ÖNCE).
 - ☐ Eski satışlar numarasız kalır (kendiliğinden numaralanmaz). Bağlantısız satışlar "⏳ geçici" görünür; bağlanınca kesin numara gelir.
+- ☐ (v185) Yeni satışların TEKNİK kimliği uzun sayıdır (ör. 3 7xx xxx xxx xxx xxx); ekranda müşteriye görünen numara mağaza numarasıdır.
+  Eski satış kimlikleri ve bağlantıları değişmez.
 
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-183` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-185` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)

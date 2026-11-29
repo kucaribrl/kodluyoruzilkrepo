@@ -311,6 +311,18 @@ const fazla = await S1.p.evaluate(async () => { const u = db.urunler.find(x => x
   return _b2.m.gonder({ id: 'i-fazla-' + Date.now(), grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'stoktan fazla', tur: 'satis',
     etki: { 'c|9001|bakiye': 500000, [k]: -50000 }, anahtarlar: ['c|9001|bakiye', k], kayitlar: [{ L: 'satislar', id: '987704', j: JSON.stringify(s), o: null }], skalerler: [] }); });
 T('G11 stoktan fazla satış SUNUCUDA "stok" nedeniyle reddedildi: satış kaydı, numara, cari, stok hiçbiri yazılmadı', fazla && fazla.sonuc === 'red' && /stok/.test((fazla.kod || '') + (fazla.mesaj || '')) && !(await kayitVar('satislar', 987704)) && await sayacOku() === sy0, fazla);
+// ================= G12 v184: teknik kimlik çakışması, kırık dönüşüm / beden transferi denetimi (gerçek işlev) =================
+const ham = (C, op) => C.p.evaluate((op) => { op.kul = firebase.auth().currentUser.uid; return _b2.m.gonder(op); }, op);
+const opG = (id, tur, etki, kayitlar) => ({ id, grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: '', cihaz: 'S', tarih: Date.now(), aciklama: 'G12 ' + tur, tur, etki, anahtarlar: Object.keys(etki), kayitlar, skalerler: [] });
+{ const rid = await S2.p.evaluate(() => db.urunler.find(x => x.id === 9201).renkler[0].rid), k = (l) => 'u|9201|' + encodeURIComponent('r:' + rid) + '|' + encodeURIComponent(l);
+  const s = { id: 987701, tip: 'satis', lokId: 'L-ana', mid: 9001, mus: 'y', kalemler: [{ uid: 9201, urun: 'x', mik: 1, birim: 'adet', fiyat: 100, renkler: [{ ad: 'Siyah', rid, mik: 1 }] }], araToplam: 100, iskonto: 0, vadeFarki: 0, kdv: 0, kdvTutar: 0, tasima: 0, tutar: 100, odenen: 0, kesik: 0, pb: 'TL', satisKur: 1, durum: 'tamam', ekstralar: [], odemeler: [] };
+  const rk = await ham(S2, opG('i-cakis-' + Date.now(), 'satis', { 'c|9001|bakiye': 10000, [k('L-ana')]: -1000 }, [{ L: 'satislar', id: '987701', j: JSON.stringify(s), o: null }]));
+  T('G12 başka cihazın satış kimliğiyle YENİ satış → sunucu "kimlik çakışması" koduyla reddetti (uygulama yeni kimlikle yeniden gönderir); öteki satış ve numarası AYNEN', rk && rk.sonuc === 'red' && rk.kod === 'kimlikCakismasi' && await satisNo(987701) === na, rk);
+  const rs = await ham(S1, opG('i-sd-' + Date.now(), 'seriDonusum', { [k('L-ana~K:S')]: 5000 }, []));
+  T('G12 sahte seri ↔ kırık dönüşümü (seri bozmadan 5 parça) → K11 RED, parça yazılmadı', rs && rs.sonuc === 'red' && /K11/.test(rs.mesaj || '') && await ozetOku(k('L-ana~K:S')) === 0, rs);
+  const kt = { id: 'kt-g12', tip: 'kirikTransfer', tarih: Date.now(), fromLok: 'L-dep', toLok: 'L-ana', uid: 9201, urun: 'x', renk: 'Siyah', rid, satirlar: [{ beden: 'S', adet: 2, teslim: 0 }], durum: 'yolda' };
+  const rt = await ham(S1, opG('i-kt-' + Date.now(), 'transfer', { [k('L-ana~K:S')]: 2000 }, [{ L: 'kirikTransfer', id: 'kt-g12', j: JSON.stringify(kt), o: null }]));
+  T('G12 sahte beden transferi (kaynaktan düşmeden hedefe parça) → K12 RED, hiçbir şey yazılmadı', rt && rt.sonuc === 'red' && /K12/.test(rt.mesaj || '') && !(await kayitVar('kirikTransfer', 'kt-g12')) && await ozetOku(k('L-ana~K:S')) === 0, rt); }
 await kapat(S1, F1, S2);
 await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 

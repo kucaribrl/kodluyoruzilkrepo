@@ -1405,8 +1405,17 @@ window.addEventListener('online',()=>{if(canliAcik)toast('🌐 İnternet geldi �
 // Cihaz numarası (1-99): çok cihazlı canlı senkronda iki cihazın aynı id'yi üretmesini önler.
 // Canlı senkron açıkken id = sıra×100 + cihazNo (ör. 104317 → sıra 1043, cihaz 17); tek cihazda eski düz sıra sürer.
 const CIHAZ_NO=(()=>{try{let n=+localStorage.getItem('iq_cihaz_no');if(!(n>=1&&n<=99)){n=1+Math.floor(Math.random()*99);localStorage.setItem('iq_cihaz_no',n)}return n}catch(e){return 1+Math.floor(Math.random()*99)}})();
-function nid(k,gercek){if(gercek!==false&&db.ornek)db.ornek=false;/* ilk KULLANICI kaydı → artık demo değil */if(db.seq[k]==null)db.seq[k]=1000;const sira=db.seq[k]++;
+function nid(k,gercek){if(gercek!==false&&db.ornek)db.ornek=false;/* ilk KULLANICI kaydı → artık demo değil */if(k==='s'&&bulut2Aktif())return teknikId();if(db.seq[k]==null)db.seq[k]=1000;const sira=db.seq[k]++;
   const cokCihaz=(typeof canliAcik!=='undefined'&&canliAcik)||db.canliBulut;return cokCihaz?sira*100+CIHAZ_NO:sira}
+/* Bulut 2 TEKNİK SATIŞ KİMLİĞİ (v184): Unix SANİYESİ × 2^21 + (cihaz oturumuna özgü kriptografik rastgele başlangıç + sayaç) mod 2^21.
+   Cihaz numarasına (1–99; iki cihazda aynı çıkabilir) DAYANMAZ; aynı cihazda aynı saniyede 2 milyona kadar kimlik kendi aralarında çakışmaz,
+   iki cihazın aynı saniyede aynı kimliği üretme olasılığı ~ (o saniyedeki satış sayısı) / 2 milyon. Sayıdır (eski bağlantılar, onclick, iade/iptal/
+   düzeltme bağları aynen çalışır), cihazda hep artar, 2^53 sınırı 2106'ya kadar yeter. Çevrimdışı yeniden gönderimde kayıtla saklandığı için DEĞİŞMEZ.
+   Mağaza satış numarası (no) ayrıdır, sunucuda verilir. Yine de çakışırsa sunucu reddeder (K9 kimlik çakışması) ve satış yeni kimlikle kayıpsız
+   yeniden gönderilir (_b2KimlikCakisti). Eski kimlikler değişmez. */
+var _teknikSon=0,_teknikTuz=null,_teknikSay=0;
+function teknikId(){if(_teknikTuz==null){try{const a=new Uint32Array(1);crypto.getRandomValues(a);_teknikTuz=a[0]%2097152;}catch(e){_teknikTuz=Math.floor(Math.random()*2097152);}}
+  _teknikSay=((+_teknikSay||0)+1)%2097152;const id=Math.max(Math.floor(Date.now()/1000)*2097152+(_teknikTuz+_teknikSay)%2097152,(+_teknikSon||0)+1);_teknikSon=id;return id;}
 /* ============ ☁️ BULUT (Firebase) ============ */
 /* Yayına almak için kendi Firebase projenin bilgilerini buraya yapıştır.
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
@@ -1419,7 +1428,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-184'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-185'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1481,9 +1490,7 @@ async function bulutYayinla(){if(!bulutBaslat())return toast('☁️ Bulut ayarl
     // Girişli müşterilere özel veri (bakiye + geçmiş) — yalnız o müşteri okuyabilir (kurallar)
     let mn=0;try{const users=await bulutTumKullanicilar();const jobs=[];
       users.filter(u=>u.rol==='musteri'&&u.onay&&u.cariId).forEach(u=>{const c=cari(u.cariId);if(!c)return;
-        const gecmis=db.satislar.filter(s=>s.mid===u.cariId&&s.tip!=='iade'&&!s.iptal).sort((a,b)=>b.tarih-a.tarih).slice(0,20)
-          .map(s=>({tarih:s.tarih,tutar:s.tutar,pb:s.pb||'TL',kalemler:(s.kalemler||[]).map(k=>({urun:k.urun,mik:k.mik,birim:k.birim}))}));
-        jobs.push(_fb.collection('musteri_veri').doc(u.uid).set({ad:c.ad,bakiye:+c.bakiye||0,limit:+c.limit||0,gecmis,guncelleme:Date.now()}));mn++;});
+        jobs.push(_fb.collection('musteri_veri').doc(u.uid).set(musVeriBelge(c)));mn++;});
       await Promise.all(jobs);
     }catch(e){console.warn('musteri_veri yayın',e)}
     toast('☁️ Yayınlandı ✓ '+urunler.length+' ürün'+(mn?' · '+mn+' müşteri':''));
@@ -3833,7 +3840,7 @@ let satisFilt='tum';
 // Tek satış satırı (4 varyant: iade-iptal / iade / iptal / normal)
 /* Görünen satış numarası: Bulut 2 güvenilir sunucu kipinde mağazaya özel kesin numara (M01-2026-000001) sunucuda verilir; gelene kadar teknik
    kimlik "geçici" olarak gösterilir (kesin numara gibi DEĞİL). Numarasız eski satışlar eskisi gibi #kimlik. */
-function satisNoHTML(s){if(s&&s.no)return '<b>'+esc(s.no)+'</b>';if(typeof _b2!=='undefined'&&_b2&&_b2.sunucuKipi&&s&&!s.iptal&&+s.tarih>=_b2SunucuBas())return '<span class="mini" title="Kesin satış numarası bağlantı kurulunca sunucuda verilir">⏳ geçici #'+s.id+'</span>';return '#'+(s?s.id:'');}
+function satisNoHTML(s){if(s&&s.no)return '<b>'+esc(s.no)+'</b>';if(typeof _b2!=='undefined'&&_b2&&_b2.sunucuKipi&&s&&!s.iptal&&+s.tarih>=_b2SunucuBas())return '<span class="mini" title="Kesin satış numarası bağlantı kurulunca sunucuda verilir">⏳ geçici #'+(+s.id>1e12?'…'+String(s.id).slice(-6):s.id)+'</span>';return '#'+(s?s.id:'');}
 function satisRowHTML(s){
   const ayrildi=s.teslimDurum==='ayrildi';const teslim=!ayrildi;const odendi=s.odenen>=s.tutar;
   const depoBadge=s.depo==='bekliyor'?'<span class="pill low" style="margin-left:5px">📦 ayrılıyor</span>':s.depo==='hazir'?'<span class="pill ok" style="margin-left:5px">✓ hazır</span>':'';
@@ -4545,10 +4552,10 @@ function _spRezTasi(x,L,n){const u=urun(x.uid),t=_spHedef(x);if(!t||!n)return;co
     if(L===aktifLok){t.stok=yuv((+t.stok||0)-n);syncStok(u);}}
   x.rezerve=yuv((+x.rezerve||0)+n);}
 function _spBul(id){return (db.musSiparis||[]).find(x=>x.id===id);}
-function _spLog(o,e){(o.onaylar=o.onaylar||[]).push({t:Date.now(),kul:(bulutKul&&(bulutKul.ad||bulutKul.email))||canliRol()||'',...e});}
+function _spLog(o,e){musVeriPlan(o.mid);(o.onaylar=o.onaylar||[]).push({t:Date.now(),kul:(bulutKul&&(bulutKul.ad||bulutKul.email))||canliRol()||'',...e});}
 function _spYeni(o){const r={id:nid('ms'),tip:'siparis',tur:'on',tarih:Date.now(),onaylar:[],teslimler:[],...o};
   r.satirlar=(r.satirlar||[]).map(x=>({uid:x.uid,urun:x.urun,birim:x.birim,fiyat:+x.fiyat||0,renk:x.renk||null,...(x.rid!=null?{rid:x.rid}:{}),...(x.beden?{beden:x.beden}:{}),istenen:+x.istenen,teslim:0,rezerve:0}));
-  if(r.tur==='ozel')r.kapora=0;r.durum=spDurum(r);(db.musSiparis=db.musSiparis||[]).push(r);return r;}
+  if(r.tur==='ozel')r.kapora=0;r.durum=spDurum(r);(db.musSiparis=db.musSiparis||[]).push(r);musVeriPlan(r.mid);return r;}
 /* satış sepetini lokasyonun KULLANILABİLİR stoğuna göre böl: teslim edilebilir kalemler + ön sipariş satırları (düzeltmede eski satışın adedi stoğa sayılır) */
 function _spSepetBol(liste,L,old){const teslim=[],bekleyen=[],eksik=[];
   (liste||[]).forEach(k=>{const u=urun(k.uid);if(!u||k.kirik){teslim.push(k);return;}
@@ -4620,7 +4627,7 @@ function spTeslimForm(id){const o=_spBul(id);if(!o||o.iptal)return;
       return `<div class="card" style="padding:9px 12px;margin-top:8px"><b>${esc(x.urun)}</b>${x.renk?' · '+esc(x.renk):''}${x.beden?' · '+esc(x.beden):''}<div class="mini">kalan ${kal} · rezerve ${+x.rezerve||0} · şimdi verilebilir ${ver}</div>
         <input id="sp-t-${i}" type="number" inputmode="decimal" min="0" max="${ver}" value="${ver}"></div>`;}).join('')}
     <button class="btn g" style="margin-top:12px" onclick="spTeslimKaydet(${id})">✓ Teslim Et</button>`);}
-function spTeslimKaydet(id,adetler){const o=_spBul(id);if(!o||o.iptal)return;const L=o.lokId;
+function spTeslimKaydet(id,adetler){const o=_spBul(id);if(!o||o.iptal)return;musVeriPlan(o.mid);const L=o.lokId;
   const q=o.satirlar.map((x,i)=>Math.max(0,+((adetler?adetler[i]:$('sp-t-'+i)?.value)||0)));
   for(let i=0;i<q.length;i++){const x=o.satirlar[i];if(!q[i])continue;const u=urun(x.uid);
     if(q[i]>x.istenen-x.teslim+0.0005)return toast('⛔ '+x.urun+': kalandan fazla teslim olmaz');
@@ -4694,8 +4701,8 @@ function spDetay(id){const o=_spBul(id);if(!o)return toast('Sipariş bulunamadı
 function _onayGruplar(sirala){const G={};
   (db.musSiparis||[]).forEach(o=>{if(o.iptal)return;o.satirlar.forEach((x,i)=>{const bek=+(x.istenen-x.teslim-(+x.rezerve||0)).toFixed(3);if(bek<=0)return;
     const k=[x.uid,x.rid!=null?'r'+x.rid:'a'+(x.renk||''),x.beden||'',o.lokId].join('|');const g=G[k]||(G[k]={k,uid:x.uid,urun:x.urun,renk:x.renk,beden:x.beden||null,lok:o.lokId,talepler:[],ornek:x});
-    g.talepler.push({o,i,x,bek});});});
-  return Object.values(G).map(g=>{g.talepler.sort((a,b)=>sirala==='yeni'?b.o.tarih-a.o.tarih:a.o.tarih-b.o.tarih);g.acik=g.talepler.reduce((a,t)=>a+t.bek,0);
+    g.talepler.push({o,i,x,bek,ertele:_spErtelendi(o,i)});});});
+  return Object.values(G).map(g=>{g.talepler.sort((a,b)=>(!!a.ertele-!!b.ertele)||(sirala==='yeni'?b.o.tarih-a.o.tarih:a.o.tarih-b.o.tarih));g.acik=g.talepler.reduce((a,t)=>a+t.bek,0);
     g.kullanilabilir=spKullanilabilir(g.ornek,g.lok);g.ayrilabilir=spAyrilabilir(g.ornek,g.lok);
     g.digerLok=lokListe().filter(l=>l.id!==g.lok).map(l=>({lok:l.id,v:spKullanilabilir(g.ornek,l.id)})).filter(z=>z.v>0);return g;});}
 function onSiparisOnay(sirala){if(!spYonetici())return toast('⛔ Ön sipariş onayları yalnız yönetici / ortak');
@@ -4704,14 +4711,19 @@ function onSiparisOnay(sirala){if(!spYonetici())return toast('⛔ Ön sipariş o
   open_('✅ Ön Sipariş Onayları',`<div class="mini">Bildirim REZERVASYON DEĞİLDİR. Stok yalnız burada onay verdiğiniz müşteriye ayrılır. Sıra: <a onclick="onSiparisOnay('eski')" style="cursor:pointer">en eski sipariş önce</a> · <a onclick="onSiparisOnay('yeni')" style="cursor:pointer">en yeni</a> · <a onclick="onayGecmisi()" style="cursor:pointer">onay geçmişi</a>${yb?' · <a onclick="spBildirimListe()" style="cursor:pointer">🔔 bildirimler ('+yb+')</a>':''}</div>
     ${G.length?G.map((g,gi)=>`<div class="card" style="padding:10px 12px;margin-top:10px"><b>${esc(g.urun)}</b>${g.renk?' · '+esc(g.renk):''}${g.beden?' · <b>'+esc(g.beden)+'</b>':''} <span class="tag">${esc(lokAd(g.lok))}</span>
       <div class="mini">açık talep <b>${g.acik}</b> · kullanılabilir <b>${g.kullanilabilir}</b>${g.beden&&g.ayrilabilir<g.kullanilabilir?' (tek parça '+g.ayrilabilir+'; fazlası için seri bozulmalı)':''} · ayrılabilecek <b>${Math.min(g.acik,g.ayrilabilir)}</b>${g.digerLok.length?' · başka lokasyonda: '+g.digerLok.map(z=>esc(lokAd(z.lok))+' '+z.v).join(', ')+' (önce transfer)':''}</div>
-      ${g.talepler.map((t,ti)=>`<div class="exrow" style="margin-top:6px"><span>${esc(t.o.mus)} <small>#${t.o.id} · ${dstr(t.o.tarih)}${t.o.tahmini?' · tahmini '+dstr(t.o.tahmini):''} · istenen ${t.x.istenen} · bekleyen ${t.bek}${t.x.rezerve?' · ayrılmış '+t.x.rezerve:''}</small></span>
-        <span><input id="on-${gi}-${ti}" type="number" min="0" max="${t.bek}" value="0" style="width:64px"> <button class="btn sm" style="width:auto;padding:4px 9px" onclick="onayVer(${gi},${ti},'${jsq(sirala||'')}')">✓</button> <button class="btn ghost sm" style="width:auto;padding:4px 9px" onclick="onayRed(${gi},${ti},'${jsq(sirala||'')}')">✕</button></span></div>`).join('')}</div>`).join(''):'<div class="okbox" style="margin-top:10px">✓ Onay bekleyen ön sipariş talebi yok.</div>'}`);
+      ${g.talepler.map((t,ti)=>`<div class="exrow" style="margin-top:6px"><span>${esc(t.o.mus)} <small>#${t.o.id} · ${dstr(t.o.tarih)}${t.o.tahmini?' · tahmini '+dstr(t.o.tahmini):''} · istenen ${t.x.istenen} · bekleyen ${t.bek}${t.x.rezerve?' · ayrılmış '+t.x.rezerve:''}${t.ertele?' · <b>⏸ ertelendi ('+dstr(t.ertele)+')</b>':''}</small></span>
+        <span><input id="on-${gi}-${ti}" type="number" min="0" max="${t.bek}" value="0" style="width:64px"> <button class="btn sm" style="width:auto;padding:4px 9px" onclick="onayVer(${gi},${ti},'${jsq(sirala||'')}')">✓</button> <button class="btn ghost sm" style="width:auto;padding:4px 9px" title="ertele (7 gün)" onclick="onayErtele(${gi},${ti},'${jsq(sirala||'')}')">⏸</button> <button class="btn ghost sm" style="width:auto;padding:4px 9px" onclick="onayRed(${gi},${ti},'${jsq(sirala||'')}')">✕</button></span></div>`).join('')}</div>`).join(''):'<div class="okbox" style="margin-top:10px">✓ Onay bekleyen ön sipariş talebi yok.</div>'}`);
   window._onayG=G;}
 function onayVer(gi,ti,sirala){const g=(window._onayG||[])[gi],t=g&&g.talepler[ti];if(!t)return;const a=+($('on-'+gi+'-'+ti)?.value||0);if(!(a>0))return toast('Ayrılacak adedi gir');
   const ad=t.o.satirlar.map((x,i)=>i===t.i?a:0);if(spOnayla(t.o.id,ad))onSiparisOnay(sirala||undefined);}
+/* ERTELE: talep reddedilmez, stok ayrılmaz; geçmişe 'ertele' yazılır ve talep o tarihe kadar onay listesinin sonunda "ertelendi" olarak görünür */
+function spErtele(id,i,gun,not){if(!spYonetici())return toast('⛔ Yalnız yönetici');const o=_spBul(id);if(!o||o.iptal)return;const kadar=Date.now()+(+gun||7)*864e5;
+  _spLog(o,{tur:'ertele',satir:i,adet:0,kadar,...(not?{not}:{})});if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:'Ön sipariş onayı ertelendi #'+o.id});save();toast('⏸ '+dstr(kadar)+' tarihine ertelendi');}
+function _spErtelendi(o,i){const e=(o.onaylar||[]).filter(e=>e&&e.satir===i&&['ertele','onay','red'].includes(e.tur)).slice(-1)[0];return e&&e.tur==='ertele'&&+e.kadar>Date.now()?+e.kadar:0;}
+function onayErtele(gi,ti,sirala){const g=(window._onayG||[])[gi],t=g&&g.talepler[ti];if(!t)return;spErtele(t.o.id,t.i,7);onSiparisOnay(sirala||undefined);}
 function onayRed(gi,ti,sirala){const g=(window._onayG||[])[gi],t=g&&g.talepler[ti];if(!t)return;spReddet(t.o.id,t.i);onSiparisOnay(sirala||undefined);}
 function onayGecmisi(){const L=[];(db.musSiparis||[]).forEach(o=>(o.onaylar||[]).forEach(e=>L.push({o,e})));L.sort((a,b)=>b.e.t-a.e.t);
-  open_('📜 Onay Geçmişi',L.length?`<div class="card" style="padding:4px 10px">${L.slice(0,200).map(({o,e})=>`<div class="li" onclick="spDetay(${o.id})" style="cursor:pointer"><div class="lt">${esc(o.mus)} · #${o.id} · ${esc((o.satirlar[e.satir]||{}).urun||'')}${(o.satirlar[e.satir]||{}).beden?' '+esc(o.satirlar[e.satir].beden):''}<small>${tstr(e.t)} · ${esc(e.kul||'')}${e.not?' · '+esc(e.not):''}</small></div><b>${({onay:'✅',geriAl:'↩️',red:'✕',iptal:'🚫'})[e.tur]||''} ${e.adet||''}</b></div>`).join('')}</div>`:'<div class="mini">Henüz onay yok.</div>');}
+  open_('📜 Onay Geçmişi',L.length?`<div class="card" style="padding:4px 10px">${L.slice(0,200).map(({o,e})=>`<div class="li" onclick="spDetay(${o.id})" style="cursor:pointer"><div class="lt">${esc(o.mus)} · #${o.id} · ${esc((o.satirlar[e.satir]||{}).urun||'')}${(o.satirlar[e.satir]||{}).beden?' '+esc(o.satirlar[e.satir].beden):''}<small>${tstr(e.t)} · ${esc(e.kul||'')}${e.not?' · '+esc(e.not):''}</small></div><b>${({onay:'✅',geriAl:'↩️',red:'✕',iptal:'🚫',ertele:'⏸'})[e.tur]||''} ${e.adet||''}</b></div>`).join('')}</div>`:'<div class="mini">Henüz onay yok.</div>');}
 /* ---- 🔔 STOK GELDİ BİLDİRİMİ: bu cihazın SUNUCUDA KABUL EDİLEN bir işlemi stok ARTIRDIYSA (reddedilen işlemden bildirim çıkmaz) (giriş, transfer teslimi, üretimden mamul, iade) ve o ürün/renk için açık ön
    sipariş varsa yöneticiye kalıcı bildirim (db.spBildirim). Kimlik işlemden türetilir → aynı stok girişinden ikinci bildirim olmaz. REZERVASYON YAPMAZ. */
 function _spStokGeldi(ops){if(!ops||!ops.length||!(db.musSiparis||[]).some(o=>!o.iptal&&o.durum!=='tamamlandi'))return;
@@ -4768,13 +4780,13 @@ try{_spIeSarmala()}catch(e){}
    normal ön siparişe dönüşür (sunucudaki gerçek stokla), hemen verilebilecek kısım teslim edilir. Alınmış nakit/havale ödemesi müşteri hesabına
    TAHSİLAT (alacak) olarak işlenir — ön siparişe bağlanmaz (normal ön siparişte ödeme yok). Çek/kart ödemesi yeniden alınmalı (kullanıcıya söylenir). */
 function _b2Reddedildi(op,r,p){
+  if(r&&(r.kod==='kimlikCakismasi'||/kimlik çakışması/.test(r.mesaj||'')))return _b2KimlikCakisti(op);
   const stokNedeni=r&&r.kod==='stok'||(p&&(p.ozet||[]).some(z=>op.etki[z.k]<0&&z.k[0]==='u'&&z.v+op.etki[z.k]<0));if(!stokNedeni)return;
   const yeni=(op.kayitlar||[]).filter(x=>x.L==='satislar'&&x.j&&!x.o).map(x=>{try{return JSON.parse(x.j)}catch(e){return null}}).filter(s=>s&&s.tip!=='iade'&&!s.iptal&&!s.siparisId);
   if(!yeni.length)return;
   setTimeout(()=>{const not=[];
     yeni.forEach(s=>{if(db.satislar.some(x=>x.id===s.id))return; /* sunucuda var (başka yoldan uygulanmış) */
-      const satirlar=[];(s.kalemler||[]).forEach(k=>{if(!urun(k.uid))return;if(k.kirik)(k.renkler||[]).forEach(r=>Object.keys(r.beden||{}).forEach(b=>{if(+r.beden[b]>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,renk:r.ad,rid:r.rid,beden:b,istenen:+r.beden[b]});}));
-        else if(k.renkler&&k.renkler.length)k.renkler.forEach(r=>satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,renk:r.ad,rid:r.rid,istenen:r.mik}));else satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,istenen:k.mik});});
+      const satirlar=_spKalemSatirlar(s.kalemler);
       if(!satirlar.length)return;const portal=s.kaynak==='portal';
       const o=_spYeni({tur:'on',mid:s.mid,mus:s.mus,lokId:s.lokId,pb:s.pb,satisKur:s.satisKur,iskonto:s.iskonto,vadeFarki:s.vadeFarki,kdv:s.kdv,kaynak:portal?'portal':'cevrimdisi',kaynakSatisId:s.id,...(s.portalId?{portalId:s.portalId}:{}),satirlar,not:(portal?'Portal siparişi #':'Çevrimdışı satış #')+s.id+' bağlanınca stok yetmedi'});
       if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:(portal?'Portal siparişi #':'Çevrimdışı satış #')+s.id+' → ön sipariş #'+o.id});save();
@@ -4785,6 +4797,47 @@ function _b2Reddedildi(op,r,p){
       not.push('#'+s.id+' → ön sipariş #'+o.id+(ver.some(v=>v>0)?' ('+ver.reduce((a,v)=>a+v,0)+' adet teslim)':'')+(odenmedi?' · çek/kart ödemesi yeniden alınmalı':''));
       try{_b2.m.vazgec(op.id)}catch(e){}});
     if(not.length){try{closeM()}catch(e){}toast('🕒 Stok yetmedi, sipariş kaybolmadı → ön siparişe çevrildi: '+not.join(' · '));}},0);}
+/* Teknik satış kimliği ÇAKIŞTI (başka cihaz aynı kimlikle başka satış yazmış; sunucu K9 reddetti, motor yerel iyimser etkiyi geri aldı):
+   satış KAYBOLMAZ — aynı içerik YENİ teknik kimlikle yeniden uygulanır ve gönderilir. Sunucudaki kayıt aynı satışsa (yeniden gönderim) hiçbir şey yapılmaz.
+   Siparişe bağlı teslim / iade satışı otomatik yeniden yazılmaz (bağlı kayıtları da değişir): kullanıcıya yeniden yapması söylenir. */
+function _satisAyni(a,b){const f=x=>JSON.stringify([x.mid,x.tarih,x.tip,+x.tutar||0,x.kalemler||[],x.odemeler||[]]);return f(a)===f(b);}
+function _b2KimlikCakisti(op){const yeni=(op.kayitlar||[]).filter(x=>x.L==='satislar'&&x.j&&!x.o).map(x=>{try{return JSON.parse(x.j)}catch(e){return null}}).filter(Boolean);if(!yeni.length)return;
+  setTimeout(()=>{const not=[],elle=[];
+    yeni.forEach(s=>{const sv=db.satislar.find(x=>x.id===s.id);if(sv&&_satisAyni(sv,s))return;
+      if(s.tip==='iade'||s.siparisId||s.iptal){elle.push('#'+s.id);return;}
+      const s2=JSON.parse(JSON.stringify(s));s2.id=nid('s');delete s2.no;delete s2.noZaman;s2.kimlikDuzeltme={eski:s.id,t:Date.now()};
+      db.satislar.push(s2);applySatis(s2);if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış (kimlik çakışması → yeni kimlik) · '+(s2.mus||'')});save();not.push(s2.id);});
+    try{_b2.m.vazgec(op.id)}catch(e){}
+    if(not.length||elle.length)toast((not.length?'🔁 Satış kimliği başka cihazla çakıştı — satış kaybolmadı, yeni kimlikle yeniden gönderildi. ':'')+(elle.length?'⚠️ '+elle.join(', ')+' kimlik çakışması: işlemi yeniden yapın.':''));},0);}
+/* Satış / portal kalemlerinden sipariş satırları (bedenli kırık kalem → beden satırı, renkli → renk satırı) */
+function _spKalemSatirlar(kalemler){const satirlar=[];(kalemler||[]).forEach(k=>{if(!urun(k.uid))return;if(k.kirik)(k.renkler||[]).forEach(r=>Object.keys(r.beden||{}).forEach(b=>{if(+r.beden[b]>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,renk:r.ad,rid:r.rid,beden:b,istenen:+r.beden[b]});}));
+  else if(k.renkler&&k.renkler.length)k.renkler.forEach(r=>{if(+r.mik>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,renk:r.ad,rid:r.rid,istenen:+r.mik});});else if(+k.mik>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,istenen:+k.mik});});return satirlar;}
+/* Portal siparişi onayı (parmak izli portalOnay DEĞİŞTİRİLMEZ, çalışma anında sarılır): stok yetmiyorsa artık "yine de onayla → stok eksiye" YOK.
+   Sipariş müşterinin normal ön siparişine çevrilir (aynı sipariş sistemi, kaynak 'portal'); stokta olan kısım hemen satış olarak teslim edilir;
+   kalan, stok gelince YÖNETİCİ onayıyla ayrılır. force ile (eski kip testleri / bilinçli çağrı) özgün davranış aynen çalışır. */
+/* renkli üründe renk seçilmemiş (eski / elle girilmiş) kalem: eski kontroldeki gibi renklerin toplam kullanılabilir stoğu */
+function _portalKul(x){const u=urun(x.uid);if(u&&hasRenkStok(u)&&!x.renk)return renkObjs(u).reduce((a,r)=>a+spKullanilabilir({uid:u.id,renk:r.ad,rid:r.rid},aktifLok),0);return spKullanilabilir(x,aktifLok);}
+function _portalEksik(o){const eks=[];(o.kalemler||[]).forEach(k=>{if(!urun(k.uid))return;_spKalemSatirlar([k]).forEach(x=>{const v=_portalKul(x);if(x.istenen>v)eks.push('• '+x.urun+(x.renk?' '+x.renk:'')+(x.beden?' '+x.beden:'')+': '+x.istenen+' istendi, '+v+' var');});});return eks;}
+function _portalSarmala(){const f=window.portalOnay;if(typeof f!=='function'||f.__sp)return;
+  const s=function(id,override,force){const o=(db.bekleyenPortal||[]).find(x=>x.id===id);
+    const islenmis=o&&o.bulutId&&((db.islenenSiparis||[]).includes(o.bulutId)||(db.satislar||[]).some(x=>x.bulutId===o.bulutId)||(db.musSiparis||[]).some(x=>x.bulutId===o.bulutId));
+    if(o&&!force&&!islenmis){const eks=_portalEksik(o);if(eks.length)return askConfirm('⚠️ Stok yetersiz:\n'+eks.join('\n')+'\n\nStok eksiye düşürülmez. Sipariş müşterinin BEKLEYEN SİPARİŞİNE çevrilsin mi? Stokta olan kısım hemen teslim edilir; kalanı stok gelince yönetici onayıyla ayrılır.',()=>portalSipariseCevir(id),'🕒 Siparişe çevir');}
+    if(o&&islenmis&&(db.musSiparis||[]).some(x=>x.bulutId===o.bulutId)){db.bekleyenPortal=db.bekleyenPortal.filter(x=>x.id!==id);save();try{rPortal()}catch(e){}return toast('Bu sipariş zaten siparişe çevrilmiş — mükerrer kayıt kaldırıldı');}
+    return f.apply(this,arguments);};s.__sp=1;window.portalOnay=s;}
+function portalSipariseCevir(id){const o=(db.bekleyenPortal||[]).find(x=>x.id===id);if(!o)return;
+  let m=cari(o.mid)||(o.tel?cariTelDup(o.tel,'musteri',0):null)||db.cariler.find(c=>c.tip==='musteri'&&(c.ad||'').toLowerCase()===(o.mus||'').toLowerCase());
+  if(!m){m={id:nid('c'),tip:'musteri',lokId:magazaLokId(aktifLok),ad:o.mus,bakiye:0,tel:o.tel||'',sehir:o.sehir||'',adres:o.adres||''};db.cariler.push(m);}
+  /* fiyat müşteriden gelir → güncel katalog fiyatı esas (portalOnay'daki fiyat güvencesiyle aynı kaynak); gizli fiyatta son satış / liste fiyatı */
+  const kal=(o.kalemler||[]).filter(k=>urun(k.uid)).map(k=>{const pf=portalKalemFiyat({uid:k.uid,mik:+k.mik||0});return {...k,fiyat:pf.gizli?(sonFiyat(m.id,k.uid)||urunSatisTL(urun(k.uid))):pf.net};});
+  const satirlar=_spKalemSatirlar(kal);if(!satirlar.length)return toast('⚠️ Siparişteki ürünler katalogda yok');
+  if(satirlar.some(x=>{const u=urun(x.uid);return u&&hasRenkStok(u)&&!x.renk;}))return toast('⚠️ Renk seçilmemiş kalem var — siparişe çevrilemez; "Fiyat Belirle" ile düzenleyin ya da müşteriden renk isteyin');
+  const sp=_spYeni({tur:'on',mid:m.id,mus:m.ad,lokId:aktifLok,pb:'TL',satisKur:1,iskonto:0,vadeFarki:0,kdv:0,kaynak:'portal',portalId:o.id,...(o.bulutId?{bulutId:o.bulutId}:{}),satirlar,not:'Portal siparişi · stok yetmedi'+(o.not?' · '+o.not:'')});
+  siparisIsle(o);db.bekleyenPortal=db.bekleyenPortal.filter(x=>x.id!==id);
+  if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:'Portal siparişi → ön sipariş #'+sp.id});save();
+  if(o.bulutId)bulutSiparisDurum(o.bulutId,'onaylandi');
+  const ver=sp.satirlar.map(x=>+Math.max(0,Math.min(x.istenen,spKullanilabilir(x,sp.lokId))).toFixed(3));if(ver.some(v=>v>0))spTeslimKaydet(sp.id,ver);
+  try{closeM()}catch(e){}try{rPortal()}catch(e){}toast('🕒 Portal siparişi bekleyen siparişe çevrildi'+(ver.some(v=>v>0)?' · '+ver.reduce((a,v)=>a+v,0)+' adet hemen teslim':'')+' · stok yok, eksiye düşmedi');return sp;}
+try{_portalSarmala()}catch(e){}
 /* Eksi stok raporu: eski "ön sipariş" kuralıyla eksiye düşmüş stoklar SİLİNMEZ / SIFIRLANMAZ — listelenir; düzeltme = sayım (ürün kartından stok girişi) */
 function eksiStokListe(){const o=[];(db.urunler||[]).forEach(u=>{const ekle=(t,ad)=>{Object.entries(t.loklar||{}).forEach(([l,v])=>{if(+v<0)o.push({u,ad,lok:l,v:+v});});Object.entries(t.kirikLok||{}).forEach(([l,m])=>Object.entries(m||{}).forEach(([b,v])=>{if(+v<0)o.push({u,ad:ad+' · '+b,lok:l||'kırık',v:+v});}));};
   if(hasRenkStok(u))renkObjs(u).forEach(r=>ekle(r,r.ad));else ekle(u,'');});return o;}
@@ -8706,14 +8759,23 @@ function cariKulPaylas(id){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2
 // ☁️ Patron, atadığı şifreyle müşteri için BULUT hesabı açar — müşteri her cihazdan telefon+şifre ile girer, verisi bulutta kalır.
 // Patron oturumu bozulmasın diye hesap İKİNCİL Firebase uygulamasında oluşturulur.
 // ☁️ Satış/tahsilat sonrası: 'Buluta taşı' ile bulut hesabı olan müşterinin geçmişini+bakiyesini ANINDA güncelle
+/* müşterinin bulut özel belgesi (yalnız o müşteri + yönetici okur — firestore.rules musteri_veri): bakiye, iptal edilmemiş son 20 satış ve
+   AÇIK siparişleri (istenen / teslim edilen / ayrılan — kısmi teslim görünür; fiyat ve iç not gönderilmez). Bekleyen siparişler: v184 */
+function musVeriBelge(c){const gecmis=(db.satislar||[]).filter(s=>s.mid===c.id&&s.tip!=='iade'&&!s.iptal).sort((a,b)=>b.tarih-a.tarih).slice(0,20)
+    .map(s=>({tarih:s.tarih,tutar:s.tutar,pb:s.pb||'TL',kalemler:(s.kalemler||[]).map(k=>({urun:k.urun,mik:k.mik,birim:k.birim}))}));
+  const siparisler=(db.musSiparis||[]).filter(o=>o.mid===c.id&&!o.iptal&&spDurum(o)!=='tamamlandi').sort((a,b)=>b.tarih-a.tarih).slice(0,30)
+    .map(o=>({id:o.id,tarih:o.tarih,tur:o.tur||'on',durum:spDurum(o),tahmini:o.tahmini||null,...(o.tur==='ozel'?{kapora:+o.kapora||0}:{}),
+      satirlar:(o.satirlar||[]).map(x=>({urun:x.urun,renk:x.renk||null,beden:x.beden||null,birim:x.birim||'',istenen:+x.istenen||0,teslim:+x.teslim||0,ayrildi:+x.rezerve||0}))}));
+  return {ad:c.ad,bakiye:+c.bakiye||0,limit:+c.limit||0,gecmis,siparisler,guncelleme:Date.now()};}
+/* sipariş değişince müşterinin portal belgesi kısa gecikmeyle (toplu) yenilenir; admin bulut girişi yoksa musVeriGuncelle kendisi atlar */
+var _mvBek=null,_mvT=null;
+function musVeriPlan(mid){if(!mid)return;(_mvBek=_mvBek||new Set()).add(mid);clearTimeout(_mvT);_mvT=setTimeout(()=>{const b=_mvBek;_mvBek=null;b.forEach(m=>{try{musVeriGuncelle(m)}catch(e){}});},800);}
 async function musVeriGuncelle(cariId){
   try{
     if(typeof bulutGirisli!=='function'||!bulutGirisli())return; // admin bulut girişi yoksa atla (çevrimdışıysa SDK kuyruklar)
     if(!bulutBaslat()||!_fb)return;
     const c=cari(cariId); if(!c||!c.bulutUid)return; // yalnız bulut hesabı olan müşteri
-    const gecmis=db.satislar.filter(s=>s.mid===cariId&&s.tip!=='iade').sort((a,b)=>b.tarih-a.tarih).slice(0,20)
-      .map(s=>({tarih:s.tarih,tutar:s.tutar,pb:s.pb||'TL',kalemler:(s.kalemler||[]).map(k=>({urun:k.urun,mik:k.mik,birim:k.birim}))}));
-    await _fb.collection('musteri_veri').doc(c.bulutUid).set({ad:c.ad,bakiye:+c.bakiye||0,limit:+c.limit||0,gecmis,guncelleme:Date.now()});
+    await _fb.collection('musteri_veri').doc(c.bulutUid).set(musVeriBelge(c));
   }catch(e){console.warn('musVeriGuncelle',e&&e.code);}
 }
 async function cariBulutHesap(id){
@@ -8744,8 +8806,7 @@ async function cariBulutHesap(id){
   const ok=await bulutKullaniciOnayla(uid,'musteri',c.id);
   if(!ok)return toast('Hesap açıldı ama onay yazılamadı — "👥 Bulut Kullanıcıları"ndan elle onayla');
   try{
-    const gecmis=db.satislar.filter(s=>s.mid===c.id&&s.tip!=='iade').sort((a,b)=>b.tarih-a.tarih).slice(0,20).map(s=>({tarih:s.tarih,tutar:s.tutar,pb:s.pb||'TL',kalemler:(s.kalemler||[]).map(k=>({urun:k.urun,mik:k.mik,birim:k.birim}))}));
-    await _fb.collection('musteri_veri').doc(uid).set({ad:c.ad,bakiye:+c.bakiye||0,limit:+c.limit||0,gecmis,guncelleme:Date.now()});
+    await _fb.collection('musteri_veri').doc(uid).set(musVeriBelge(c));
   }catch(e){console.warn('musteri_veri',e&&e.code);}
   c.bulutUid=uid; save();
   try{cizPortalKul(($('pk-ara')||{}).value||'')}catch(e){}
@@ -9235,6 +9296,11 @@ function portalSipAc(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
   portalSipDetayModal(s,{tekrarId:s.id});}
 function portalBekAc(id){const o=db.bekleyenPortal.find(x=>x.id===id);if(!o)return;
   portalSipDetayModal({...o,pb:'TL',satisKur:1},{durumEtiket:'⏳ '+L('onay bekliyor')});}
+/* portal: müşterinin AÇIK siparişleri (stok yetmediği için siparişe dönenler dahil) · satır başına istenen / teslim edilen / ayrılan; kısmi teslim görünür */
+function portalSpHTML(L0){if(!L0||!L0.length)return '';const D={bekliyor:'⏳ Stok bekleniyor',kismen_hazir:'🟡 Kısmen ayrıldı',hazir:'✅ Hazır (ayrıldı)',kismen_teslim:'🚚 Kısmen teslim edildi'};
+  return `<div class="sec">🕒 ${L('Bekleyen Siparişlerim')}</div>`+L0.map(o=>`<div class="card portal-sp" style="padding:11px 13px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.tarih)}${o.tur==='ozel'?' · '+L('Özel üretim'):''}</b><span class="mini" style="font-weight:700">${esc(L(D[o.durum]||o.durum||''))}</span></div>
+    ${(o.satirlar||[]).map(x=>`<div class="mini" style="margin-top:3px">${esc(x.urun||'')}${x.renk?' · '+esc(x.renk):''}${x.beden?' · '+esc(x.beden):''} — <b>${+x.teslim||0}/${+x.istenen||0}</b> ${L('teslim')}${x.ayrildi?' · '+x.ayrildi+' '+L('ayrıldı'):''}</div>`).join('')}
+    ${o.tahmini?`<div class="mini" style="margin-top:3px">📅 ${L('Tahmini teslim')}: ${esc(new Date(o.tahmini).toLocaleDateString('tr-TR'))}</div>`:''}</div>`).join('');}
 function portalGecmisAc(i){const g=(bulutMusVeri&&bulutMusVeri.gecmis)||[];const s=g[i];if(!s)return;
   portalSipDetayModal(s,{});}
 function portalBulutSipAc(i){const o=(bulutSiparislerim||[])[i];if(!o)return;
@@ -9465,8 +9531,9 @@ function portalCiz(){
       <div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">${esc(bulutKul.ad||'')}</div><div class="mini">${esc(bulutKul.mail||'')}</div></div><button class="btn ghost sm" style="width:auto;margin:0;padding:8px 13px;flex:0 0 auto" onclick="portalBulutCikis()">⎋ ${L('Çıkış')}</button></div>
       ${v?`<div class="card" style="margin-top:12px;padding:13px 15px;background:${v.bakiye>0?'var(--warn-s)':'var(--good-s)'};border-color:${v.bakiye>0?'var(--warn)':'var(--good)'}"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11.5px;font-weight:700;color:var(--sub)">💳 ${L('CARİ DURUMUM')}</div><div class="mini">${v.limit?'limit '+TL(v.limit):L('kayıtlı müşteri')}</div></div><div style="text-align:right"><div style="font-size:19px;font-weight:800;color:${v.bakiye>0?'var(--warn)':'var(--good)'}">${TL(Math.abs(v.bakiye||0))}</div><div class="mini">${v.bakiye>0?L('borç'):v.bakiye<0?L('alacak'):L('kapalı')}</div></div></div></div>`:`<div class="mini" style="margin:10px 3px">Cari bilgin henüz yayınlanmadı — ${esc(db.firma||'firma')} yayınlayınca burada görünecek.</div>`}
       ${sips.length?`<div class="sec">🧾 ${L('Siparişlerim')}</div>`+sips.map((o,si)=>{const d=DS[o.durum]||DS.yeni;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBulutSipAc(${si})"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.olusturma||o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar||0)}</b></div><div class="mini" style="margin-top:3px">${(o.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div><div class="mini" style="color:${d.c};margin-top:3px;font-weight:700">${d.t}</div></div>`}).join(''):''}
+      ${portalSpHTML((v&&v.siparisler)||[])}
       ${v&&v.gecmis&&v.gecmis.length?`<div class="sec">📦 ${L('Geçmiş Alışverişlerim')}</div>`+v.gecmis.slice(0,15).map((s,gi)=>`<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalGecmisAc(${gi})"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">${tstr(s.tarih)}</b><b style="color:var(--ind)">${money(s.tutar,s.pb||'TL')}</b></div><div class="mini" style="margin-top:3px">${(s.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')} <span style="color:var(--ind2);font-weight:700">· ${L('İncele')} ›</span></div></div>`).join(''):''}
-      ${(!sips.length&&!(v&&v.gecmis&&v.gecmis.length))?`<div class="mini" style="text-align:center;padding:22px">${L('Henüz siparişin yok. Kataloğa göz at!')} 🛍️</div>`:''}
+      ${(!sips.length&&!(v&&v.gecmis&&v.gecmis.length)&&!(v&&v.siparisler&&v.siparisler.length))?`<div class="mini" style="text-align:center;padding:22px">${L('Henüz siparişin yok. Kataloğa göz at!')} 🛍️</div>`:''}
       <button class="btn ghost sm" style="margin-top:12px" onclick="portalHesapYenile()">🔄 Yenile</button>
     </div>`;
   }else if(portalView==='hesap'){
@@ -9479,6 +9546,7 @@ function portalCiz(){
       ${m?`<div class="card" style="margin-top:12px;padding:13px 15px;background:${m.bakiye>0?'var(--warn-s)':'var(--good-s)'};border-color:${m.bakiye>0?'var(--warn)':'var(--good)'}"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11.5px;font-weight:700;color:var(--sub)">💳 ${L('CARİ DURUMUM')}</div><div class="mini">${m.limit?'limit '+TL(m.limit):L('kayıtlı müşteri')}${bekleyen.length?' · '+bekleyen.length+' bekleyen sipariş':''}</div></div><div style="text-align:right"><div style="font-size:19px;font-weight:800;color:${m.bakiye>0?'var(--warn)':'var(--good)'}">${TL(Math.abs(m.bakiye))}</div><div class="mini">${m.bakiye>0?L('borç'):m.bakiye<0?L('alacak'):L('kapalı')}</div></div></div></div>`:''}
       ${favs.length?`<div class="sec">❤️ ${L('Favorilerim')} (${favs.length})</div><div class="pgrid">${favs.map(u=>portalKart(u,portalCokSatan())).join('')}</div>`:''}
       ${bekleyen.length?`<div class="sec">⏳ ${L('Bekleyen Siparişlerim')}</div>`+bekleyen.map(o=>`<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBekAc(${o.id})"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">${tstr(o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar)}</b></div><div class="mini" style="margin-top:3px">${o.kalemler.map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div><div class="mini" style="color:var(--warn);margin-top:3px">${L('onay bekliyor')} · ${L('İncele')} ›</div></div>`).join(''):''}
+      ${m?portalSpHTML(musVeriBelge(m).siparisler):''}
       ${gecmis.length?`<div class="sec">📦 ${L('Geçmiş Siparişlerim')}</div>`+gecmis.slice(0,10).map(s=>{const takip=s.kaynak==='portal'&&s.sipDurum,ax=takip?SIP_ASAMA[sipAsamaIx(s)]:null;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalSipAc(${s.id})"><div style="display:flex;justify-content:space-between;align-items:center"><div style="min-width:0"><b style="font-size:13px">${tstr(s.tarih)}</b>${ax?` <span class="tag" style="background:${ax.k==='teslim'?'var(--good-s)':'#e7effb'};color:${ax.k==='teslim'?'var(--good)':'var(--ind2)'}">${ax.ic} ${ax.t}</span>`:''}<div class="mini" style="margin-top:2px">${s.kalemler.map(k=>esc(k.urun)+' ×'+k.mik).join(', ')} <span style="color:var(--ind2);font-weight:700">· ${L('İncele')} ›</span></div></div><div style="text-align:right;flex:0 0 auto;margin-left:8px"><div style="font-weight:800;color:var(--ind)">${TL(s.tutar)}</div><button class="btn ghost sm" style="width:auto;margin:4px 0 0;padding:6px 11px" onclick="event.stopPropagation();portalTekrar(${s.id})">🔁 ${L('Tekrar')}</button></div></div>${takip?`<div style="margin:11px 2px 3px">${sipStepperHtml(s)}</div>`:''}</div>`}).join(''):(portalMusAd.trim()?`<div class="mini" style="text-align:center;padding:24px">${L('Bu isimle geçmiş sipariş bulunamadı')}</div>`:'')}
     </div>`;
   }else if(portalView==='urun'){

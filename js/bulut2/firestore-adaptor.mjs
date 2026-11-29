@@ -29,7 +29,8 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     let j = {}; try { j = await r.json(); } catch (e) { /* gövde yok */ }
     if (!r.ok) { const st = j && j.error && j.error.status; if (r.status >= 500 || !st || st === 'UNAVAILABLE' || st === 'DEADLINE_EXCEEDED') return { sonuc: 'gecici', kod: 'http ' + r.status }; return { sonuc: 'red', kod: st, mesaj: String(j.error.message || '').slice(0, 300) }; }
     const res = (j && j.result) || {}; if (res.sonuc === 'tamam' || res.sonuc === 'zaten') return { sonuc: res.sonuc };
-    return { sonuc: 'red', kod: res.kod || 'sunucu', mesaj: JSON.stringify(res.ihlal || res.bulgu || '').slice(0, 300) }; }
+    const tum = JSON.stringify(res.ihlal || res.bulgu || '');   /* kimlik çakışması kesilen metinde kaybolmasın: ayrı kodla bildirilir (uygulama satışı yeni kimlikle yeniden gönderir) */
+    return { sonuc: 'red', kod: /kimlik çakışması/.test(tum) ? 'kimlikCakismasi' : (res.kod || 'sunucu'), mesaj: tum.slice(0, 300) }; }
   async function uygula(op) {
     if (sunucu) return sunucuUygula(op);
     const b = fs.batch();
