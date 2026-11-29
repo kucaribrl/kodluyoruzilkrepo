@@ -25,14 +25,17 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v183)
+## Testler (son sonuç, v185)
 - CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
-  44 performans 6/6 (save() Bulut 2 açık 110 ms, kapalı 66 ms — v181 hızı korundu) · 45 ekranlar 8/8 · 46 üretim 22/22 ·
-  47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 59/59.
-- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 71/71 (V31–V35 dahil) · 40f gerçek uygulama 21/21 ·
-  40g Cloud Functions 36/36 (G10 eşzamanlı son stok → sipariş, G11 eşzamanlı numara).
-- Eski paket 01–39: 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti; 15 güncellendi (yukarıda, v183);
-  30 T34 ve 38 R10 sürüm beklentisi 183'e güncellendi.
+  44 performans 6/6 (save() Bulut 2 açık ortanca 144 ms, kapalı 98 ms; bu makinede — v183 ölçümü 110 / 66 ms başka koşuydu) · 45 ekranlar 8/8 ·
+  46 üretim 22/22 · 47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 60/60 · **49 onay/kırık/portal/teknik kimlik 39/39**.
+- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 77/77 (V32 v184 kuralı, V36 yeni) · 40f gerçek uygulama 21/21 ·
+  40g Cloud Functions 39/39 (G12 yeni: kimlik çakışması kodu, sahte K11 / K12 RED).
+- Eski paket 01–39: 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti; geri kalan hepsi geçti.
+  08 K6 portal onayında yeni stok kontrolü renk seçilmemiş kalemi 0 sayıyordu → düzeltildi (eski kontrol gibi renklerin toplamı), 21/21.
+  30 T34 ve 38 R10 sürüm beklentisi 185'e güncellendi.
+- Ölçüm (49 P1): onay / geri al ≤ 6 belge yazımı, stok geldi bildirimi ≤ 3, seri dönüşümü ≤ 7, beden transferi ≤ 5, portal → sipariş ≤ 6
+  (hepsi ≈ 1–2,5 KB; bütün ürün / sipariş taranmaz). 1000 açık siparişte onay ekranı gruplaması ≈ 1–2 ms, müşteri portal belgesi en çok 30 sipariş.
 
 ## Uygulamaya bağlama (index.html v176)
 - Cihaz bayrağı `iq_bulutMimari=2`; yönetici "Bütün cihazları Bulut 2'ye geçir" (Ayarlar → Canlı Bulut) → yedek alınır, eski ayar belgesine
