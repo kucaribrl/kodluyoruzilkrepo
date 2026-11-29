@@ -12,8 +12,8 @@
 //  K9 satış   : satır / toplam / ödeme tutarlılığı (her yerde) + önceki halle satış etkisi (yeni, düzeltme, iptal, geri alma, taksit, iade,
 //               iade geri alma; cari, kesik, kasa, stok, çek/POS, kasa hareketi) ve eşzamanlı değişiklik / kimlik çakışması (yalnız sunucuda). satis.mjs
 //  K10 sipariş: bekleyen sipariş yapısı, durum geçişleri, rezerve kovası, teslim = bağlı satış, ön ödeme = bağlı tahsilat. siparis.mjs
-import { anahtarCoz, parca } from './cekirdek.mjs';
-import { satisDenetle } from './satis.mjs';
+import { anahtarCoz, parca, kovaCoz, kovaYaz } from './cekirdek.mjs';
+import { satisDenetle, seriIcerik } from './satis.mjs';
 import { siparisDenetle } from './siparis.mjs';
 
 const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
@@ -129,11 +129,43 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
     if (atla) atlanan.push('K8: ' + atla); else karsilastir('K8 mamul düşümü = defolu iade kaydı', b, k => k[0] === 'u');
     kontrol.push('K8 tür sınırı'); for (const k of Object.keys(etki)) if (k[0] === 'h' || k[0] === 'm') bulgu.push({ kontrol: 'K8 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: 'defolu iade kasaya / hammaddeye dokunamaz' }); }
 
+  // ---- K11 tam seri ↔ kırık parça dönüşümü ve lokasyonu bilinmeyen eski kırık stoğun aktarılması: parça KORUNUR ----
+  //   seriDonusum: aynı lokasyonda her beden için Δseri × serideki adet + Δparça = 0 (seri bozulunca parçalar o lokasyonda açılır)
+  //   kirikAktar : her beden için bilinmeyen kova ('~K:b') düşüşü = hedef lokasyon artışı (yeni parça yaratılmaz)
+  if (tur === 'seriDonusum' || tur === 'kirikAktar') { const ad = 'K11 ' + (tur === 'seriDonusum' ? 'seri ↔ kırık dönüşümü' : 'kırık stok aktarımı'); kontrol.push(ad);
+    const G = {}; for (const [k, d] of Object.entries(etki)) { const p = k.split('|'); if (p[0] !== 'u' || p.length !== 4 || p[2] === '-') { bulgu.push({ kontrol: ad, anahtar: k, beklenen: 0, gercek: d, not: 'yalnız renkli ürünün stok anahtarı' }); continue; }
+      const kv = kovaCoz(decodeURIComponent(p[3])); if (kv.rezerve) { bulgu.push({ kontrol: ad, anahtar: k, beklenen: 0, gercek: d, not: 'rezerve stok dönüştürülmez' }); continue; }
+      const g = G[p[1] + '|' + p[2]] || (G[p[1] + '|' + p[2]] = { uid: decodeURIComponent(p[1]), seri: {}, parca: {} });
+      if (kv.tur === 'fiziksel') g.seri[kv.lok] = (g.seri[kv.lok] || 0) + d; else (g.parca[kv.lok] = g.parca[kv.lok] || {})[kv.beden] = ((g.parca[kv.lok] || {})[kv.beden] || 0) + d; }
+    for (const g of Object.values(G)) { const u = urunBul(isNaN(+g.uid) ? g.uid : +g.uid), ic = seriIcerik(u);
+      if (tur === 'seriDonusum') { const loks = new Set([...Object.keys(g.seri), ...Object.keys(g.parca)]); for (const L of loks) { if (!L) { bulgu.push({ kontrol: ad, anahtar: g.uid, beklenen: 'lokasyonlu', gercek: 'bilinmeyen kova', not: 'dönüşüm bir lokasyonda yapılır' }); continue; }
+        const ds = (g.seri[L] || 0) / 1000; if (!Number.isInteger(ds)) bulgu.push({ kontrol: ad, anahtar: g.uid + ' ' + L, beklenen: 'tam seri', gercek: ds });
+        for (const b of new Set([...Object.keys(ic), ...Object.keys(g.parca[L] || {})])) { const bek = -ds * (ic[b] || 0) * 1000, ger = (g.parca[L] || {})[b] || 0; if (bek !== ger) bulgu.push({ kontrol: ad, anahtar: kovaYaz(L, { beden: b }) + ' ' + g.uid, beklenen: bek, gercek: ger }); } } }
+      else { if (Object.values(g.seri).some(Boolean)) bulgu.push({ kontrol: ad, anahtar: g.uid, beklenen: 'seri değişmez', gercek: 'değişti' });
+        const top = {}; for (const [L, m] of Object.entries(g.parca)) for (const [b, d] of Object.entries(m)) { top[b] = (top[b] || 0) + d; if (L === '' && d > 0) bulgu.push({ kontrol: ad, anahtar: '~K:' + b, beklenen: 'yalnız azalır', gercek: d }); }
+        for (const [b, t] of Object.entries(top)) if (t !== 0) bulgu.push({ kontrol: ad, anahtar: b, beklenen: 0, gercek: t, not: 'aktarımda parça yaratılmaz / kaybolmaz' }); } } }
+
+  // ---- K12 beden bazlı (kırık parça) transfer: gönderim kaynağın parçasını düşer, teslim (kısmi olabilir) hedefe ekler, iptal kalanı kaynağa döndürür ----
+  if (kay.kirikTransfer && once) { const ad = 'K12 kırık transfer'; kontrol.push(ad); const b = {}, zorunlu = new Set();
+    for (const x of kay.kirikTransfer) { const t = coz(x), o = (once.kirikTransfer || {})[String(x.id)] || null; if (!t) { if (o) bulgu.push({ kontrol: ad, anahtar: 'kirikTransfer/' + x.id, beklenen: 'iptal', gercek: 'silme' }); continue; }
+      const u = urunBul(t.uid), ro = ((u && u.renkler) || []).find(r => r && typeof r === 'object' && (t.rid != null ? r.rid === t.rid : r.ad === t.renk));
+      const v = parca(ro ? (ro.rid ? 'r:' + ro.rid : 'a:' + ro.ad) : 'a:' + t.renk), key = (L, bd) => `u|${parca(t.uid)}|${v}|${parca(kovaYaz(L, { beden: bd }))}`;
+      if (!t.fromLok || !t.toLok || t.fromLok === t.toLok) bulgu.push({ kontrol: ad, anahtar: 'kirikTransfer/' + x.id, beklenen: 'iki ayrı lokasyon', gercek: t.fromLok + '→' + t.toLok });
+      if (o && (o.iptal && JSON.stringify(o) !== JSON.stringify(t) || o.fromLok !== t.fromLok || o.toLok !== t.toLok || JSON.stringify((o.satirlar || []).map(z => [z.beden, z.adet])) !== JSON.stringify((t.satirlar || []).map(z => [z.beden, z.adet])))) bulgu.push({ kontrol: ad, anahtar: 'kirikTransfer/' + x.id, beklenen: 'kaynak, hedef, satırlar değişmez; iptal kesin', gercek: 'değişti' });
+      (t.satirlar || []).forEach((z, i) => { const p = (o && o.satirlar[i]) || { teslim: 0 }, dT = (+z.teslim || 0) - (+p.teslim || 0);
+        if (!(z.adet > 0) || z.teslim < 0 || z.teslim > z.adet || dT < 0) bulgu.push({ kontrol: ad, anahtar: 'kirikTransfer/' + x.id, beklenen: '0 ≤ teslim ≤ adet, teslim geri gitmez', gercek: z.teslim });
+        if (!o) { ekle(b, key(t.fromLok, z.beden), -Math.round(z.adet * 1000)); if (z.teslim) bulgu.push({ kontrol: ad, anahtar: 'kirikTransfer/' + x.id, beklenen: 'yeni transferde teslim 0', gercek: z.teslim }); }
+        ekle(b, key(t.toLok, z.beden), Math.round(dT * 1000));
+        if (t.iptal && !(o && o.iptal)) ekle(b, key(t.fromLok, z.beden), Math.round((z.adet - z.teslim) * 1000));
+        zorunlu.add(key(t.fromLok, z.beden)); zorunlu.add(key(t.toLok, z.beden)); }); }
+    const yalniz = !kay.transferler && !kay.satislar && !kay.isemirleri;   /* yalnız kırık transferi taşıyan işlem başka stok anahtarına dokunamaz */
+    for (const k of new Set([...Object.keys(b), ...zorunlu, ...(yalniz ? Object.keys(etki).filter(k => k[0] === 'u') : [])])) if ((b[k] || 0) !== (etki[k] || 0)) bulgu.push({ kontrol: ad, anahtar: k, beklenen: b[k] || 0, gercek: etki[k] || 0 }); }
+
   // ---- K6 ortak harcama: harcama kaydı tutarı = kasa çıkışı ----
   if (tur === 'ortakHarcama') { const b = {}; for (const o of liste('ortakHarcama')) if (o.hesapId != null) ekle(b, `h|${parca(o.hesapId)}|bakiye`, -kurus(o.tutar)); karsilastir('K6 ortak harcama = kasa çıkışı', b, k => k[0] === 'h'); }
 
   // ---- K4 tür sınırları ----
-  const yasak = { siparis: ['c', 'h', 'm'], uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], gunSonu: ['c', 'h', 'u', 'm'], gider: ['c', 'u', 'm'], gelir: ['c', 'u', 'm'], ortakHarcama: ['c', 'u', 'm'] }[tur];
+  const yasak = { siparis: ['c', 'h', 'm'], seriDonusum: ['c', 'h', 'm'], kirikAktar: ['c', 'h', 'm'], uretim: ['h'], stok: ['c', 'h'], transfer: ['c', 'h'], gunSonu: ['c', 'h', 'u', 'm'], gider: ['c', 'u', 'm'], gelir: ['c', 'u', 'm'], ortakHarcama: ['c', 'u', 'm'] }[tur];
   if (yasak && yasak.length) { kontrol.push('K4 tür sınırı'); for (const k of Object.keys(etki)) if (yasak.includes(k[0])) bulgu.push({ kontrol: 'K4 tür sınırı', anahtar: k, beklenen: 0, gercek: etki[k], not: `"${tur}" işlemi bu anahtara dokunamaz` }); }
   for (const k of Object.keys(etki)) if (!anahtarCoz(k)) bulgu.push({ kontrol: 'anahtar biçimi', anahtar: k, beklenen: 0, gercek: etki[k] });
 

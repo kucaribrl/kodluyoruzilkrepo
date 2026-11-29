@@ -68,9 +68,9 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
     ksnap.forEach((sn, n) => { const x = op.kayitlar[n]; let v = null; if (sn.exists && sn.data().j) { onceH[x.L + '/' + x.id] = surumOzetleri(sn.data().j); try { v = JSON.parse(sn.data().j); } catch (e) { v = null; } } (once[x.L] = once[x.L] || {})[String(x.id)] = v; });
     const sonra = (L, id) => { const x = op.kayitlar.find(y => y.L === L && String(y.id) === String(id)); if (!x || x.j == null) return undefined; try { return JSON.parse(x.j); } catch (e) { return undefined; } };
     const gerek = { hesaplar: new Set(), cariler: new Set(), urunler: new Set() };
-    for (const a of op.anahtarlar.map(anahtarCoz).filter(Boolean)) if (a.L === 'hesaplar' || a.L === 'cariler') gerek[a.L].add(String(a.id));   /* kasa lokasyonu, cari tipi */
+    for (const a of op.anahtarlar.map(anahtarCoz).filter(Boolean)) if (a.L === 'hesaplar' || a.L === 'cariler' || (a.L === 'urunler' && ['seriDonusum', 'kirikAktar'].includes(op.tur))) gerek[a.L].add(String(a.id));   /* kasa lokasyonu, cari tipi, seri içeriği */
     for (const x of op.kayitlar) { if (x.j == null) continue; let r; try { r = JSON.parse(x.j); } catch (e) { continue; }
-      for (const kk of [...(r.kalemler || []), ...(r.satirlar || [])]) if (kk && kk.uid != null) gerek.urunler.add(String(kk.uid)); if (r.urunId != null) gerek.urunler.add(String(r.urunId));
+      for (const kk of [...(r.kalemler || []), ...(r.satirlar || [])]) if (kk && kk.uid != null) gerek.urunler.add(String(kk.uid)); if (r.urunId != null) gerek.urunler.add(String(r.urunId)); if (x.L === 'kirikTransfer' && r.uid != null) gerek.urunler.add(String(r.uid));
       for (const a of ['mid', 'cariId', 'ciroCariId']) if (r[a] != null) gerek.cariler.add(String(r[a]));
       for (const d of r.duraklar || []) { if (d.fasonId != null) gerek.cariler.add(String(d.fasonId)); if (d.borcFasonId != null) gerek.cariler.add(String(d.borcFasonId)); } }
     for (const L of ['isemirleri']) for (const id of Object.keys(once[L] || {})) { const o = once[L][id]; for (const d of (o && o.duraklar) || []) { if (d.fasonId != null) gerek.cariler.add(String(d.fasonId)); if (d.borcFasonId != null) gerek.cariler.add(String(d.borcFasonId)); } }

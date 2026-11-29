@@ -558,7 +558,7 @@ function seed(){return{
   portalTaslak:[],
   kampanya:null,
   duzenliGider:[],
-  malSiparis:[],musSiparis:[],spBildirim:[],uretimPlan:[],
+  malSiparis:[],musSiparis:[],spBildirim:[],uretimPlan:[],kirikTransfer:[],
   malKat:[],
   durakSablon:JSON.parse(JSON.stringify(DURAK_SABLON_VARSAYILAN)),
   rolAyar:{},
@@ -632,7 +632,7 @@ function seqFix(d){ // id çakışmasını önle: her sıra numarasını mevcut 
    güvenlik (depocu stoku görür, cari/kâr göremez) belge seviyesinde uygulanır.
    save() tek çıkış noktası: yalnız DEĞİŞEN domen buluta yazılır (JSON diff). */
 const CANLI_DOMEN={
-  stok:['urunler','hammadde','malSiparis','malKat','transferler','spBildirim'],
+  stok:['urunler','hammadde','malSiparis','malKat','transferler','spBildirim','kirikTransfer'],
   cari:['cariler'],
   kasa:['hesaplar','hareketler','ortakHarcama','gunSonu','poslar'],
   satis:['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'],
@@ -668,7 +668,7 @@ function canliIzinHata(e){const c=(e&&e.code)||'';_senk.hata=c||'izin';try{senkR
    Artık id'li listeler kayıt-kayıt birleşir: her kayıt son değişiklik damgası (_m) taşır,
    silinenler mezar taşına (_tomb) yazılır. İki cihaz aynı anda FARKLI kayıtlarda çalışırsa
    hiçbir şey kaybolmaz; AYNI kaydı aynı anda değiştirirlerse son değişiklik kazanır. */
-const MERGE_LISTELER=['satislar','musSiparis','spBildirim','uretimPlan','cariler','urunler','hammadde','cekler','isemirleri','malSiparis','hesaplar','hareketler','bekleyenPortal','maliyetler','ortakHarcama','transferler','gunSonu','poslar'];
+const MERGE_LISTELER=['satislar','musSiparis','spBildirim','uretimPlan','kirikTransfer','cariler','urunler','hammadde','cekler','isemirleri','malSiparis','hesaplar','hareketler','bekleyenPortal','maliyetler','ortakHarcama','transferler','gunSonu','poslar'];
 function _recMerge(local,cloud,tomb){local=local||[];cloud=cloud||[];tomb=tomb||{};const by={};
   cloud.forEach(r=>{if(r&&r.id!=null)by[r.id]=r;});
   local.forEach(r=>{if(r&&r.id!=null){const c=by[r.id];if(!c||(+r._m||0)>(+c._m||0))by[r.id]=r;}}); // eşitlikte bulut kazanır (yakınsama)
@@ -4673,7 +4673,7 @@ function spListe(mid){const L=(db.musSiparis||[]).filter(o=>(mid==null||o.mid===
     return `<div class="row" onclick="spDetay(${o.id})" style="${o.iptal?'opacity:.6':''}"><div class="av">${o.tur==='ozel'?'🧵':'🕒'}</div><div class="mid"><div class="t">${esc(o.mus)} <span class="pill ${d[1]}">${d[0]}</span> <span class="tag">${SP_TUR[o.tur]||'Bekleyen (eski)'}</span></div><div class="s">#${o.id} · ${tstr(o.tarih)} · ${esc(lokAd(o.lokId))} · ${o.satirlar.length} satır${o.tahmini?' · tahmini '+dstr(o.tahmini):''}</div></div><div class="end"><div class="n">${kal}</div><div class="u">kalan</div></div></div>`;};
   const yb=(db.spBildirim||[]).filter(b=>b.durum==='yeni').length;
   open_(mid!=null?'🕒 Siparişleri · '+esc((cari(mid)||{}).ad||''):'🕒 Ön Siparişler',`${mid==null?`<div class="g2" style="margin-bottom:8px"><button class="btn sm" onclick="spYeniForm('on')">+ Ön sipariş</button><button class="btn ghost sm" onclick="spYeniForm('ozel')">+ Özel üretim</button></div>
-    <div class="g2" style="margin-bottom:8px">${spYonetici()?`<button class="btn ghost sm" onclick="onSiparisOnay()">✅ Ön Sipariş Onayları${yb?' 🔔'+yb:''}</button>`:'<span></span>'}<button class="btn ghost sm" onclick="uretimIhtiyac()">📋 Üretim planı / ihtiyaç</button></div>`:''}${acik.length?`<div class="card">${acik.map(satir).join('')}</div>`:'<div class="mini">Açık sipariş yok.</div>'}
+    <div class="g2" style="margin-bottom:8px">${spYonetici()?`<button class="btn ghost sm" onclick="onSiparisOnay()">✅ Ön Sipariş Onayları${yb?' 🔔'+yb:''}</button>`:'<span></span>'}<button class="btn ghost sm" onclick="uretimIhtiyac()">📋 Üretim planı / ihtiyaç</button></div><div class="g2" style="margin-bottom:8px"><button class="btn ghost sm" onclick="kirikStokEkrani()">✂️ Kırık stok (beden × lokasyon)</button><span></span></div>`:''}${acik.length?`<div class="card">${acik.map(satir).join('')}</div>`:'<div class="mini">Açık sipariş yok.</div>'}
     ${kapali.length?`<div class="sec" style="margin-top:12px">Kapanan (${kapali.length})</div><div class="card">${kapali.slice(0,50).map(satir).join('')}</div>`:''}`);}
 function spDetay(id){const o=_spBul(id);if(!o)return toast('Sipariş bulunamadı');const d=SP_DURUM[o.durum]||[o.durum,''];const m=cari(o.mid),yon=spYonetici();
   const kalanTL=o.satirlar.reduce((a,x)=>a+Math.max(0,x.istenen-x.teslim)*x.fiyat,0)*(1-(+o.iskonto||0)/100)*(1+(+o.vadeFarki||0)/100)*(1+(+o.kdv||0)/100);
@@ -4790,6 +4790,71 @@ function eksiStokListe(){const o=[];(db.urunler||[]).forEach(u=>{const ekle=(t,a
   if(hasRenkStok(u))renkObjs(u).forEach(r=>ekle(r,r.ad));else ekle(u,'');});return o;}
 function eksiStokRaporu(){const L=eksiStokListe();open_('⚠️ Eksi Stok Raporu',L.length?`<div class="warnbox">${L.length} stok satırı eksiye düşmüş (eski "ön sipariş" kuralından). Yeni kuralda stok eksiye düşmez; bu satırlardan satış yapılamaz, yalnız stok girişi / sayım düzeltmesi yapılabilir.<br>Düzeltme: ürüne dokun → gerçek sayımı gir.</div>
   <div class="card" style="margin-top:8px">${L.map(x=>`<div class="row" onclick="closeM();setTimeout(()=>urunDetay(${x.u.id}),120)"><div class="mid"><div class="t">${esc(x.u.ad)}${x.ad?' · '+esc(x.ad):''}</div><div class="s">${esc(x.lok==='kırık'?'kırık parça':lokAd(x.lok))}</div></div><div class="end"><div class="n" style="color:var(--bad)">${x.v}</div></div></div>`).join('')}</div>`:'<div class="okbox">✓ Eksi stok yok.</div>');}
+/* ---------- ✂️ KIRIK STOK · BEDEN × LOKASYON (v184) ----------
+   Kaynak: renk.kirikLok { lok: { beden: n } } (aktif lokasyonda renk.kirik izdüşümü). '' = lokasyonu BİLİNMEYEN eski stok (v184 öncesi, çok lokasyonlu
+   işletmede): satılamaz, rezerve edilemez; yönetici sayıp bir lokasyona AKTARIR ("kirikAktar", sunucu K11: parça yaratılmaz). Lokasyon bazlı sayım (stok),
+   tam seri ↔ kırık parça dönüşümü ("seriDonusum", K11: Δseri × içerik + Δparça = 0) ve beden bazlı transfer (db.kirikTransfer, K12: kısmi teslim, iptal). */
+function _kirikEkle(r,L,b,d){const yuv=v=>+v.toFixed(3);if(L===aktifLok){const m={...(r.kirik||{})};m[b]=yuv((+m[b]||0)+d);if(!m[b])delete m[b];r.kirik=Object.keys(m).length?m:null;return;}
+  r.kirikLok=r.kirikLok||{};const m={...(r.kirikLok[L]||{})};m[b]=yuv((+m[b]||0)+d);if(!m[b])delete m[b];if(Object.keys(m).length)r.kirikLok[L]=m;else delete r.kirikLok[L];}
+function _seriEkle(u,r,L,d){r.loklar=r.loklar||{};r.loklar[L]=+((+r.loklar[L]||0)+d).toFixed(3);if(L===aktifLok){r.stok=+((+r.stok||0)+d).toFixed(3);syncStok(u);}}
+function _kirikLoklar(){const L=lokListe();return L.length?L:[{id:aktifLok,ad:lokAd(aktifLok)}];}
+function kirikStokEkrani(uid){const yon=spYonetici();const L=_kirikLoklar();
+  const us=(db.urunler||[]).filter(u=>!u.pasif&&Object.keys(seriIcerik(u)).length&&hasRenkStok(u)&&(uid==null||u.id===uid));
+  open_('✂️ Kırık Stok (beden × lokasyon)',`<div class="mini">Tek beden parçalar her lokasyonda AYRI tutulur; bir lokasyonun parçası başka lokasyonda satılamaz (önce transfer). "Bilinmeyen" satır v184 öncesi lokasyonsuz eski stoktur — sayıp lokasyona aktarın.</div>
+    <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="kirikTransferListe()">🔄 Beden transferleri</button><span></span></div>
+    ${us.length?us.map(u=>{const ic=seriIcerik(u),bd=Object.keys(ic);return renkObjs(u).map((r,ri)=>{const bil=(r.kirikLok||{})[''];
+      return `<div class="card" style="padding:9px 12px;margin-top:8px"><b>${esc(u.ad)}</b> · ${esc(r.ad)} <span class="mini">seri içeriği ${bd.map(b=>b+'×'+ic[b]).join(' ')}</span>
+        <table style="width:100%;font-size:12px;margin-top:4px"><tr><th style="text-align:left">Lokasyon</th><th>seri</th>${bd.map(b=>`<th>${esc(b)}</th>`).join('')}<th></th></tr>
+        ${L.map(l=>{const k=_spKirik(r,l.id),rz=((r.rezerveKirik||{})[l.id])||{};return `<tr><td>${esc(l.ad)}</td><td style="text-align:center">${_spLokStok(r,l.id)}</td>${bd.map(b=>`<td style="text-align:center">${+k[b]||0}${rz[b]?' <small>(+'+rz[b]+' rez)</small>':''}</td>`).join('')}
+          <td><a style="cursor:pointer" onclick="kirikSayimForm(${u.id},${ri},'${jsq(l.id)}')">sayım</a> · <a style="cursor:pointer" onclick="seriDonusumForm(${u.id},${ri},'${jsq(l.id)}')">seri↔kırık</a> · <a style="cursor:pointer" onclick="kirikTransferForm(${u.id},${ri},'${jsq(l.id)}')">transfer</a></td></tr>`;}).join('')}
+        ${bil&&Object.keys(bil).length?`<tr style="color:var(--bad)"><td>❓ Bilinmeyen</td><td></td>${bd.map(b=>`<td style="text-align:center">${+bil[b]||0}</td>`).join('')}<td>${yon?`<a style="cursor:pointer" onclick="kirikAktarForm(${u.id},${ri})">lokasyona aktar</a>`:'yönetici aktarır'}</td></tr>`:''}</table></div>`;}).join('');}).join(''):'<div class="mini" style="margin-top:8px">Beden içeriği tanımlı (seri) ürün yok.</div>'}`);}
+function _kirikForm(baslik,uid,ri,L,icerik,dugme){const u=urun(uid),r=renkObjs(u)[ri];open_(baslik,`<div class="mini">${esc(u.ad)} · ${esc(r.ad)}${L!=null?' · '+esc(lokAd(L)||'bilinmeyen'):''}</div>${icerik(u,r)}<button class="btn g" style="margin-top:10px" onclick="${dugme}">✓ Kaydet</button>`);}
+/* lokasyon bazlı SAYIM: girilen gerçek sayım, sistem değerinin yerine geçer (fark stok hareketi olarak buluta gider; eksiye inemez) */
+function kirikSayimForm(uid,ri,L){_kirikForm('🔢 Kırık parça sayımı',uid,ri,L,(u,r)=>{const k=_spKirik(r,L);return Object.keys(seriIcerik(u)).map(b=>`<div class="exrow"><span>${esc(b)} <small>sistem ${+k[b]||0}</small></span><input class="ks-b" data-beden="${esc(b)}" type="number" min="0" value="${+k[b]||0}" style="width:80px"></div>`).join('');},`kirikSayimKaydet(${uid},${ri},'${jsq(L)}')`);}
+function kirikSayimKaydet(uid,ri,L,degerler){const u=urun(uid),r=renkObjs(u)[ri];if(!u||!r)return;const k=_spKirik(r,L);let n=0;
+  const v=degerler||Object.fromEntries([...document.querySelectorAll('.ks-b')].map(el=>[el.getAttribute('data-beden'),Math.max(0,Math.floor(+el.value||0))]));
+  Object.entries(v).forEach(([b,q])=>{const d=q-(+k[b]||0);if(d){_kirikEkle(r,L,b,d);n++;}});if(!n)return toast('Değişiklik yok');
+  if(bulut2Aktif())b2Etiket({tur:'stok',aciklama:'Kırık parça sayımı · '+u.ad+' · '+r.ad+' · '+lokAd(L)});save();kirikStokEkrani(uid);toast('🔢 Sayım kaydedildi');}
+/* TAM SERİ ↔ KIRIK: "boz" n tam seriyi o lokasyonda parçalara açar, "tamamla" parçalardan n tam seri kurar (her bedenden içerik kadar gerekir) */
+function seriDonusumForm(uid,ri,L){_kirikForm('✂️ Seri ↔ kırık parça',uid,ri,L,(u,r)=>`<label>Seri adedi</label><input id="sd-n" type="number" min="1" value="1"><label>Yön</label><select id="sd-yon"><option value="boz">Tam seriyi boz → tek parçalar</option><option value="tamamla">Tek parçalardan tam seri kur</option></select><div class="mini">bu lokasyonda tam seri ${_spLokStok(r,L)} · parçalar ${kirikStr(_spKirik(r,L))||'yok'}</div>`,`seriDonustur(${uid},${ri},'${jsq(L)}')`);}
+function seriDonustur(uid,ri,L,n,yon){const u=urun(uid),r=renkObjs(u)[ri];if(!u||!r)return;n=Math.floor(+(n!=null?n:$('sd-n')?.value)||0);yon=yon||$('sd-yon')?.value||'boz';if(!(n>0))return toast('Seri adedi gir');
+  const ic=seriIcerik(u),k=_spKirik(r,L);
+  if(yon==='boz'){if(_spLokStok(r,L)<n)return toast('⛔ Bu lokasyonda '+n+' tam seri yok');_seriEkle(u,r,L,-n);Object.keys(ic).forEach(b=>_kirikEkle(r,L,b,ic[b]*n));}
+  else{const eks=Object.keys(ic).filter(b=>(+k[b]||0)<ic[b]*n);if(eks.length)return toast('⛔ Tam seri için yetmeyen beden: '+eks.join(', '));Object.keys(ic).forEach(b=>_kirikEkle(r,L,b,-ic[b]*n));_seriEkle(u,r,L,n);}
+  if(bulut2Aktif())b2Etiket({tur:'seriDonusum',aciklama:(yon==='boz'?'Seri bozuldu':'Seri tamamlandı')+' · '+u.ad+' · '+r.ad+' · '+lokAd(L)+' · '+n});save();kirikStokEkrani(uid);toast('✂️ '+n+' seri '+(yon==='boz'?'parçalara açıldı':'tamamlandı'));}
+/* BİLİNMEYEN → lokasyon (yalnız yönetici; sessiz atama YOK: yönetici sayıp adedi ve lokasyonu seçer) */
+function kirikAktarForm(uid,ri){if(!spYonetici())return toast('⛔ Yalnız yönetici');_kirikForm('📍 Bilinmeyen kırık stoğu lokasyona aktar',uid,ri,null,(u,r)=>{const k=(r.kirikLok||{})['']||{};
+  return `<label>Hedef lokasyon</label><select id="ka-lok">${_kirikLoklar().map(l=>`<option value="${esc(l.id)}">${esc(l.ad)}</option>`).join('')}</select>`+Object.keys(k).map(b=>`<div class="exrow"><span>${esc(b)} <small>bilinmeyen ${k[b]}</small></span><input class="ka-b" data-beden="${esc(b)}" type="number" min="0" max="${k[b]}" value="${k[b]}" style="width:80px"></div>`).join('');},`kirikAktar(${uid},${ri})`);}
+function kirikAktar(uid,ri,hedef,adetler){if(!spYonetici())return toast('⛔ Yalnız yönetici');const u=urun(uid),r=renkObjs(u)[ri];if(!u||!r)return;hedef=hedef||$('ka-lok')?.value;if(!hedef)return;const bil=(r.kirikLok||{})['']||{};
+  const v=adetler||Object.fromEntries([...document.querySelectorAll('.ka-b')].map(el=>[el.getAttribute('data-beden'),Math.max(0,Math.floor(+el.value||0))]));let n=0;
+  for(const [b,q] of Object.entries(v)){if(q>(+bil[b]||0))return toast('⛔ '+b+': bilinmeyen kovada '+(+bil[b]||0)+' var');}
+  Object.entries(v).forEach(([b,q])=>{if(q>0){_kirikEkle(r,'',b,-q);_kirikEkle(r,hedef,b,q);n+=q;}});if(!n)return toast('Adet gir');
+  if(bulut2Aktif())b2Etiket({tur:'kirikAktar',aciklama:'Kırık stok aktarımı · '+u.ad+' · '+r.ad+' → '+lokAd(hedef)});save();kirikStokEkrani(uid);toast('📍 '+n+' parça '+lokAd(hedef)+' lokasyonuna aktarıldı');}
+/* BEDEN BAZLI TRANSFER: gönderen lokasyonun parçası düşer (yolda); alan lokasyon kısmen ya da tamamen teslim alır; iptalde teslim edilmeyen kalan kaynağa döner */
+function kirikTransferForm(uid,ri,L){_kirikForm('🔄 Beden bazlı transfer',uid,ri,L,(u,r)=>{const k=_spKirik(r,L);return `<label>Hedef lokasyon</label><select id="kt-to">${_kirikLoklar().filter(l=>l.id!==L).map(l=>`<option value="${esc(l.id)}">${esc(l.ad)}</option>`).join('')}</select>`
+  +Object.keys(seriIcerik(u)).map(b=>`<div class="exrow"><span>${esc(b)} <small>burada ${+k[b]||0}</small></span><input class="kt-b" data-beden="${esc(b)}" type="number" min="0" max="${+k[b]||0}" value="0" style="width:80px"></div>`).join('');},`kirikTransferKaydet(${uid},${ri},'${jsq(L)}')`);}
+function kirikTransferKaydet(uid,ri,from,to,adetler){const u=urun(uid),r=renkObjs(u)[ri];if(!u||!r)return;to=to||$('kt-to')?.value;if(!to||to===from)return toast('Hedef lokasyon seç');const k=_spKirik(r,from);
+  const v=adetler||Object.fromEntries([...document.querySelectorAll('.kt-b')].map(el=>[el.getAttribute('data-beden'),Math.max(0,Math.floor(+el.value||0))]));
+  const satirlar=Object.entries(v).filter(([,q])=>q>0).map(([beden,adet])=>({beden,adet,teslim:0}));if(!satirlar.length)return toast('Adet gir');
+  for(const z of satirlar)if(z.adet>(+k[z.beden]||0))return toast('⛔ '+z.beden+': '+lokAd(from)+' lokasyonunda '+(+k[z.beden]||0)+' parça var');
+  satirlar.forEach(z=>_kirikEkle(r,from,z.beden,-z.adet));
+  const t={id:nid('kt'),tip:'kirikTransfer',tarih:Date.now(),fromLok:from,toLok:to,uid:u.id,urun:u.ad,renk:r.ad,...(r.rid!=null?{rid:r.rid}:{}),satirlar,durum:'yolda',teslimSay:0};(db.kirikTransfer=db.kirikTransfer||[]).push(t);
+  if(bulut2Aktif())b2Etiket({tur:'transfer',aciklama:'Beden transferi · '+lokAd(from)+' → '+lokAd(to)});save();try{kirikTransferDetay(t.id)}catch(e){}toast('🔄 Transfer yola çıktı ('+satirlar.reduce((a,z)=>a+z.adet,0)+' parça)');return t;}
+function kirikTransferListe(){const L=[...(db.kirikTransfer||[])].sort((a,b)=>b.tarih-a.tarih);
+  open_('🔄 Beden Transferleri',L.length?L.map(t=>`<div class="row" onclick="kirikTransferDetay(${t.id})" style="${t.iptal?'opacity:.6':''}"><div class="av gray">${t.iptal?'🚫':t.durum==='teslim'?'✅':'🚚'}</div><div class="mid"><div class="t">${esc(lokAd(t.fromLok))} → ${esc(lokAd(t.toLok))} · ${esc(t.urun)} ${esc(t.renk||'')}</div><div class="s">${tstr(t.tarih)} · ${t.satirlar.map(z=>z.beden+' '+z.teslim+'/'+z.adet).join(' · ')} · ${esc(t.durum)}</div></div></div>`).join(''):'<div class="mini">Beden transferi yok.</div>');}
+function kirikTransferDetay(id){const t=(db.kirikTransfer||[]).find(x=>x.id===id);if(!t)return;const acik=!t.iptal&&t.durum!=='teslim';
+  open_('🔄 Beden transferi',`<div class="mini">${esc(lokAd(t.fromLok))} → ${esc(lokAd(t.toLok))} · ${esc(t.urun)} · ${esc(t.renk||'')} · ${tstr(t.tarih)} · <b>${esc(t.durum)}</b></div>
+    ${t.satirlar.map((z,i)=>`<div class="exrow"><span><b>${esc(z.beden)}</b> <small>gönderilen ${z.adet} · teslim alınan ${z.teslim}</small></span>${acik?`<input id="ktt-${i}" type="number" min="0" max="${z.adet-z.teslim}" value="${z.adet-z.teslim}" style="width:70px">`:''}</div>`).join('')}
+    ${acik?`<button class="btn g" style="margin-top:10px" onclick="kirikTransferTeslim(${t.id})">📥 Teslim al (kısmi olabilir)</button><button class="btn ghost" style="margin-top:8px;color:var(--bad)" onclick="kirikTransferIptal(${t.id})">İptal — teslim alınmayan kalan geri döner</button>`:''}`);}
+function kirikTransferTeslim(id,adetler){const t=(db.kirikTransfer||[]).find(x=>x.id===id);if(!t||t.iptal||t.durum==='teslim')return;const u=urun(t.uid),r=u&&_spRenk(u,{renk:t.renk,rid:t.rid});if(!r)return;
+  const q=t.satirlar.map((z,i)=>Math.max(0,Math.floor(+(adetler?adetler[i]:$('ktt-'+i)?.value)||0)));
+  if(q.some((v,i)=>v>t.satirlar[i].adet-t.satirlar[i].teslim))return toast('⛔ Gönderilenden fazla teslim alınamaz');if(!q.some(v=>v>0))return toast('Adet gir');
+  t.satirlar.forEach((z,i)=>{if(q[i]){_kirikEkle(r,t.toLok,z.beden,q[i]);z.teslim+=q[i];}});t.durum=t.satirlar.every(z=>z.teslim>=z.adet)?'teslim':'kismen';const n=t.teslimSay||0;t.teslimSay=n+1;
+  if(bulut2Aktif())b2Etiket({tur:'transfer',id:'ktl-'+_b2Parca(t.id)+'-'+n,aciklama:'Beden transferi teslim · '+lokAd(t.toLok)}); /* kimlik transfer + teslim sırasından → iki cihaz aynı teslimi alırsa ikincisi reddedilir */
+  save();try{kirikTransferDetay(id)}catch(e){}toast('📥 '+q.reduce((a,v)=>a+v,0)+' parça teslim alındı');}
+function kirikTransferIptal(id){const t=(db.kirikTransfer||[]).find(x=>x.id===id);if(!t||t.iptal||t.durum==='teslim')return;const u=urun(t.uid),r=u&&_spRenk(u,{renk:t.renk,rid:t.rid});if(!r)return;
+  t.satirlar.forEach(z=>{const k=z.adet-z.teslim;if(k>0)_kirikEkle(r,t.fromLok,z.beden,k);});t.iptal=true;t.iptalTarih=Date.now();t.durum='iptal';
+  if(bulut2Aktif())b2Etiket({tur:'transfer',id:'kti-'+_b2Parca(t.id),aciklama:'Beden transferi iptal'});save();try{kirikTransferDetay(id)}catch(e){}toast('Transfer iptal — kalan parçalar kaynağa döndü');}
 // Müşteriye özel pazar-yeri (portal) linki: aldığı ürünler sepete gömülü (#siparis?s=<base64>)
 function fisPortalLink(s){
   const base=((db.firmaSite||'').trim()||location.href).split('#')[0].split('?')[0].replace(/\/index\.html?$/i,'/'); // index.html + query at → kısa
