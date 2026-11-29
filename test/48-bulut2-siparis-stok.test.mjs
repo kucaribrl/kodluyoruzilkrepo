@@ -33,22 +33,22 @@ async function kabul(ad, o, ek = () => true) { const r = await gonder(o); T(ad, 
 const kr = (v) => Math.round(v * 100), bn = (v) => Math.round(v * 1000);
 const URUN = { id: 9201, ad: 'Polo', birim: 'adet', renkler: [{ ad: 'Siyah', rid: 'r_s', loklar: { L1: 5, L2: 3 } }] };
 const BEDEN = { id: 9301, ad: 'Seri Gömlek', birim: 'seri', seri: 4, bedenler: [{ beden: 'S', adet: 1 }, { beden: 'M', adet: 1 }, { beden: 'L', adet: 1 }, { beden: 'XL', adet: 1 }],
-  renkler: [{ ad: 'Siyah', rid: 'r_k', loklar: { L1: 1 }, kirik: { S: 4, M: 8, L: 2 } }] };
+  renkler: [{ ad: 'Siyah', rid: 'r_k', loklar: { L1: 1 }, kirikLok: { L1: { S: 4, M: 8, L: 2 } } }] };
 const ESKI = { id: 9401, ad: 'Eski Ürün', birim: 'adet', loklar: { L1: -3 } };
 const CARI = { id: 9001, ad: 'Müşteri A', tip: 'musteri', bakiye: 0 }, CARI2 = { id: 9002, ad: 'Müşteri B', tip: 'musteri', bakiye: 0 };
 const KASA = { id: 9101, ad: 'Nakit', lokId: 'L1', bakiye: 0 };
 function satis(id, { mid = 9001, lok = 'L1', kalemler, ...ek }) { const ara = kalemler.reduce((a, k) => a + k.mik * k.fiyat, 0);
   return { id, tip: 'satis', lokId: lok, mid, mus: 'M', kalemler, araToplam: ara, iskonto: 0, vadeFarki: 0, kdv: 0, kdvTutar: 0, tasima: 0, tutar: ara, odenen: 0, kesik: 0, pb: 'TL', satisKur: 1, durum: 'tamam', ekstralar: [], odemeler: [], ...ek }; }
 const ks = (mik, fiyat = 100) => ({ uid: 9201, urun: 'Polo', mik, birim: 'adet', fiyat, renkler: [{ ad: 'Siyah', rid: 'r_s', mik }] });
-const sp = (id, satirlar, ek = {}) => { const o = { id, tip: 'siparis', tarih: 1, lokId: 'L1', mid: 9001, mus: 'M', pb: 'TL', satisKur: 1, iskonto: 0, vadeFarki: 0, kdv: 0, onOdeme: 0, teslimler: [], satirlar, ...ek }; o.durum = spDurum(o); return o; };
+const sp = (id, satirlar, ek = {}) => { const o = { id, tip: 'siparis', tur: 'on', onaylar: [], tarih: 1, lokId: 'L1', mid: 9001, mus: 'M', pb: 'TL', satisKur: 1, iskonto: 0, vadeFarki: 0, kdv: 0, onOdeme: 0, teslimler: [], satirlar, ...ek }; o.durum = spDurum(o); return o; };
 const ss = (istenen, teslim = 0, rezerve = 0) => ({ uid: 9201, urun: 'Polo', birim: 'adet', fiyat: 100, renk: 'Siyah', rid: 'r_s', istenen, teslim, rezerve });
 
 { S = bellekSunucu({ sunucuDenetim: true, saat: () => SAAT }); const ist = S.istemci(), ist2 = S.istemci();
-  await gonder(op('genel', { [K(9201, RS, 'L1')]: 5000, [K(9201, RS, 'L2')]: 3000, [K(9301, RK, 'L1')]: 1000, [K(9301, RK, '~K:S')]: 4000, [K(9301, RK, '~K:M')]: 8000, [K(9301, RK, '~K:L')]: 2000, 'u|9401|-|L1': -3000 },
+  await gonder(op('genel', { [K(9201, RS, 'L1')]: 5000, [K(9201, RS, 'L2')]: 3000, [K(9301, RK, 'L1')]: 1000, [K(9301, RK, 'L1~K:S')]: 4000, [K(9301, RK, 'L1~K:M')]: 8000, [K(9301, RK, 'L1~K:L')]: 2000, 'u|9401|-|L1': -3000 },
     [kay('urunler', URUN), kay('urunler', BEDEN), kay('urunler', ESKI), kay('cariler', CARI), kay('cariler', CARI2), kay('hesaplar', KASA),
       kay('satislar', satis(50, { kalemler: [ks(1)] }))], { aciklama: 'ilk yükleme' }));
   const yil = yilAl(SAAT);
-  T('Y0 kırık parça (beden) ve rezerve stoğu sunucu özetinde ayrı anahtar (S 4, M 8, L 2 parça; seri 1)', oz(K(9301, RK, '~K:S')) === 4000 && oz(K(9301, RK, '~K:M')) === 8000 && oz(K(9301, RK, 'L1')) === 1000);
+  T('Y0 kırık parça (beden) LOKASYON BAZLI sunucu özetinde ayrı anahtar (L1: S 4, M 8, L 2 parça; seri 1)', oz(K(9301, RK, 'L1~K:S')) === 4000 && oz(K(9301, RK, 'L1~K:M')) === 8000 && oz(K(9301, RK, 'L1')) === 1000);
   T('N0 ilk yüklemedeki ESKİ satış numara almadı (eski satışlara numara verilmez)', !sunucuKaydi('satislar', 50).no, sunucuKaydi('satislar', 50));
 
   // ---- satış numarası ----
@@ -81,27 +81,27 @@ const ss = (istenen, teslim = 0, rezerve = 0) => ({ uid: 9201, urun: 'Polo', bir
   await kabul('K1 bekleyen sipariş oluştur (5 adet): stok ve cari DEĞİŞMEZ', op('siparis', {}, [kay('musSiparis', o1)]));
   await red('K2 yeni sipariş teslim edilmiş gibi oluşturulamaz', op('siparis', {}, [kay('musSiparis', sp(202, [ss(5, 2)]))]), 'oluşturma');
   const kul = oz(K(9201, RS, 'L1')) / 1000;
-  const o1r = sp(201, [ss(5, 0, kul)]);
-  await kabul(`K3 rezervasyon (${kul} adet): fiziksel L1 → rezerve kovası L1~R; durum "${o1r.durum}"`, op('siparis', { [K(9201, RS, 'L1')]: -bn(kul), [K(9201, RS, 'L1~R')]: bn(kul) }, [kay('musSiparis', o1r)]),
+  const ONAY = [{ t: 1, kul: 'yonetici', tur: 'onay', satir: 0, adet: kul }]; const o1r = sp(201, [ss(5, 0, kul)], { onaylar: ONAY });
+  await kabul(`K3 YÖNETİCİ ONAYLI rezervasyon (${kul} adet, onay geçmişiyle): fiziksel L1 → rezerve kovası L1~R; durum "${o1r.durum}"`, op('siparis', { [K(9201, RS, 'L1')]: -bn(kul), [K(9201, RS, 'L1~R')]: bn(kul) }, [kay('musSiparis', o1r)]),
     () => oz(K(9201, RS, 'L1')) === 0 && oz(K(9201, RS, 'L1~R')) === bn(kul));
   await red('K4 aynı stok İKİNCİ siparişe ayrılamaz (kullanılabilir 0) → RED', op('siparis', { [K(9201, RS, 'L1')]: -bn(1), [K(9201, RS, 'L1~R')]: bn(1) }, [kay('musSiparis', sp(203, [ss(1, 0, 1)]))]), 'stok eksiye');
   await red('K5 siparişsiz rezerve değişikliği → RED', op('siparis', { [K(9201, RS, 'L1~R')]: -bn(1), [K(9201, RS, 'L1')]: bn(1) }, []), 'rezerve');
   await red('K6 kayıttaki durum satırlardan hesaplanana uymuyor → RED', op('siparis', {}, [kay('musSiparis', { ...o1r, durum: 'tamamlandi' })]), 'durum');
-  await red('K7 teslim (2 adet) bağlı satış OLMADAN → RED', op('siparis', { [K(9201, RS, 'L1~R')]: -bn(2) }, [kay('musSiparis', sp(201, [ss(5, 2, kul - 2)]))]), 'teslim = satış');
-  const t1 = satis(204, { kalemler: [ks(2)], siparisId: 201, kaynak: 'siparis' }), o1t = sp(201, [ss(5, 2, kul - 2)], { teslimler: [{ t: 1, satisId: 204, adet: 2 }] });
+  await red('K7 teslim (2 adet) bağlı satış OLMADAN → RED', op('siparis', { [K(9201, RS, 'L1~R')]: -bn(2) }, [kay('musSiparis', sp(201, [ss(5, 2, kul - 2)], { onaylar: ONAY }))]), 'teslim = satış');
+  const t1 = satis(204, { kalemler: [ks(2)], siparisId: 201, kaynak: 'siparis' }), o1t = sp(201, [ss(5, 2, kul - 2)], { onaylar: ONAY, teslimler: [{ t: 1, satisId: 204, adet: 2 }] });
   const opT = op('satis', { 'c|9001|bakiye': kr(200), [K(9201, RS, 'L1~R')]: -bn(2) }, [kay('satislar', t1), kay('musSiparis', o1t)]);
   await kabul('K8 kısmi teslim (2 adet, rezerveden): bağlı satış + sipariş tek işlemde; cari yalnız teslim edilen kadar (+200), numara verildi; durum "kismen_teslim"', opT,
     () => oz('c|9001|bakiye') >= 0 && sunucuKaydi('musSiparis', 201).durum === 'kismen_teslim' && /^M01-/.test(sunucuKaydi('satislar', 204).no || '') && oz(K(9201, RS, 'L1~R')) === bn(kul - 2));
   const ry = await S.istemci().uygula(JSON.parse(JSON.stringify(opT)));
   T('K9 aynı teslim işlemi tekrar gönderildi → "zaten" (iki kez sevk edilmez)', ry.sonuc === 'zaten');
   await red('K10 kalandan fazla teslim (istenen 5, önceden 2, şimdi teslim 7 yazılmış) → RED', op('satis', { 'c|9001|bakiye': kr((kul - 2) * 100), [K(9201, RS, 'L1~R')]: -bn(kul - 2) },
-    [kay('satislar', satis(205, { kalemler: [ks(kul - 2)], siparisId: 201 })), kay('musSiparis', sp(201, [ss(5, 7, 0)]))]), 'K10');
-  await red('K11 ön ödeme kayda yazılmış ama tahsilat yok → RED', op('tahsilat', {}, [kay('musSiparis', { ...o1t, onOdeme: 300 })]), 'ön ödeme');
-  await kabul('K12 ön ödeme 300 TL: bağlı tahsilat (kasa +300, cari −300) + sipariş', op('tahsilat', { 'c|9001|bakiye': -kr(300), 'h|9101|bakiye': kr(300) },
-    [kay('musSiparis', { ...o1t, onOdeme: 300 }), kay('hareketler', { id: 'hr1', cariId: 9001, tip: 'tahsilat', tutar: 300, tur: 'Ön ödeme', hesapId: 9101, yon: 'in', siparisId: 201 })], { cariAnahtar: 'c|9001|bakiye', kasaAnahtar: 'h|9101|bakiye' }));
-  await red('K13 istenen miktar sonradan değiştirilemez (5 → 9) → RED', op('siparis', {}, [kay('musSiparis', { ...sp(201, [ss(9, 2, kul - 2)], { teslimler: o1t.teslimler, onOdeme: 300 }) })]), 'değişmez');
-  const o1i = { ...sp(201, [ss(5, 2, 0)], { teslimler: o1t.teslimler, onOdeme: 300 }), iptal: true, iptalTarih: 9 }; o1i.durum = 'iptal';
-  await kabul(`K14 iptal: kalan rezerve (${kul - 2}) satılabilir stoğa döner, ön ödeme müşteri alacağı kalır`, op('siparis', { [K(9201, RS, 'L1~R')]: -bn(kul - 2), [K(9201, RS, 'L1')]: bn(kul - 2) }, [kay('musSiparis', o1i)]),
+    [kay('satislar', satis(205, { kalemler: [ks(kul - 2)], siparisId: 201 })), kay('musSiparis', sp(201, [ss(5, 7, 0)], { onaylar: ONAY }))]), 'K10');
+  await red('K11 (v184) normal ön siparişe ödeme yazılamaz (tahsilatsız) → RED', op('tahsilat', {}, [kay('musSiparis', { ...o1t, onOdeme: 300 })]), 'ödeme alınmaz');
+  await red('K12 (v184) normal ön siparişe BAĞLI tahsilat bile yapılamaz (ödeme alınmaz; özel üretimde kapora) → RED', op('tahsilat', { 'c|9001|bakiye': -kr(300), 'h|9101|bakiye': kr(300) },
+    [kay('musSiparis', { ...o1t, onOdeme: 300 }), kay('hareketler', { id: 'hr1', cariId: 9001, tip: 'tahsilat', tutar: 300, tur: 'Ön ödeme', hesapId: 9101, yon: 'in', siparisId: 201 })], { cariAnahtar: 'c|9001|bakiye', kasaAnahtar: 'h|9101|bakiye' }), 'ödeme alınmaz');
+  await red('K13 istenen miktar sonradan değiştirilemez (5 → 9) → RED', op('siparis', {}, [kay('musSiparis', { ...sp(201, [ss(9, 2, kul - 2)], { teslimler: o1t.teslimler, onaylar: ONAY }) })]), 'değişmez');
+  const o1i = { ...sp(201, [ss(5, 2, 0)], { teslimler: o1t.teslimler, onaylar: [...ONAY, { t: 2, kul: 'm', tur: 'iptal', satir: 0, adet: kul - 2 }] }), iptal: true, iptalTarih: 9 }; o1i.durum = 'iptal';
+  await kabul(`K14 iptal: kalan rezerve (${kul - 2}) satılabilir stoğa döner (geçmişe "iptal" yazılır)`, op('siparis', { [K(9201, RS, 'L1~R')]: -bn(kul - 2), [K(9201, RS, 'L1')]: bn(kul - 2) }, [kay('musSiparis', o1i)]),
     () => oz(K(9201, RS, 'L1~R')) === 0 && oz(K(9201, RS, 'L1')) === bn(kul - 2));
   await red('K15 iptal edilmiş sipariş değiştirilemez (teslim) → RED', op('satis', { 'c|9001|bakiye': kr(100), [K(9201, RS, 'L1')]: -bn(1) }, [kay('satislar', satis(206, { kalemler: [ks(1)], siparisId: 201 })), kay('musSiparis', { ...o1i, satirlar: [ss(5, 3, 0)] })]), 'iptal');
   await red('K16 sipariş kaydı silinemez → RED', op('siparis', {}, [kay('musSiparis', sp(201, []), true)]));
@@ -110,7 +110,7 @@ const ss = (istenen, teslim = 0, rezerve = 0) => ({ uid: 9201, urun: 'Polo', bir
   const dag = bedenDagit({ S: 3, M: 10, L: 2, XL: 5 }, { S: 4, M: 8, L: 2, XL: 0 });
   T('B0 beden dağıtımı: 3S 10M 2L 5XL / stok S4 M8 L2 XL0 → teslim S3 M8 L2 (13), bekler M2 XL5 (7)', JSON.stringify(dag.teslim) === '{"S":3,"M":8,"L":2}' && JSON.stringify(dag.bekleyen) === '{"M":2,"XL":5}', dag);
   const kk = (beden, boz) => ({ uid: 9301, urun: 'Seri Gömlek', mik: Object.values(beden).reduce((a, b) => a + b, 0), birim: 'parça', fiyat: 25, kirik: true, renkler: [{ ad: 'Siyah', rid: 'r_k', beden, ...(boz != null ? { boz } : {}) }] });
-  const kB = (b) => K(9301, RK, '~K:' + b);
+  const kB = (b) => K(9301, RK, 'L1~K:' + b);
   await kabul('B1 kırık parça satışı (S3 M8 L2, seri bozulmadan): her beden ayrı düşer', op('satis', { 'c|9001|bakiye': kr(13 * 25), [kB('S')]: -bn(3), [kB('M')]: -bn(8), [kB('L')]: -bn(2) }, [kay('satislar', satis(301, { kalemler: [kk({ S: 3, M: 8, L: 2 }, 0)] }))]),
     () => oz(kB('S')) === 1000 && oz(kB('M')) === 0 && oz(kB('L')) === 0);
   await red('B2 kırık satışta beden farkı yanlış (M düşmemiş) → RED', op('satis', { 'c|9001|bakiye': kr(25), [kB('S')]: -bn(1) }, [kay('satislar', satis(302, { kalemler: [kk({ M: 1 }, 0)] }))]), 'stok');
@@ -144,7 +144,7 @@ function veri() { const d = JSON.parse(JSON.stringify(SEED)); for (const k of Ob
   d.urunler = [{ id: 9201, ad: 'Sentetik Polo', kod: 'SNT48', kat: 'Test', birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 5, loklar: { 'L-ana': 5, 'L-2': 0, 'L-dep': 20 },
     renkler: [{ ad: 'Siyah', hex: '#111111', barkod: '8690000000482', rid: RID, stok: 5, loklar: { 'L-ana': 5, 'L-2': 0, 'L-dep': 20 } }], _m: 1790000000000 },
     { id: 9301, ad: 'Sentetik Seri Gömlek', kod: 'SNT49', kat: 'Test', birim: 'seri', seri: 4, satis: 25, alis: 10, pb: 'TL', bedenler: [{ beden: 'S', adet: 1 }, { beden: 'M', adet: 1 }, { beden: 'L', adet: 1 }, { beden: 'XL', adet: 1 }], stok: 0, loklar: { 'L-ana': 0 },
-      renkler: [{ ad: 'Siyah', hex: '#111111', barkod: '8690000000499', rid: RID2, stok: 0, loklar: { 'L-ana': 0 }, kirik: { S: 4, M: 8, L: 2 } }], _m: 1790000000000 },
+      renkler: [{ ad: 'Siyah', hex: '#111111', barkod: '8690000000499', rid: RID2, stok: 0, loklar: { 'L-ana': 0 }, kirikLok: { 'L-ana': { S: 4, M: 8, L: 2 } } }], _m: 1790000000000 },
     { id: 9401, ad: 'Sentetik Eski Ürün', kod: 'SNT50', kat: 'Test', birim: 'adet', satis: 10, alis: 5, pb: 'TL', stok: -3, loklar: { 'L-ana': -3 }, renkler: [], _m: 1790000000000 }];
   d.cariler = [{ id: 9001, ad: 'Sentetik Müşteri A', tip: 'musteri', bakiye: 0 }, { id: 9002, ad: 'Sentetik Müşteri B', tip: 'musteri', bakiye: 0 }];
   d.hesaplar = [{ id: 9101, ad: 'Nakit Kasa', tur: 'nakit', lokId: 'L-ana', bakiye: 1000 }];
@@ -175,7 +175,7 @@ async function cihaz(ad, { db = null, lok = 'L-ana', no } = {}) {
 const durum = (C) => C.p.evaluate(() => { const d = _b2.m.durum(); return { b: d.bekleyen, r: d.reddedilen, h: d.hatali, hata: d.kuyruk.filter(x => x.hata).map(x => x.hata) }; });
 async function sakin(...cs) { for (let i = 0; i < 100; i++) { await bekle(60); let hepsi = true; for (const C of cs) { if ((await durum(C)).b) hepsi = false; } if (hepsi) { await bekle(250); return true; } } return false; }
 const so = (k) => sunucu.ozet.get(k) || 0;
-const SK = (l) => `u|9201|${encodeURIComponent('r:' + RID)}|${encodeURIComponent(l)}`, BK = (b) => `u|9301|${encodeURIComponent('r:' + RID2)}|${encodeURIComponent('~K:' + b)}`;
+const SK = (l) => `u|9201|${encodeURIComponent('r:' + RID)}|${encodeURIComponent(l)}`, BK = (b) => `u|9301|${encodeURIComponent('r:' + RID2)}|${encodeURIComponent('L-ana~K:' + b)}`;
 const agKes = async (C) => { C.istemci.agKes(); await C.p.evaluate(() => window.__b2Baglanti && window.__b2Baglanti(false)); };
 const agAc = async (C) => { C.istemci.agAc(); await C.p.evaluate(() => window.__b2Baglanti && window.__b2Baglanti(true)); };
 const ov = (C) => C.p.evaluate(() => (document.getElementById('ov') || {}).innerText || '');
@@ -205,20 +205,23 @@ const satisNo = (C, id) => C.p.evaluate((id) => (db.satislar.find(s => s.id === 
   const sp2 = await sonSp(A), s2 = await A.p.evaluate(() => JSON.parse(JSON.stringify(db.satislar.slice(-1)[0])));
   T('E2 kısmi stok: onay penceresi eksik kısmı söyledi; 4 adet SATIŞ (borç 400), 2 adet BEKLEYEN SİPARİŞ (stoktan düşmedi, borç yok); stok 0, eksiye düşmedi',
     /BEKLEYEN SİPARİŞE/.test(onay2 || '') && s2.kalemler[0].mik === 4 && sp2 && sp2.satirlar[0].istenen === 2 && sp2.durum === 'bekliyor' && so('c|9001|bakiye') - c0 === 40000 && so(SK('L-ana')) === 0, { onay2, sp2, c: so('c|9001|bakiye') - c0 });
-  // E3 stok yok: tamamen bekleyen sipariş + ön ödeme (tek satır nakit)
-  const cB = so('c|9002|bakiye'), h0 = so('h|9101|bakiye');
-  await ekrandanSatis(B, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Polo', adet: 3, odeme: [100] }); const onay3 = await tamamla(B); await sakin(A, B);
+  // E3 stok yok: NORMAL ön sipariş — ödeme girilirse kaydedilmez (v184: normal ön siparişte ödeme alınmaz), ödemesiz → yalnız sipariş
+  const cB = so('c|9002|bakiye'), h0 = so('h|9101|bakiye'), nSp = (await B.p.evaluate(() => (db.musSiparis || []).length));
+  await ekrandanSatis(B, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Polo', adet: 3, odeme: [100] }); await tamamla(B); const t3 = await B.p.evaluate(() => $('toast').textContent);
+  T('E3 stok yokken ÖDEMELİ ön sipariş KAYDEDİLMEDİ ("normal ön siparişte ödeme alınmaz")', /ödeme alınmaz/.test(t3) && await B.p.evaluate(() => (db.musSiparis || []).length) === nSp, t3);
+  await B.p.evaluate(() => { try { closeM(); } catch (e) { /* kapalı */ } });
+  await ekrandanSatis(B, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Polo', adet: 3 }); const onay3 = await tamamla(B); await sakin(A, B);
   const sp3 = await sonSp(B);
-  T('E3 hiç stok yok: yalnız sipariş (3 adet bekliyor) + 100 TL ön ödeme → kasa +100, müşteri B alacak −100, satış YOK', /Hiç stok yok/.test(onay3 || '') && sp3 && sp3.satirlar[0].istenen === 3 && sp3.onOdeme === 100
-    && so('h|9101|bakiye') - h0 === 10000 && so('c|9002|bakiye') - cB === -10000, { onay3, sp3 });
+  T('E3 ödemesiz: yalnız ön sipariş (3 adet bekliyor, tür "on"); kasa ve cari DEĞİŞMEDİ, satış YOK', /Hiç stok yok/.test(onay3 || '') && sp3 && sp3.tur === 'on' && sp3.satirlar[0].istenen === 3 && !sp3.onOdeme
+    && so('h|9101|bakiye') === h0 && so('c|9002|bakiye') === cB, { onay3, sp3 });
   // E4 depoya mal geldi (transfer L-dep → L-ana, gerçek transfer formu) → sipariş "şimdi karşılanabilir" gösterir → rezerve et
   await A.p.evaluate(() => { transferForm(); trSatirEkle(9201, 'Sentetik Polo', 'Siyah', 4); $('tr-from').value = 'L-dep'; $('tr-to').value = 'L-ana'; transferKaydet(); }); await sakin(A, B);
   const tid = await A.p.evaluate(() => db.transferler.slice(-1)[0].id); await A.p.evaluate((id) => transferTeslim(id), tid); await sakin(A, B);
   await B.p.evaluate((id) => spDetay(id), sp3.id); const d4 = await ov(B);
   T('E4 depodan 4 adet geldi: siparişte "şimdi karşılanabilir 3" görünür', so(SK('L-ana')) === 4000 && /karşılanabilir 3/.test(d4), { st: so(SK('L-ana')), d4: d4.slice(0, 300) });
-  await B.p.click('#ov button:has-text("Rezerve et")'); await sakin(A, B);
+  await B.p.click('#ov button:has-text("Onayla ve ayır")'); await sakin(A, B);
   const sp4 = await B.p.evaluate((id) => JSON.parse(JSON.stringify(db.musSiparis.find(o => o.id === id))), sp3.id);
-  T('E4 "Rezerve et" düğmesi: 3 adet siparişe ayrıldı (durum hazır), satılabilir stok 1, rezerve 3', sp4.satirlar[0].rezerve === 3 && sp4.durum === 'hazir' && so(SK('L-ana')) === 1000 && so(SK('L-ana~R')) === 3000, { sp4, st: so(SK('L-ana')) });
+  T('E4 yöneticinin "Onayla ve ayır" düğmesi: 3 adet siparişe ayrıldı (durum hazır), satılabilir stok 1, rezerve 3', sp4.satirlar[0].rezerve === 3 && sp4.durum === 'hazir' && so(SK('L-ana')) === 1000 && so(SK('L-ana~R')) === 3000, { sp4, st: so(SK('L-ana')) });
   // E5 öteki cihaz aynı stoğu satamaz: kullanılabilir 1 → 3 istenen satışta 1 satış + 2 sipariş
   await ekrandanSatis(A, { mus: 'Sentetik Müşteri A', urun: 'Sentetik Polo', adet: 3 }); await tamamla(A); await sakin(A, B);
   T('E5 rezerve stok başka müşteriye satılamadı: A yalnız 1 adet sattı, 2 adet siparişe gitti; rezerve 3 dokunulmadı', so(SK('L-ana')) === 0 && so(SK('L-ana~R')) === 3000 && (await sonSp(A)).satirlar[0].istenen === 2);
@@ -227,8 +230,8 @@ const satisNo = (C, id) => C.p.evaluate((id) => (db.satislar.find(s => s.id === 
   await B.p.evaluate((id) => spTeslimForm(id), sp3.id); await B.p.fill('#sp-t-0', '2'); await B.p.click('#ov button:has-text("Teslim Et")'); await sakin(A, B);
   const sp6 = await B.p.evaluate((id) => JSON.parse(JSON.stringify(db.musSiparis.find(o => o.id === id))), sp3.id);
   const t6 = await B.p.evaluate((id) => JSON.parse(JSON.stringify(db.satislar.filter(s => s.siparisId === id).slice(-1)[0])), sp3.id);
-  T('E6 kısmi teslim 2: bağlı satış (2 × 100) yazıldı, müşteri borcu +200 (ön ödeme alacağı −100 ile net +100), rezerve 3 → 1, durum kısmen teslim, satışa numara verildi',
-    t6 && t6.kalemler[0].mik === 2 && so('c|9002|bakiye') - cB1 === 20000 && so('c|9002|bakiye') === 10000 && sp6.satirlar[0].rezerve === 1 && sp6.durum === 'kismen_teslim' && /^M01-/.test(await satisNo(B, t6.id) || ''), { sp6, c: so('c|9002|bakiye') });
+  T('E6 kısmi teslim 2: bağlı satış (2 × 100) yazıldı, müşteri borcu yalnız teslim kadar +200, rezerve 3 → 1, durum kısmen teslim, satışa numara verildi',
+    t6 && t6.kalemler[0].mik === 2 && so('c|9002|bakiye') - cB1 === 20000 && sp6.satirlar[0].rezerve === 1 && sp6.durum === 'kismen_teslim' && /^M01-/.test(await satisNo(B, t6.id) || ''), { sp6, c: so('c|9002|bakiye') });
   await B.p.evaluate((id) => spTeslimForm(id), sp3.id); await B.p.click('#ov button:has-text("Teslim Et")'); await sakin(A, B);
   const sp6b = await B.p.evaluate((id) => JSON.parse(JSON.stringify(db.musSiparis.find(o => o.id === id))), sp3.id);
   T('E6 kalan 1 teslim → sipariş TAMAMLANDI; rezerve 0', sp6b.durum === 'tamamlandi' && sp6b.satirlar[0].teslim === 3 && so(SK('L-ana~R')) === 0, sp6b);
@@ -236,15 +239,15 @@ const satisNo = (C, id) => C.p.evaluate((id) => (db.satislar.find(s => s.id === 
   // E7 rezervasyon bırak + sipariş iptal (E2'nin siparişi)
   await A.p.evaluate(() => { transferForm(); trSatirEkle(9201, 'Sentetik Polo', 'Siyah', 2); $('tr-from').value = 'L-dep'; $('tr-to').value = 'L-ana'; transferKaydet(); }); await sakin(A, B);
   await A.p.evaluate((id) => transferTeslim(id), await A.p.evaluate(() => db.transferler.slice(-1)[0].id)); await sakin(A, B);
-  await A.p.evaluate((id) => spDetay(id), sp2.id); await A.p.click('#ov button:has-text("Rezerve et")'); await sakin(A, B);
-  await A.p.click('#ov button:has-text("Rezervi bırak")'); await sakin(A, B);
+  await A.p.evaluate((id) => spDetay(id), sp2.id); await A.p.click('#ov button:has-text("Onayla ve ayır")'); await sakin(A, B);
+  await A.p.click('#ov button:has-text("Onayı geri al")'); await sakin(A, B);
   T('E7 rezervasyon bırakıldı: stok satılabilir kovaya döndü (rezerve 0, kullanılabilir 2)', so(SK('L-ana~R')) === 0 && so(SK('L-ana')) === 2000);
   await A.p.click('#ov button:has-text("Siparişi iptal et")'); await A.p.click('#cYes'); await sakin(A, B);
   T('E7 sipariş iptal edildi (durum iptal), stok ve cari değişmedi', (await A.p.evaluate((id) => db.musSiparis.find(o => o.id === id).durum, sp2.id)) === 'iptal' && so(SK('L-ana')) === 2000);
   // E8 beden bazlı sipariş: 3S 10M 2L 5XL, stok S4 M8 L2 XL0 → 13 teslim, 7 bekler
   await A.p.evaluate(() => spYeniForm()); await A.p.selectOption('#spn-m', '9001'); await A.p.selectOption('#spn-u', '9301'); await A.p.dispatchEvent('#spn-u', 'change');
   for (const [b, q] of [['S', 3], ['M', 10], ['L', 2], ['XL', 5]]) await A.p.fill(`#spn-b-${b}`, String(q));
-  await A.p.click('#ov button:has-text("Satıra ekle")'); await A.p.click('#ov button:has-text("Siparişi Kaydet")'); await sakin(A, B);
+  await A.p.click('#ov button:has-text("Satıra ekle")'); await A.p.check('#spn-teslim'); await A.p.click('#ov button:has-text("Siparişi Kaydet")'); await sakin(A, B);
   const sp8 = await sonSp(A); const t8 = await A.p.evaluate((id) => JSON.parse(JSON.stringify(db.satislar.filter(s => s.siparisId === id).slice(-1)[0] || null)), sp8.id);
   const bek8 = Object.fromEntries(sp8.satirlar.map(x => [x.beden, x.istenen - x.teslim]));
   T('E8 beden bazlı sipariş: S3 M8 L2 teslim (13 parça satış), bekleyen M2 XL5 (7); her beden ayrı düşer, hiçbiri eksiye inmez',
@@ -262,7 +265,7 @@ const satisNo = (C, id) => C.p.evaluate((id) => (db.satislar.find(s => s.id === 
   const red = (await durum(A)).r + (await durum(B)).r;
   T('E* hiçbir ekran akışı sunucuda reddedilmedi; iki cihaz aynı stokta', red === 0 && await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']) === await B.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']), { red });
   // ---- maliyet: işlem başına Firestore yazımı (işlem + özet + kayıt + ayar; sunucu kipinde + denetim + numara sayaçları) ve sunucu okuması ----
-  const tur = (o) => /Sipariş teslimi/.test(o.aciklama) ? 'sipariş teslimi' : /Rezervasyon/.test(o.aciklama) ? 'rezervasyon' : /Ön ödeme/.test(o.aciklama) ? 'ön ödeme' : /bekleyen sipariş|Yeni sipariş|Bekleyen sipariş/.test(o.aciklama) ? 'sipariş oluşturma' : o.tur === 'iade' ? 'iade' : o.tur === 'satis' ? 'satış' : null;
+  const tur = (o) => /Sipariş teslimi/.test(o.aciklama) ? 'sipariş teslimi' : /Rezervasyon/.test(o.aciklama) ? 'rezervasyon' : /[Öö]n sipariş|Yeni sipariş|Özel üretim/.test(o.aciklama) ? 'sipariş oluşturma' : o.tur === 'iade' ? 'iade' : o.tur === 'satis' ? 'satış' : null;
   const olc = {}; for (const o of [...A.ops, ...B.ops]) { const t = tur(o); if (!t || (o.parcaSayisi || 1) > 1) continue; const satis = o.kayitlar.filter(x => x.L === 'satislar').length;
     const yaz = 1 + o.anahtarlar.length + o.kayitlar.length + o.skalerler.length + 1 + (satis ? 2 : 0);
     const oku = 2 + o.kayitlar.length + new Set(o.kayitlar.flatMap(x => { try { const r = JSON.parse(x.j || 'null'); return r ? [...(r.kalemler || []), ...(r.satirlar || [])].map(k => 'u' + k.uid).concat(r.mid != null ? ['c' + r.mid] : []) : []; } catch (e) { return []; } })).size

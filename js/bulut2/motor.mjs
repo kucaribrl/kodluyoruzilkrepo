@@ -76,6 +76,7 @@ export function motorOlustur(o) {
     if (kapali || gonderiliyor.has(op.id)) return; gonderiliyor.add(op.id); op.durum = 'gonderiliyor'; op.deneme = (op.deneme || 0) + 1; kaydetErtele(); bildir();
     let r; try { r = await adaptor.uygula(op); } catch (e) { r = { sonuc: 'gecici', kod: e && e.code, mesaj: String(e && e.message || e) }; }
     gonderiliyor.delete(op.id); if (kapali) return;
+    if (r.sonuc === 'tamam' && kancalar.kabulEdildi) { try { kancalar.kabulEdildi(op); } catch (e) { /* uygulama hatası motoru durdurmaz */ } }   /* yalnız SUNUCUNUN KABUL ETTİĞİ yerel işlem (ör. stok geldi bildirimi) */
     if (r.sonuc === 'tamam' || r.sonuc === 'zaten') { kuyruk = kuyruk.filter(x => x.id !== op.id); son.push({ id: op.id, aciklama: op.aciklama, sonuc: r.sonuc, zaman: simdi(), anahtar: op.anahtarlar.length, kayit: op.kayitlar.length }); durum.sonGonderim = simdi(); }
     else if (r.sonuc === 'red') { op.durum = 'reddedildi'; op.hata = `${r.kod || ''} ${r.mesaj || ''}`.trim(); durum.sonHata = op.hata; }
     else { op.durum = 'bekliyor'; op.hata = `geçici: ${r.kod || ''} ${r.mesaj || ''}`.trim(); durum.sonHata = op.hata; tekrarPlanla(); }

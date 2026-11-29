@@ -157,12 +157,12 @@ service cloud.firestore {
       function yonetici() { return uye() && rolAd() in ['admin','ortak']; }
       function lokIzin(lk) { return yonetici() || !('lokler' in kulBelge()) || lk in kulBelge().lokler; }
       function domen(L) {
-        return L in ['urunler','hammadde','malSiparis','malKat','transferler'] ? 'stok'
+        return L in ['urunler','hammadde','malSiparis','malKat','transferler','spBildirim'] ? 'stok'
           : L == 'cariler' ? 'cari'
           : L in ['hesaplar','hareketler','ortakHarcama','gunSonu','poslar'] ? 'kasa'
           : L in ['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'] ? 'satis'
           : L == 'cekler' ? 'cek'
-          : L in ['isemirleri','maliyetler'] ? 'uretim'
+          : L in ['isemirleri','maliyetler','uretimPlan'] ? 'uretim'
           : L == 'rolAyar' ? 'yonetim' : 'ayar';
       }
       function okur(d) { return yonetici()
@@ -214,18 +214,22 @@ service cloud.firestore {
         function ozetDomen() { return turDomen(p()[0]); }
         // stok anahtarının lokasyon kısmı: '<lok>' fiziksel · '<lok>~R' o lokasyonun rezervesi · '~K:<beden>' kırık parça (lokasyonsuz)
         function uLok() { return p()[3].split('~')[0]; }
-        function uLokIzin() { return p().size() == 4 && p()[3] != '-' && (uLok() == '' || lokIzin(uLok())); }
+        // lokasyonu bilinmeyen eski kırık parça kovası ('~K:…', boş lokasyon) yalnız yöneticinin (geçiş / aktarma)
+        function uLokIzin() { return p().size() == 4 && p()[3] != '-' && uLok() != '' && lokIzin(uLok()); }
+        // REZERVASYON = YÖNETİCİ ONAYI (v184): rezerve kovası ('<lok>~R', '<lok>~R~K:<beden>') yalnız yönetici + ortak tarafından ARTIRILIR;
+        // mağaza teslimde rezerveden düşebilir ama rezerve oluşturamaz
+        function rezerveArtis() { return p()[0] == 'u' && p().size() == 4 && p()[3].matches('^.*~R(~K%3A.*)?$') && fark() > 0; }
         function anahtarYetki() {
           return yonetici()
             || (p()[0] == 'c' && rolAd() == 'magaza')
             || (p()[0] == 'h' && rolAd() == 'magaza' && lokIzin(get(/databases/$(database)/documents/isletme/$(iid)/k_hesaplar/$(p()[1])).data.q_lokId))
-            || (p()[0] == 'u' && rolAd() in ['magaza','depocu'] && uLokIzin())
+            || (p()[0] == 'u' && rolAd() in ['magaza','depocu'] && uLokIzin() && !rezerveArtis())
             || (p()[0] == 'm' && rolAd() == 'depocu')
             // FASON TAKİPÇİ (en az yetki): yalnız ÜRETİM işleminde — hammadde düşümü (iptalde geri), kendi lokasyonuna mamul girişi,
             // ve yalnız FASON tipindeki carinin borcu (iş emri durağı teslimi). Kasa, satış, müşteri carisi YOK.
             || (rolAd() == 'fasontakip' && op().tur == 'uretim' && (
                  p()[0] == 'm'
-              || (p()[0] == 'u' && uLokIzin() && fark() > 0)
+              || (p()[0] == 'u' && uLokIzin() && fark() > 0 && !rezerveArtis())
               || (p()[0] == 'c' && p()[2] == 'bakiye' && get(/databases/$(database)/documents/isletme/$(iid)/k_cariler/$(p()[1])).data.q_tip == 'fason' && isEmriYaziyor())))
             // fasona defolu iade (fason takipçi): kendi lokasyonundan mamul DÜŞÜMÜ + fason borcu (iş emri kaydıyla)
             || (rolAd() == 'fasontakip' && op().tur == 'fasonIade' && isEmriYaziyor() && (

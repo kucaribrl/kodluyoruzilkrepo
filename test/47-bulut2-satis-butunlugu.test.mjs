@@ -282,8 +282,8 @@ async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'atta
   await agKes(A); await agKes(B); await bekle(100);
   await A.p.evaluate((id) => silSatis(id), sa.s.id); await kritikOnay(A.p);
   await ekrandanSatis(B, { urun: 'Sentetik Polo', adet: 1, duzenle: sa.s.id });
-  await agAc(A); await sakin(A); const once = temizAnlik(); await agAc(B); await sakin(A, B); await bekle(400);
-  const dB = sonDenetim()[0];
+  await agAc(A); await sakin(A); await bekle(300); await sakin(A); const once = temizAnlik(); await agAc(B);   /* A'nın iptali stok döndürdü → olası 'stok geldi' bildirimi de yazılsın */ await sakin(A, B); await bekle(400);
+  const dB = sunucu.denetimler.filter(d => d.tur === 'satisDuzelt').slice(-1)[0] || {};   /* iptalle dönen stok için bildirim işlemi de oluşabilir (v184) */
   T('Ç2 aynı satışın eşzamanlı değişikliği: ilk (A iptal) uygulandı, ikinci (B düzeltme) "eşzamanlı değişiklik" ile REDDEDİLDİ ve sunucuda hiçbir şey değişmedi',
     dB.sonuc === 'uyusmaz' && dB.bulgu.some(b => /eşzamanlı/.test(b.kontrol)) && temizAnlik() === once && (await durum(B)).r === 1, { dB: dB.bulgu, r: await durum(B) });
   T('Ç2 B cihazı reddedilen değişiklikten sonra satışı buluttaki (iptal edilmiş) haline döndürdü; stok iki cihazda aynı', await B.p.evaluate((id) => db.satislar.find(s => s.id === id).iptal === true, sa.s.id) && await B.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']) === so(SK('L-ana')) / 1000);

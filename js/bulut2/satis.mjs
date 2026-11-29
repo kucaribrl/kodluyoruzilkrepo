@@ -34,7 +34,8 @@ export { renkCoz };
 // seri içeriği (beden → bir serideki adet), uygulamadaki seriIcerik ile aynı
 export const seriIcerik = (u) => { const o = {}; for (const x of (u && u.bedenler) || []) { const b = typeof x === 'object' ? x.beden : x, a = typeof x === 'object' ? (+x.adet || 1) : 1; if (b) o[b] = (o[b] || 0) + a; } return o; };
 // stok grubu: ürün + renk (fiziksel lokasyonlar ve rezerve aynı grupta, birim seri/adet) · kırık parça her beden ayrı grup (birim parça)
-export const stokGrubu = (k) => { const p = k.split('|'); const kv = kovaCoz(p[3] == null || p[3] === '-' ? null : decodeURIComponent(p[3])); return p.slice(0, 3).join('|') + (kv.tur === 'kirik' ? '|' + parca(KIR + kv.beden) : ''); };
+// kırık parça: lokasyon + beden ayrı grup (rezerve kırık aynı grupta — aynı lokasyonun aynı bedeni)
+export const stokGrubu = (k) => { const p = k.split('|'); const kv = kovaCoz(p[3] == null || p[3] === '-' ? null : decodeURIComponent(p[3])); return p.slice(0, 3).join('|') + (kv.beden != null ? '|' + parca((kv.lok || '') + KIR + kv.beden) : ''); };
 
 // ---------- (a) SATIR / TOPLAM ----------
 // s: satış kaydı · urunBul(id) · once (önceki hal, düzeltmede) · Dönen: hata listesi
@@ -138,7 +139,7 @@ function etkiHesapla(s, yon, urunBul, ek = {}) {
   const stok = (isaret) => { for (const k of s.kalemler || []) { if (!k) continue; const u = urunBul(k.uid); if (!u) { e.atla.push('ürün bulunamadı ' + k.uid); continue; }
     if (k.kirik) {   // kırık seri (kirikStokUygula): çıkışta önce tek parça, yetmezse tam seri bozulur (rr.boz kaydedilir); girişte parça döner, bozulan seri en çok rr.boz kadar yeniden tamamlanır
       const ic = seriIcerik(u); for (const rr of k.renkler || []) { const c = renkCoz(u, rr), g = `u|${parca(u.id)}|${parca(varyant(c.ro, rr.ad))}`, q = rr.beden || {};
-        const kg = (b) => g + '|' + parca(KIR + b), bedenler = [...new Set([...Object.keys(ic), ...Object.keys(q)])];
+        const kg = (b) => g + '|' + parca((s.lokId || '') + KIR + b), bedenler = [...new Set([...Object.keys(ic), ...Object.keys(q)])];
         if (isaret < 0) { const boz = +rr.boz || 0; ekle(g, -binde(boz)); for (const b of bedenler) ekle(kg(b), binde((ic[b] || 0) * boz - (+q[b] || 0))); }
         else { for (const b of Object.keys(q)) ekle(kg(b), binde(+q[b] || 0)); if (+rr.boz > 0) e.kirikGeri.push({ g, ic, kg, bozMax: +rr.boz || 0 }); } }
       continue; }
@@ -228,7 +229,7 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
   // stok: ürün+renk grubu toplamı; grup dışı stok anahtarı yasak; lokasyon satışın lokasyonu (ya da eski tek lokasyon '-') olmalı
   const gGercek = {}; for (const [k, v] of Object.entries(etki)) if (k[0] === 'u') { const g = stokGrubu(k); gGercek[g] = (gGercek[g] || 0) + v;
     const lk = decodeURIComponent(k.split('|')[3] || '-'), izin = bek.lok[g];
-    if (v && lk !== '-' && kovaCoz(lk).tur !== 'kirik' && izin && !izin.has(null) && !izin.has(lk)) B(ad + ' (lokasyon)', k, 0, v, 'stok satışın lokasyonundan düşmeli'); }
+    if (v && lk !== '-' && kovaCoz(lk).beden == null && izin && !izin.has(null) && !izin.has(lk)) B(ad + ' (lokasyon)', k, 0, v, 'stok satışın lokasyonundan düşmeli'); }
   // kırık seri geri dönüşü: kaç seri yeniden tamamlandı (m) gerçek seri farkından okunur; 0 ≤ m ≤ bozulan seri, parçalar m × içerik kadar azalır
   for (const kg of bek.kirikGeri) { const art = (gGercek[kg.g] || 0) - (bek.etki[kg.g] || 0), m = art / 1000;
     if (!Number.isInteger(m) || m < 0 || m > kg.bozMax) { B(ad + ' (kırık seri)', kg.g, `0…${kg.bozMax} seri yeniden tamamlanır`, m); continue; }

@@ -22,7 +22,9 @@ export function islemYetkisi(op, k, bilgi = {}) {
     if (tur === 'tahsilat' && !anah.includes(op.kasaAnahtar)) h.push('kasa anahtarı yok'); if (tur === 'tahsilatCek' && (op.kasaAnahtar != null || !(op.kayitlar || []).length)) h.push('çek tahsilatı kasasız ve kayıtlı olmalı'); }
   const ieVar = (op.kayitlar || []).slice(0, 4).some(x => (x.L || String(x).split('/')[0]) === 'isemirleri');
   for (const [key, d] of Object.entries(etki)) { const a = anahtarCoz(key); if (!a || !Number.isInteger(d)) { h.push('geçersiz anahtar/fark ' + key); continue; }
-    const p = key.split('|'); const uLok = p[0] === 'u' && p.length === 4 ? decodeURIComponent(p[3]).split('~')[0] : null, uIzin = p[0] === 'u' && p.length === 4 && p[3] !== '-' && (uLok === '' || lokIzin(k, uLok));
+    const p = key.split('|'); const uLok = p[0] === 'u' && p.length === 4 ? decodeURIComponent(p[3]).split('~')[0] : null;
+    const rezArt = p[0] === 'u' && p.length === 4 && /~R(~K:.*)?$/.test(decodeURIComponent(p[3])) && d > 0;   /* rezervasyon = yönetici onayı */
+    const uIzin = p[0] === 'u' && p.length === 4 && p[3] !== '-' && uLok !== '' && lokIzin(k, uLok) && !rezArt;
     // anahtar yetkisi (kurallar: anahtarYetki)
     let ay = yon || (p[0] === 'c' && k.rol === 'magaza') || (p[0] === 'h' && k.rol === 'magaza' && lokIzin(k, bilgi.hesapLok ? bilgi.hesapLok(a.id) : undefined))
       || (p[0] === 'u' && ['magaza', 'depocu'].includes(k.rol) && uIzin) || (p[0] === 'm' && k.rol === 'depocu');

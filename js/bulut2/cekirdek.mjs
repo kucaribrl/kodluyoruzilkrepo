@@ -28,8 +28,13 @@ export const SORGU_ALAN = ['cariId', 'mid', 'tarih', 'lokId', 'tip', 'tur', 'dur
 
 // ---------- yardımcılar ----------
 export const REZ = '~R', KIR = '~K:';   // stok kovası işaretleri (lokasyon kısmında)
-// lokasyon kısmının türü: { tur: 'fiziksel' | 'rezerve' | 'kirik', lok, beden }
-export const kovaCoz = (lok) => lok == null ? { tur: 'fiziksel', lok: null } : String(lok).startsWith(KIR) ? { tur: 'kirik', lok: null, beden: String(lok).slice(KIR.length) } : String(lok).endsWith(REZ) ? { tur: 'rezerve', lok: String(lok).slice(0, -REZ.length) } : { tur: 'fiziksel', lok: String(lok) };
+// lokasyon kısmı: '<lok>' fiziksel · '<lok>~R' rezerve · '<lok>~K:<beden>' kırık parça · '<lok>~R~K:<beden>' rezerve kırık parça
+// ('~K:<beden>' = lokasyonu BİLİNMEYEN eski kırık parça kovası — v183 öncesi veri; yönetici bir lokasyona aktarana kadar satılamaz)
+// dönen: { tur: 'fiziksel' | 'rezerve' | 'kirik' | 'rezerveKirik', lok, beden, rezerve }
+export const kovaCoz = (lok) => { if (lok == null) return { tur: 'fiziksel', lok: null, beden: null, rezerve: false };
+  const m = String(lok).match(/^(.*?)(~R)?(?:~K:(.*))?$/); const beden = m[3] != null ? m[3] : null, rezerve = !!m[2];
+  return { tur: beden != null ? (rezerve ? 'rezerveKirik' : 'kirik') : (rezerve ? 'rezerve' : 'fiziksel'), lok: m[1], beden, rezerve }; };
+export const kovaYaz = (lok, { rezerve = false, beden = null } = {}) => (lok || '') + (rezerve ? REZ : '') + (beden != null ? KIR + beden : '');
 export const parca = (s) => encodeURIComponent(String(s)).replace(/\./g, '%2E').replace(/\|/g, '%7C');
 const coz = (s) => decodeURIComponent(s);
 const tam = (v, olcek) => { const n = Math.round((+v || 0) * olcek); return Number.isFinite(n) ? n : 0; };
@@ -72,8 +77,11 @@ export function kayitOzeti(L, r) { const o = []; const koy = (k, v) => { if (v) 
   if (!STOK_LISTE[L]) return o; const kod = STOK_LISTE[L], id = parca(r.id), rr = renkler(r);
   // ek stok kovaları (aynı 4 parçalı anahtar, lokasyon kısmında işaret): REZERVE '<lok>~R' (siparişe ayrılmış, satılabilir stoktan çıkmış) ·
   // KIRIK PARÇA '~K:<beden>' (seriden kopmuş tek beden; uygulamanın veri modelinde lokasyonsuz). Sunucu her kovayı eksiye düşürmez.
+  // kırık parça: lokasyonlu kaynak x.kirikLok { lok: { beden: n } } (x.kirik aktif lokasyonun izdüşümüdür); kirikLok yoksa x.kirik lokasyonu bilinmeyen eski stok
   const ek = (v, x) => { const rz = x && x.rezerve; if (rz && typeof rz === 'object') for (const lk of Object.keys(rz)) koy(`${kod}|${id}|${v}|${parca(lk + REZ)}`, tam(rz[lk], OLCEK.miktar));
-    const kr = x && x.kirik; if (kr && typeof kr === 'object') for (const bd of Object.keys(kr)) koy(`${kod}|${id}|${v}|${parca(KIR + bd)}`, tam(kr[bd], OLCEK.miktar)); };
+    const kl = x && (x.kirikLok && typeof x.kirikLok === 'object' ? x.kirikLok : (x.kirik && typeof x.kirik === 'object' ? { '': x.kirik } : null));
+    if (kl) for (const lk of Object.keys(kl)) for (const bd of Object.keys(kl[lk] || {})) koy(`${kod}|${id}|${v}|${parca(kovaYaz(lk, { beden: bd }))}`, tam(kl[lk][bd], OLCEK.miktar));
+    const rk = x && x.rezerveKirik; if (rk && typeof rk === 'object') for (const lk of Object.keys(rk)) for (const bd of Object.keys(rk[lk] || {})) koy(`${kod}|${id}|${v}|${parca(kovaYaz(lk, { rezerve: true, beden: bd }))}`, tam(rk[lk][bd], OLCEK.miktar)); };
   if (rr.length) for (const x of rr) { const v = parca(varyantKimligi(x));
     if (x.loklar && typeof x.loklar === 'object' && Object.keys(x.loklar).length) { for (const lk of Object.keys(x.loklar)) koy(`${kod}|${id}|${v}|${parca(lk)}`, tam(x.loklar[lk], OLCEK.miktar)); }
     else koy(`${kod}|${id}|${v}|-`, tam(x.stok, OLCEK.miktar)); ek(v, x); }
@@ -126,7 +134,10 @@ export function ozetUygula(db, k, deger, dizin) {
   const v = +((deger || 0) / OLCEK.miktar).toFixed(3), kv = kovaCoz(a.lok);
   const hedef = a.varyant == null ? r : renkler(r).find(x => varyantKimligi(x) === a.varyant); if (!hedef) return false;
   if (kv.tur === 'rezerve') { const m = hedef.rezerve && typeof hedef.rezerve === 'object' ? hedef.rezerve : {}; if (v) m[kv.lok] = v; else delete m[kv.lok]; if (Object.keys(m).length) hedef.rezerve = m; else delete hedef.rezerve; return true; }
-  if (kv.tur === 'kirik') { if (a.varyant == null) return false; const m = hedef.kirik && typeof hedef.kirik === 'object' ? { ...hedef.kirik } : {}; if (v) m[kv.beden] = v; else delete m[kv.beden]; hedef.kirik = Object.keys(m).length ? m : null; return true; }
+  if (kv.tur === 'kirik' || kv.tur === 'rezerveKirik') { if (a.varyant == null) return false; const alan = kv.tur === 'kirik' ? 'kirikLok' : 'rezerveKirik';
+    if (alan === 'kirikLok' && !hedef.kirikLok && hedef.kirik && typeof hedef.kirik === 'object') hedef.kirikLok = { '': { ...hedef.kirik } };   /* eski lokasyonsuz kayıt */
+    const top = hedef[alan] && typeof hedef[alan] === 'object' ? hedef[alan] : {}; const m = { ...(top[kv.lok] || {}) }; if (v) m[kv.beden] = v; else delete m[kv.beden];
+    if (Object.keys(m).length) top[kv.lok] = m; else delete top[kv.lok]; hedef[alan] = top; return true; }   /* x.kirik izdüşümünü uygulama yeniden kurar (stokProjYukle) */
   if (a.lok == null) hedef.stok = v; else { hedef.loklar = hedef.loklar && typeof hedef.loklar === 'object' ? hedef.loklar : {}; hedef.loklar[a.lok] = v; }
   return true;
 }
@@ -136,7 +147,7 @@ export function ozetUygula(db, k, deger, dizin) {
 export function kayitTemizle(L, r) {
   const c = JSON.parse(JSON.stringify(r)); delete c._m;
   if (OZET_ALAN[L]) for (const f of Object.keys(OZET_ALAN[L])) delete c[f];
-  if (STOK_LISTE[L]) { delete c.stok; delete c.loklar; delete c.rezerve; if (Array.isArray(c.renkler)) c.renkler.forEach(x => { if (x && typeof x === 'object') { delete x.stok; delete x.loklar; delete x.rezerve; delete x.kirik; } }); }
+  if (STOK_LISTE[L]) { delete c.stok; delete c.loklar; delete c.rezerve; if (Array.isArray(c.renkler)) c.renkler.forEach(x => { if (x && typeof x === 'object') { delete x.stok; delete x.loklar; delete x.rezerve; delete x.kirik; delete x.kirikLok; delete x.rezerveKirik; } }); }
   return c;
 }
 // Gelen (temiz) kaydı yerel kayıtla birleştir: sayaç alanları YERELDEN korunur (onlar özet belgelerinden gelir)
@@ -147,7 +158,7 @@ export function kayitBirlestir(L, yerel, gelen) {
   if (yerel._m !== undefined) r._m = yerel._m;
   if (OZET_ALAN[L]) for (const f of Object.keys(OZET_ALAN[L])) if (yerel[f] !== undefined) r[f] = yerel[f];
   if (STOK_LISTE[L]) { for (const a of ['stok', 'loklar', 'rezerve']) if (yerel[a] !== undefined) r[a] = JSON.parse(JSON.stringify(yerel[a]));
-    const yr = renkler(yerel); renkler(r).forEach(x => { const e = yr.find(z => varyantKimligi(z) === varyantKimligi(x)); if (e) for (const a of ['stok', 'loklar', 'rezerve', 'kirik']) if (e[a] !== undefined) x[a] = JSON.parse(JSON.stringify(e[a])); }); }
+    const yr = renkler(yerel); renkler(r).forEach(x => { const e = yr.find(z => varyantKimligi(z) === varyantKimligi(x)); if (e) for (const a of ['stok', 'loklar', 'rezerve', 'kirik', 'kirikLok', 'rezerveKirik']) if (e[a] !== undefined) x[a] = JSON.parse(JSON.stringify(e[a])); }); }
   return r;
 }
 
@@ -232,8 +243,8 @@ export function anahtarAdi(k, adBul = () => null) {
 }
 
 // ---------- ROL / DOMEN (firestore.v2.rules ile AYNI tablo — biri değişirse öteki de değişmeli; test 40e sınar) ----------
-const DOMEN_TABLO = { stok: ['urunler', 'hammadde', 'malSiparis', 'malKat', 'transferler'], cari: ['cariler'], kasa: ['hesaplar', 'hareketler', 'ortakHarcama', 'gunSonu', 'poslar'],
-  satis: ['satislar', 'musSiparis', 'bekleyenPortal', 'islenenSiparis', 'kuponlar', 'stokBildirim'], cek: ['cekler'], uretim: ['isemirleri', 'maliyetler'], yonetim: ['rolAyar'] };
+const DOMEN_TABLO = { stok: ['urunler', 'hammadde', 'malSiparis', 'malKat', 'transferler', 'spBildirim'], cari: ['cariler'], kasa: ['hesaplar', 'hareketler', 'ortakHarcama', 'gunSonu', 'poslar'],
+  satis: ['satislar', 'musSiparis', 'bekleyenPortal', 'islenenSiparis', 'kuponlar', 'stokBildirim'], cek: ['cekler'], uretim: ['isemirleri', 'maliyetler', 'uretimPlan'], yonetim: ['rolAyar'] };
 export function domenBul(L) { for (const [d, l] of Object.entries(DOMEN_TABLO)) if (l.includes(L)) return d; return 'ayar'; }
 const OKU = { magaza: ['stok', 'cari', 'satis', 'ayar', 'yonetim'], depocu: ['stok', 'ayar', 'yonetim'], fasontakip: ['stok', 'uretim', 'ayar', 'yonetim'] };
 const YAZ = { magaza: ['stok', 'cari', 'satis', 'ayar'], depocu: ['stok'], fasontakip: ['uretim', 'ayar'] };
