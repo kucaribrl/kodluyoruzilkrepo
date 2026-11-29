@@ -232,7 +232,7 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
-## Ön sipariş onayı, özel üretim, kırık stok lokasyon bazlı, portal siparişi, teknik satış kimliği (v184–v185)
+## Ön sipariş onayı, özel üretim, kırık stok lokasyon bazlı, portal siparişi, teknik satış kimliği (v184–v186)
 **İş kararları:** stok gelince sistem KENDİLİĞİNDEN rezervasyon yapmaz; rezervasyon yalnız yönetici (admin) ya da ortak onayıyla. Mağaza sipariş
 açabilir, ayıramaz. Normal ön siparişte ödeme alınmaz, borç yazılmaz; yalnız teslim edilen kadar satış olur. Özel üretimde kapora (müşteri avansı).
 
@@ -282,11 +282,16 @@ yönetici onayıyla ayrılır. Çevrimdışı/eşzamanlı onayda sunucu reddeder
 kurallarda yalnız o müşteri + yönetici okur) artık AÇIK siparişlerini taşır (istenen / teslim / ayrılan, durum, tahmini; fiyat ve iç not yok);
 portal "Hesabım → 🕒 Bekleyen Siparişlerim" kısmi teslimi gösterir. Belge yönetici cihazından yazılır (sipariş değişince 0,8 sn içinde toplu).
 
-Teknik satış kimliği (Bulut 2): `Unix saniyesi × 2^21 + (oturuma özgü kriptografik rastgele başlangıç + sayaç) mod 2^21` — cihaz numarasına
-(1–99) dayanmaz, sayıdır (eski bağlantılar ve onclick çalışır), cihazda hep artar, 2106'ya kadar güvenli tamsayı. Çevrimdışı yeniden gönderimde
-kayıtla saklandığı için değişmez. Yine de çakışırsa sunucu `kimlikCakismasi` koduyla reddeder (öteki satışın üzerine yazılmaz) ve cihaz satışı
-YENİ kimlikle kayıpsız yeniden gönderir (`kimlikDuzeltme.eski` izi). Siparişe bağlı teslim / iade çakışırsa otomatik yazılmaz, kullanıcıya
-yeniden yapması söylenir. Eski (küçük) kimlikler, iade/iptal/düzeltme bağları, mağaza satış numarası sistemi değişmedi.
+Teknik satış kimliği (Bulut 2, v186): `(2026-01-01'den bu yana saat) × 2^33 + (oturuma özgü kriptografik rastgele başlangıç + sayaç) mod 2^33` —
+cihaz numarasına (1–99) dayanmaz, sayıdır (eski bağlantılar ve onclick çalışır), eski kimliklerden büyük, oturumda hep artar, 2145'e kadar güvenli
+tamsayı. Çevrimdışı yeniden gönderimde kayıtla saklandığı için değişmez. Yine de çakışırsa sunucu `kimlikCakismasi` koduyla reddeder (öteki satışın
+üzerine yazılmaz) ve cihaz satışı YENİ kimlikle kayıpsız yeniden gönderir (`kimlikDuzeltme.eski` izi). Siparişe bağlı teslim / iade çakışırsa otomatik
+yazılmaz, kullanıcıya yeniden yapması söylenir. Eski kimlikler (v185'te üretilenler dahil), iade/iptal/düzeltme bağları, mağaza satış numarası değişmedi.
+**v185 → v186 nedeni:** v185 formülü (saniye × 2^21) stres testinde (test 50 K1: 8 cihaz, saniyede ~170 bin kimlik) 1,2 milyon kimlikte ~100 bin tekrar
+verdi — gerçek satış hızında olası değildi ve sunucu katmanı kayıpsız düzeltiyordu, ama kimlik tek başına çakışmamalıydı. v186 formülüyle aynı test 0 tekrar.
+Aynı stres testi ikinci bir hata buldu: ZORLA onaylanan (eski "yine de onayla" yolu) portal siparişi sunucuda stok yüzünden reddedilip siparişe
+çevrildiğinde, reddedilen işlem geri alındığı için portal kaydı onay bekleyen listesine geri dönüyordu (ikinci kez onaylanabilirdi; v183'ten beri).
+v186'da siparişe çevirme portal kaydını listeden çıkarır ve işlendi olarak işaretler (test 50 P2; düzeltme geri alınınca kırmızı).
 
 Testler: **49** (CI, gerçek index.html, dört cihaz: iki yönetici + mağaza + ortak, sunucu denetimli bellek sunucusu + rol kuralı) — sonuç aşağıda
 (Testler bölümü). Güncellenen eski testler (davranış iş kararıyla değişti): **48** (normal ön siparişte ödeme yok, onay geçmişi zorunlu,
@@ -300,9 +305,10 @@ V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sa
   geçerliliği); dövizli ödeme satırının kuru (ör. USD ödeme × kur) satış anındaki cihaz kuruyla kaydedilir, sunucu kuru yeniden doğrulamaz;
   satır fiyatının liste fiyatına eşitliği denetlenmez (müşteriye özel fiyat iş kuralı); portal siparişi kuralı (0,5 TL yuvarlama, katalogda
   olmayan ürün) uygulamadaki gibi esnek.
-- Teknik kimlik (v185): yalnız SATIŞ kimliği çakışmaya dayanıklı; öteki kayıtlar (hareket, sipariş, transfer…) hâlâ sıra × 100 + cihaz no.
-  Bunlarda çakışma kayıt düzeyinde son yazan kazanır biçiminde kalır (sayaçlar/özet etkilenmez). Satışta çakışma olasılığı ≈ aynı saniyedeki
-  satış sayısı / 2 milyon; olursa sunucu reddeder, cihaz yeni kimlikle yeniden gönderir (siparişe bağlı teslim / iade hariç: kullanıcı yeniden yapar).
+- Teknik kimlik (v186): yalnız SATIŞ kimliği çakışmaya dayanıklı; öteki kayıtlar (hareket, sipariş, transfer…) hâlâ sıra × 100 + cihaz no.
+  Bunlarda çakışma kayıt düzeyinde son yazan kazanır biçiminde kalır (sayaçlar/özet etkilenmez). Satışta iki oturumun çakışma olasılığı ≈ o saatteki
+  kimlik sayıları toplamı / 8,6 milyar; olursa sunucu reddeder, cihaz yeni kimlikle yeniden gönderir (siparişe bağlı teslim / iade hariç: kullanıcı yeniden yapar).
+  Kesin (olasılıksız) tekillik için sunucudan çakışmasız cihaz numarası gerekir — sıradaki adımlarda.
 - Kırık parça: lokasyonu bilinmeyen eski stok yönetici aktarana kadar satılamaz (bilinçli). Bedenli satırda rezervasyon tek parça stoğundan
   yapılır; tam seriden ayırmak için önce "seri boz" gerekir. Rules katmanı K11/K12 korunumunu denetleyemez (yalnız lokasyon/rol); korunum güvenilir
   sunucu kipinde (`sunucuZorunlu`) kesin, yalnız kurallı kipte sonradan denetim belgesinde görünür.

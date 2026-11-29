@@ -1407,15 +1407,16 @@ window.addEventListener('online',()=>{if(canliAcik)toast('🌐 İnternet geldi �
 const CIHAZ_NO=(()=>{try{let n=+localStorage.getItem('iq_cihaz_no');if(!(n>=1&&n<=99)){n=1+Math.floor(Math.random()*99);localStorage.setItem('iq_cihaz_no',n)}return n}catch(e){return 1+Math.floor(Math.random()*99)}})();
 function nid(k,gercek){if(gercek!==false&&db.ornek)db.ornek=false;/* ilk KULLANICI kaydı → artık demo değil */if(k==='s'&&bulut2Aktif())return teknikId();if(db.seq[k]==null)db.seq[k]=1000;const sira=db.seq[k]++;
   const cokCihaz=(typeof canliAcik!=='undefined'&&canliAcik)||db.canliBulut;return cokCihaz?sira*100+CIHAZ_NO:sira}
-/* Bulut 2 TEKNİK SATIŞ KİMLİĞİ (v184): Unix SANİYESİ × 2^21 + (cihaz oturumuna özgü kriptografik rastgele başlangıç + sayaç) mod 2^21.
-   Cihaz numarasına (1–99; iki cihazda aynı çıkabilir) DAYANMAZ; aynı cihazda aynı saniyede 2 milyona kadar kimlik kendi aralarında çakışmaz,
-   iki cihazın aynı saniyede aynı kimliği üretme olasılığı ~ (o saniyedeki satış sayısı) / 2 milyon. Sayıdır (eski bağlantılar, onclick, iade/iptal/
-   düzeltme bağları aynen çalışır), cihazda hep artar, 2^53 sınırı 2106'ya kadar yeter. Çevrimdışı yeniden gönderimde kayıtla saklandığı için DEĞİŞMEZ.
-   Mağaza satış numarası (no) ayrıdır, sunucuda verilir. Yine de çakışırsa sunucu reddeder (K9 kimlik çakışması) ve satış yeni kimlikle kayıpsız
-   yeniden gönderilir (_b2KimlikCakisti). Eski kimlikler değişmez. */
+/* Bulut 2 TEKNİK SATIŞ KİMLİĞİ (v186): (2026-01-01'den bu yana geçen SAAT) × 2^33 + (cihaz oturumuna özgü kriptografik rastgele başlangıç + sayaç) mod 2^33.
+   Cihaz numarasına (1–99; iki cihazda aynı çıkabilir) DAYANMAZ. Bir oturumun kimlikleri o saat içinde 8,6 milyarlık aralıkta ardışıktır; iki oturumun
+   çakışma olasılığı ≈ (o saatteki iki oturumun kimlik sayısı toplamı) / 8,6 milyar (test 50 K1: 8 cihaz, saniyede ~175 bin kimlik, 1,2 milyon kimlik → 0).
+   v185'te saniye × 2^21 idi: aşırı hızda (cihaz başına saniyede binlerce) çakışıyordu. Sayıdır (eski bağlantılar, onclick, iade/iptal/düzeltme bağları
+   aynen çalışır), eski kimliklerden büyüktür (≥ 2^33), oturumda hep artar, 2^53 sınırı 2145'e kadar yeter. Çevrimdışı yeniden gönderimde kayıtla saklandığı
+   için DEĞİŞMEZ. Mağaza satış numarası (no) ayrıdır, sunucuda verilir. Yine de çakışırsa sunucu reddeder (K9 kimlik çakışması) ve satış yeni kimlikle
+   kayıpsız yeniden gönderilir (_b2KimlikCakisti). Eski kimlikler (v185 dahil) değişmez. */
 var _teknikSon=0,_teknikTuz=null,_teknikSay=0;
-function teknikId(){if(_teknikTuz==null){try{const a=new Uint32Array(1);crypto.getRandomValues(a);_teknikTuz=a[0]%2097152;}catch(e){_teknikTuz=Math.floor(Math.random()*2097152);}}
-  _teknikSay=((+_teknikSay||0)+1)%2097152;const id=Math.max(Math.floor(Date.now()/1000)*2097152+(_teknikTuz+_teknikSay)%2097152,(+_teknikSon||0)+1);_teknikSon=id;return id;}
+function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint32Array(2);crypto.getRandomValues(a);_teknikTuz=((a[0]%2)*4294967296+a[1])%B;}catch(e){_teknikTuz=Math.floor(Math.random()*B);}}
+  _teknikSay=((+_teknikSay||0)+1)%B;const saat=Math.floor((Date.now()-1767225600000)/3600000);const id=Math.max(saat*B+(_teknikTuz+_teknikSay)%B,(+_teknikSon||0)+1);_teknikSon=id;return id;}
 /* ============ ☁️ BULUT (Firebase) ============ */
 /* Yayına almak için kendi Firebase projenin bilgilerini buraya yapıştır.
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
@@ -1428,7 +1429,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-185'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-186'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -4789,6 +4790,7 @@ function _b2Reddedildi(op,r,p){
       const satirlar=_spKalemSatirlar(s.kalemler);
       if(!satirlar.length)return;const portal=s.kaynak==='portal';
       const o=_spYeni({tur:'on',mid:s.mid,mus:s.mus,lokId:s.lokId,pb:s.pb,satisKur:s.satisKur,iskonto:s.iskonto,vadeFarki:s.vadeFarki,kdv:s.kdv,kaynak:portal?'portal':'cevrimdisi',kaynakSatisId:s.id,...(s.portalId?{portalId:s.portalId}:{}),satirlar,not:(portal?'Portal siparişi #':'Çevrimdışı satış #')+s.id+' bağlanınca stok yetmedi'});
+      if(portal&&s.portalId!=null){const bp=(db.bekleyenPortal||[]).find(x=>x.id===s.portalId);if(bp){try{siparisIsle(bp)}catch(e){}db.bekleyenPortal=db.bekleyenPortal.filter(x=>x!==bp);}} /* reddedilen işlemle portal kaydı listeye geri dönmüştü → ikinci kez onaylanmasın */
       if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:(portal?'Portal siparişi #':'Çevrimdışı satış #')+s.id+' → ön sipariş #'+o.id});save();
       let odenmedi=false;(s.odemeler||[]).forEach(l=>{if(['Çek','Kredi Kartı'].includes(l.tur)){odenmedi=true;return;}const tl=+l._tl||(+l.tutar||0)*pbKur(l.pb),h=hesap(l._hesapId||l.hesapId)||db.hesaplar[0],m=cari(s.mid);
         if(tl>0&&h&&m){h.bakiye=(+h.bakiye||0)+tl;m.bakiye=(+m.bakiye||0)-tl;db.hareketler.push({id:nid('hr'),cariId:s.mid,tip:'tahsilat',tutar:tl,tur:l.tur||'Nakit',aciklama:'Çevrimdışı satış #'+s.id+' ödemesi (ön sipariş #'+o.id+')',tarih:Date.now(),hesapId:h.id,yon:'in'});

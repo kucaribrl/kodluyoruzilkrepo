@@ -19,7 +19,7 @@ Okuma açık kalır (inceleme ve gerekirse geri dönüş için).
 | # | Adım | Kim / nerede | Kontrol | Geri dönüş |
 |---|---|---|---|---|
 | 0 | **Yedek**: Ayarlar → yedek indir (her mağaza cihazında bir kez). İsteğe bağlı: Firestore dışa aktarma (Console → Firestore → Import/Export). | Sahip | Yedek dosyası bilgisayarda | — |
-| 1 | **Bütün cihazları v185'e güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-185` ya da sonrası). v185 öncesi cihaz mağaza rolünde rezervasyon dener → kural reddeder (veri bozulmaz, güncelleyin). | Her cihaz | Ayarlar'daki sürüm | — |
+| 1 | **Bütün cihazları v186'ya güncelle** (uygulamayı kapatıp aç; Ayarlar'da sürüm `2026.07.24-186` ya da sonrası). v185 öncesi cihaz mağaza rolünde rezervasyon dener → kural reddeder (veri bozulmaz, güncelleyin). | Her cihaz | Ayarlar'daki sürüm | — |
 | 2 | **Kuralları yayınla**: `firestore.v2.rules` içeriğini Console → Firestore → Rules'a yapıştır → Publish. Dizinler: `firestore.v2.indexes.json`. Bu dosya eski kuralların TAMAMINI içerir; `eskiKapali` işareti olmadığı sürece eski senkron aynen çalışır. | Sahip, Console | Uygulama eskisi gibi çalışıyor | Eski `firestore.rules` içeriğini yeniden yapıştır |
 | 3 | (Önerilen) **Sunucu katmanını yayınla**: `node functions/hazirla.mjs`, sonra `firebase deploy --only functions` (Blaze planı gerekir). Henüz `sunucuZorunlu` AÇMA. | Sahip, kendi bilgisayarı | Console → Functions'da `islemUygula`, `islemDenetle`, `mutabakat` | `firebase functions:delete …` |
 | 3b | **Eksi stok raporu** (v183): yönetici cihazında Satışlar → "⚠️ Eksi stok". Eski eksi stoklar taşınır ama yeni kuralda yalnız artırılabilir; gerçek sayımla düzeltin (silinmez, sıfırlanmaz). | Yönetici | Rapor boş ya da her satır incelendi | — |

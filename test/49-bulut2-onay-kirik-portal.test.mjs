@@ -265,7 +265,7 @@ const idler = await Promise.all([A, B].map(C => C.p.evaluate(() => { const L = [
 const hepsi = [...idler[0][0], ...idler[1][0]], tek = new Set(hepsi);
 const artan = idler.every(([L]) => L.every((v, i) => i === 0 || v > L[i - 1]));
 T('S22 teknik satış kimliği: iki cihazda aynı anda 1000 kimlik hepsi FARKLI, güvenli tamsayı, cihazda hep artan; Bulut 2\'de nid("s") cihaz numarasına (1–99) dayanmaz',
-  tek.size === hepsi.length && hepsi.every(Number.isSafeInteger) && artan && idler.every(([, n]) => n > 1e15), { n: tek.size });
+  tek.size === hepsi.length && hepsi.every(Number.isSafeInteger) && artan && idler.every(([, n]) => n >= 2 ** 33), { n: tek.size });
 /* ÇAKIŞMA (ikisi de çevrimdışıyken iki cihaz AYNI kimliği üretti — zorla): önce bağlanan A kabul edilir, B reddedilir → B'nin satışı YENİ kimlikle kayıpsız yeniden gönderilir */
 await A.p.evaluate(() => { transferForm(); trSatirEkle(9201, 'Sentetik Polo', 'Siyah', 4); $('tr-from').value = 'L-dep'; $('tr-to').value = 'L-ana'; transferKaydet(); }); await sakin(...H);
 await A.p.evaluate((id) => transferTeslim(id), await A.p.evaluate(() => db.transferler.slice(-1)[0].id)); await sakin(...H);

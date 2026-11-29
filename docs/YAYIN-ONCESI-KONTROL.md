@@ -68,11 +68,11 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 - ☐ Güvenilir sunucu kipi açıldıktan sonra yapılan ilk satışların numarası `M01-<yıl>-000001` biçiminde geldi (Ayarlar'dan değil, satış fişinde görünür).
   Mağaza önekleri (M01, M02 …) ilk satış sırasına göre kalıcı atanır; istenirse sahip `sayac/_onek` belgesinde Console'dan değiştirebilir (ilk satıştan ÖNCE).
 - ☐ Eski satışlar numarasız kalır (kendiliğinden numaralanmaz). Bağlantısız satışlar "⏳ geçici" görünür; bağlanınca kesin numara gelir.
-- ☐ (v185) Yeni satışların TEKNİK kimliği uzun sayıdır (ör. 3 7xx xxx xxx xxx xxx); ekranda müşteriye görünen numara mağaza numarasıdır.
+- ☐ (v186) Yeni satışların TEKNİK kimliği uzun sayıdır (2026–2027 için 14 hane); ekranda müşteriye görünen numara mağaza numarasıdır.
   Eski satış kimlikleri ve bağlantıları değişmez.
 
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-185` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-186` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)
