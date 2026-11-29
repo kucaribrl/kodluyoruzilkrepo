@@ -11,7 +11,12 @@ const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-preconditio
 // Gerçek projede gereken bileşik dizin: ozet (t ASC, z ASC) — firestore.v2.indexes.json
 // sunucu (isteğe bağlı): { url, token() } → işlemler GÜVENİLİR SUNUCU KATMANINA (functions/islemUygula) gönderilir; istemci doğrudan yazmaz.
 // Bu kipte SDK'nın yerel gecikme telafisi yoktur (yazım SDK'dan geçmez) → yerelTelafi=false: motor bekleyen işlemlerin etkisini kendisi ekler.
-export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, ozetTurleri = ['c', 'h', 'u', 'm'], listeSuzgec = {}, sayfa = 500, ortusme = 5000, sunucu = null }) {
+// SUNUCU ZORUNLU KİPİ GÜVENLİĞİ (v187):
+//  • İşlev yoksa / yayınlanmamışsa (HTTP 404) ya da ulaşılamıyorsa işlem 'gecici' (kod sunucuYok / ag) kalır: kuyrukta BEKLER, doğrudan Firestore'a
+//    ya da eski senkron yoluna ASLA yazılmaz, cihazdaki değişiklik geri alınmaz.
+//  • Doğrudan kipteki cihaz (bayrağı eski / okunamamış) kuraldan "izin yok" alırsa işletme belgesi yeniden okunur; sunucuZorunlu açıksa adaptör
+//    sunucuBul() ile sunucu kipine geçer ve işlem 'gecici' döner (reddedilip geri alınmaz) → motor aynı işlemi sunucuya gönderir.
+export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, ozetTurleri = ['c', 'h', 'u', 'm'], listeSuzgec = {}, sayfa = 500, ortusme = 5000, sunucu = null, sunucuBul = null, sunucuyaGecti = null }) {
   const kok = fs.collection('isletme').doc(iid);
   const islemRef = (id) => kok.collection('islemler').doc(id);
   const kayitBelge = (x, opId, m) => {
@@ -23,16 +28,25 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,
     cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null });
   async function sunucuUygula(op) {
+    const url = typeof sunucu.url === 'function' ? sunucu.url() : sunucu.url;
     let tok; try { tok = await sunucu.token(); } catch (e) { return { sonuc: 'gecici', kod: 'kimlik', mesaj: String(e && e.message || e) }; }
-    let r; try { r = await fetch(sunucu.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ data: { iid, op: opTemiz(op) } }) }); }
+    let r; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ data: { iid, op: opTemiz(op) } }) }); }
     catch (e) { return { sonuc: 'gecici', kod: 'ag', mesaj: 'sunucuya ulaşılamadı' }; }
     let j = {}; try { j = await r.json(); } catch (e) { /* gövde yok */ }
+    if (r.status === 404 || (j && j.error && ['NOT_FOUND', 'UNIMPLEMENTED'].includes(j.error.status) && !j.error.details)) return { sonuc: 'gecici', kod: 'sunucuYok', mesaj: 'sunucu işlevi (islemUygula) bulunamadı — yayınlanmamış olabilir; işlem cihazda bekletiliyor, doğrudan yazılmaz' };
     if (!r.ok) { const st = j && j.error && j.error.status; if (r.status >= 500 || !st || st === 'UNAVAILABLE' || st === 'DEADLINE_EXCEEDED') return { sonuc: 'gecici', kod: 'http ' + r.status }; return { sonuc: 'red', kod: st, mesaj: String(j.error.message || '').slice(0, 300) }; }
     const res = (j && j.result) || {}; if (res.sonuc === 'tamam' || res.sonuc === 'zaten') return { sonuc: res.sonuc };
     const tum = JSON.stringify(res.ihlal || res.bulgu || '');   /* kimlik çakışması kesilen metinde kaybolmasın: ayrı kodla bildirilir (uygulama satışı yeni kimlikle yeniden gönderir) */
     return { sonuc: 'red', kod: /kimlik çakışması/.test(tum) ? 'kimlikCakismasi' : (res.kod || 'sunucu'), mesaj: tum.slice(0, 300) }; }
   async function uygula(op) {
     if (sunucu) return sunucuUygula(op);
+    const r0 = await dogrudanUygula(op);
+    if (r0.sonuc === 'red' && r0.kod === 'permission-denied' && sunucuBul) { let zorunlu = false;
+      try { const d = await fs.collection('isletme').doc(iid).get({ source: 'server' }); zorunlu = !!(d.exists && d.data().sunucuZorunlu === true); } catch (e) { /* okunamadı: red olduğu gibi */ }
+      if (zorunlu) { const cfg = sunucuBul(); if (cfg) { sunucu = cfg; nesne.tur = 'sunucu'; nesne.yerelTelafi = false; nesne.yazimlariBekle = () => Promise.resolve(); try { sunucuyaGecti && sunucuyaGecti(); } catch (e) { /* uygulama */ }
+        return { sonuc: 'gecici', kod: 'sunucuZorunlu', mesaj: 'işletme güvenilir sunucu kipinde — işlem doğrudan yazılmadı, sunucuya gönderilecek' }; } } }
+    return r0; }
+  async function dogrudanUygula(op) {
     const b = fs.batch();
     b.set(islemRef(op.id), { id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
       aciklama: op.aciklama || '', lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar,
@@ -93,5 +107,6 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     const s = await q.get({ source: 'server' }); return s.docs.map(d => ({ id: d.id, etki: d.data().etki || {}, tarih: d.data().tarih, aciklama: d.data().aciklama, kul: d.data().kul })); }
   async function ozetOku({ anahtar } = {}) { if (anahtar) { const s = await kok.collection('ozet').doc(anahtar).get({ source: 'server' }); return s.exists ? { [anahtar]: +s.data().deger || 0 } : {}; }
     const s = await kok.collection('ozet').get({ source: 'server' }); const o = {}; s.docs.forEach(d => { const v = +d.data().deger || 0; if (v) o[d.id] = v; }); return o; }
-  return { tur: sunucu ? 'sunucu' : 'firestore', yerelTelafi: !sunucu, uygula, dinle, tumunuOku, varMi, bosMu, yazimlariBekle: sunucu ? () => Promise.resolve() : yazimlariBekle, yenidenOku, islemleriOku, ozetOku };
+  const nesne = { tur: sunucu ? 'sunucu' : 'firestore', yerelTelafi: !sunucu, uygula, dinle, tumunuOku, varMi, bosMu, yazimlariBekle: sunucu ? () => Promise.resolve() : yazimlariBekle, yenidenOku, islemleriOku, ozetOku };
+  return nesne;
 }

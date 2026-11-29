@@ -210,6 +210,31 @@ if (secili('F6')) { const { A, B } = await kur('admin2');
   T('F6 ikinci cihaz ürünü fotoğraf BAĞLANTISIYLA aldı', await B.p.evaluate(() => /^https?:/.test(db.urunler[0].foto || '')));
   await kapat(A, B); }
 
+// ================= F7 GÜVENİLİR SUNUCU KİPİ, işlev YAYINLANMAMIŞ (v187): işlem engellenir ama kaybolmaz; doğrudan / eski yola düşülmez =================
+if (secili('F7')) { const { A, B } = await kur('admin2');
+  const yok = U + '/islemUygula-yayinlanmamis';   /* sayfa sunucusu 404 döner = işlev yayınlanmamış */
+  const n0 = await say('islemler'), c0 = await ozetOku('c|9001|bakiye');
+  if (!(await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: true }))) throw new Error('bayrak yazılamadı');
+  /* A açıkken bayrak açıldı (cihazdaki bilgi ESKİ: doğrudan kip) */
+  await A.p.evaluate((u) => { window.__b2SunucuUrl = u; }, yok);
+  await tahsilat(A, 9001, 30); let dA = null; for (let i = 0; i < 60; i++) { await bekle(200); dA = await durum(A); if (dA.k.some(k => /sunucuYok/.test(k))) break; }
+  await bekle(1500); dA = await durum(A);
+  const gA = await A.p.evaluate(() => ({ kip: _b2.sunucuKipi, yerel: localStorage.getItem('iq_b2_sunucu'), c: db.cariler.find(x => x.id === 9001).bakiye, eski: window.__eskiYazim, tost: ($('toast') || {}).textContent }));
+  T('F7 bayrağı ESKİ cihaz: doğrudan yazma kuralca reddedildi → cihaz işletme belgesini okuyup SUNUCU KİPİNE geçti; işlem REDDEDİLMEDİ (bekliyor, "sunucuYok")',
+    dA.b === 1 && dA.r === 0 && dA.k.some(k => /sunucuYok/.test(k)) && gA.kip === true && gA.yerel === '1', { dA, gA });
+  T('F7 işlev yokken HİÇBİR şey yazılmadı (işlem, özet; eski belgeler dahil) ve cihazdaki tahsilat GERİ ALINMADI (bekliyor); kullanıcı uyarıldı',
+    await say('islemler') === n0 && await ozetOku('c|9001|bakiye') === c0 && gA.c === c0 / 100 - 30 && gA.eski === 0 && /BEKLETİLİYOR/.test(gA.tost || ''), { n: await say('islemler') - n0, c: await ozetOku('c|9001|bakiye'), gA });
+  /* B: açılışta bayrağı okur (sunucu kipi) — işlev yok */
+  await kapat(B); const B2 = await uygulama('admin2', { no: 23 }); await B2.p.evaluate((u) => { window.__b2SunucuUrl = u; }, yok); await bekle(800);
+  const c2 = await ozetOku('c|9002|bakiye'); await tahsilat(B2, 9002, 20); await bekle(3000); const dB = await durum(B2), kipB = await B2.p.evaluate(() => _b2.sunucuKipi);
+  T('F7 açılışta bayrağı okuyan cihaz doğrudan SUNUCU kipinde; işlev yokken işlem bekliyor, reddedilmedi, hiçbir şey yazılmadı', kipB === true && dB.b === 1 && dB.r === 0 && await say('islemler') === n0 && await ozetOku('c|9002|bakiye') === c2, { dB, kipB });
+  /* doğrudan yazma denemesi (uygulamayı atlayarak SDK ile) */
+  const dog = await B2.p.evaluate(() => firebase.firestore().collection('isletme').doc('iqbasics').collection('islemler').doc('dogrudan-deneme').set({ id: 'dogrudan-deneme' }).then(() => 'izin', e => e.code));
+  T('F7 SDK ile doğrudan işlem yazma girişimi REDDEDİLDİ (permission-denied)', dog === 'permission-denied', dog);
+  /* bayrak kapanınca (sahip kararı) bekleyen işlemler kaybolmadan gider: cihazlar işlev adresi yerine doğrudan yolu ancak yeniden açılışta seçer */
+  await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
+  await kapat(A, B2); }
+
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));

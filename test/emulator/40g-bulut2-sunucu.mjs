@@ -323,6 +323,14 @@ const opG = (id, tur, etki, kayitlar) => ({ id, grup: 'g', parca: 1, parcaSayisi
   const kt = { id: 'kt-g12', tip: 'kirikTransfer', tarih: Date.now(), fromLok: 'L-dep', toLok: 'L-ana', uid: 9201, urun: 'x', renk: 'Siyah', rid, satirlar: [{ beden: 'S', adet: 2, teslim: 0 }], durum: 'yolda' };
   const rt = await ham(S1, opG('i-kt-' + Date.now(), 'transfer', { [k('L-ana~K:S')]: 2000 }, [{ L: 'kirikTransfer', id: 'kt-g12', j: JSON.stringify(kt), o: null }]));
   T('G12 sahte beden transferi (kaynaktan düşmeden hedefe parça) → K12 RED, hiçbir şey yazılmadı', rt && rt.sonuc === 'red' && /K12/.test(rt.mesaj || '') && !(await kayitVar('kirikTransfer', 'kt-g12')) && await ozetOku(k('L-ana~K:S')) === 0, rt); }
+// ================= G13 v187: işlev ULAŞILAMAZ / YAYINLANMAMIŞ → işlem bekler (doğrudan yazılmaz, reddedilmez); işlev gelince BİR KEZ uygulanır =================
+{ const gercekUrl = await S2.p.evaluate(() => window.__b2SunucuUrl); const n0 = (await islemIdleri()).length, c0 = await ozetOku('c|9002|bakiye');
+  await S2.p.evaluate((u) => { window.__b2SunucuUrl = u; }, U + '/islemUygula-yayinlanmamis');
+  await tahsilat(S2, 9002, 15); await bekle(3000); const d1 = await S2.p.evaluate(() => { const d = _b2.m.durum(); return { b: d.bekleyen, r: d.reddedilen, k: d.kuyruk.map(x => x.hata || '') }; });
+  T('G13 işlev yayınlanmamışken (404) tahsilat BEKLİYOR ("sunucuYok"), reddedilmedi; sunucuda işlem / bakiye değişmedi', d1.b === 1 && d1.r === 0 && d1.k.some(h => /sunucuYok/.test(h)) && (await islemIdleri()).length === n0 && await ozetOku('c|9002|bakiye') === c0, d1);
+  await S2.p.evaluate((u) => { window.__b2SunucuUrl = u; _b2.m.yenidenDene(); }, gercekUrl); await sakin(S1, S2); await bekle(1000);
+  const d2 = await S2.p.evaluate(() => { const d = _b2.m.durum(); return { b: d.bekleyen, r: d.reddedilen }; });
+  T('G13 işlev gelince bekleyen tahsilat sunucu denetiminden geçip BİR KEZ uygulandı (cari −15, 1 işlem); kuyruk boş', d2.b === 0 && d2.r === 0 && (await islemIdleri()).length === n0 + 1 && await ozetOku('c|9002|bakiye') === c0 - 1500, { d2, c: await ozetOku('c|9002|bakiye') - c0 }); }
 await kapat(S1, F1, S2);
 await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 

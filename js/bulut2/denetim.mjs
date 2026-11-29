@@ -11,8 +11,9 @@
 //  K4 tür     : türün dokunamayacağı anahtar (ör. üretimde kasa) ya da açıklanamayan fark.
 //  K9 satış   : satır / toplam / ödeme tutarlılığı (her yerde) + önceki halle satış etkisi (yeni, düzeltme, iptal, geri alma, taksit, iade,
 //               iade geri alma; cari, kesik, kasa, stok, çek/POS, kasa hareketi) ve eşzamanlı değişiklik / kimlik çakışması (yalnız sunucuda). satis.mjs
+//  K13 kimlik : satış dışı listelerde yeni sanılan kaydın kimliği sunucuda başka kayda aitse RED (yalnız sunucuda).
 //  K10 sipariş: bekleyen sipariş yapısı, durum geçişleri, rezerve kovası, teslim = bağlı satış, ön ödeme = bağlı tahsilat. siparis.mjs
-import { anahtarCoz, parca, kovaCoz, kovaYaz } from './cekirdek.mjs';
+import { anahtarCoz, parca, kovaCoz, kovaYaz, ozetle } from './cekirdek.mjs';
 import { satisDenetle, seriIcerik } from './satis.mjs';
 import { siparisDenetle } from './siparis.mjs';
 
@@ -160,6 +161,14 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
         zorunlu.add(key(t.fromLok, z.beden)); zorunlu.add(key(t.toLok, z.beden)); }); }
     const yalniz = !kay.transferler && !kay.satislar && !kay.isemirleri;   /* yalnız kırık transferi taşıyan işlem başka stok anahtarına dokunamaz */
     for (const k of new Set([...Object.keys(b), ...zorunlu, ...(yalniz ? Object.keys(etki).filter(k => k[0] === 'u') : [])])) if ((b[k] || 0) !== (etki[k] || 0)) bulgu.push({ kontrol: ad, anahtar: k, beklenen: b[k] || 0, gercek: etki[k] || 0 }); }
+
+  // ---- K13 kimlik çakışması (satış dışı bütün listeler; satış K9'da): cihazın YENİ sandığı kayıt (o: null) sunucuda BAŞKA içerikle varsa ----
+  //   iki cihaz aynı kimliği üretmiş demektir → öteki kaydın üzerine yazılmaz (eskiden son yazan kazanırdı). Aynı içerik (tekrar gönderim) sorun değil.
+  //   Yalnız sunucuda (önceki sürüm bilgisi bul.onceHash) çalışır.
+  if (bul.onceHash) { const ad = 'K13 kimlik çakışması'; kontrol.push(ad);
+    for (const x of kayitlar || []) { if (x.L === 'satislar' || x.o !== null || x.j == null) continue; const g = [].concat(bul.onceHash(x.L, x.id) || []); if (!g.length) continue;
+      if (g.includes(x.h || ozetle(x.j))) continue;
+      bulgu.push({ kontrol: ad, anahtar: x.L + '/' + x.id, beklenen: 'yeni kayıt', gercek: 'sunucuda başka kayıt', not: 'bu kayıt kimliği sunucuda BAŞKA bir kayda ait (kimlik çakışması) — üzerine yazılmaz' }); } }
 
   // ---- K6 ortak harcama: harcama kaydı tutarı = kasa çıkışı ----
   if (tur === 'ortakHarcama') { const b = {}; for (const o of liste('ortakHarcama')) if (o.hesapId != null) ekle(b, `h|${parca(o.hesapId)}|bakiye`, -kurus(o.tutar)); karsilastir('K6 ortak harcama = kasa çıkışı', b, k => k[0] === 'h'); }

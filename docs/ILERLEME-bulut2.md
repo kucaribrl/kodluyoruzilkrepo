@@ -25,18 +25,16 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v186 — kayıt 8327fcf)
+## Testler (son sonuç, v187)
 - CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
   44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 60/60 ·
-  49 onay/kırık/portal/teknik kimlik 39/39 · **50 stres 16/16** (yeni).
-- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek), 8327fcf üzerinde: 40e kurallar 77/77 · 40f gerçek uygulama 21/21 · 40g Cloud Functions 39/39.
+  49 onay/kırık/portal/teknik kimlik 39/39 · 50 stres 16/16 · **51 satış dışı kimlik stresi 14/14** (yeni).
+- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 81/81 (V37 yeni) · 40f gerçek uygulama 25/25 (F7 yeni) ·
+  40g Cloud Functions 41/41 (G13 yeni) · **40h portal iki müşteri cihazı 20/20** (yeni) · **40i kırık stok geçiş provası 20/20** (yeni).
 - Eski paket 01–39: hepsi geçti; 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti.
-- Stres (50): 8 cihaz aynı cihaz numarasıyla 1 200 000 teknik kimlik (≈ 165 bin/sn) → 0 tekrar (v185 formülü aynı testte ≈ 100 bin tekrar);
-  4 cihaz 120 eşzamanlı satış (ikisi çevrimdışı) → sunucuda tam 120; zorla çakıştırılmış 6 kimlik → 12 satışın hepsi, üzerine yazma yok;
-  portal dürüst / zorla / eşzamanlı onay → hiçbir stok anahtarı eksiye düşmedi; 60 rastgele kırık işlemde seri × 4 + parça + yoldaki toplam korundu.
-- Ölçüm (49 P1): onay / geri al ≤ 6 belge yazımı, stok geldi bildirimi ≤ 3, seri dönüşümü ≤ 7, beden transferi ≤ 5, portal → sipariş ≤ 6
-  (hepsi ≈ 1–2,5 KB; bütün ürün / sipariş taranmaz). 1000 açık siparişte onay ekranı gruplaması ≈ 1–2 ms, müşteri portal belgesi en çok 30 sipariş.
-  44: save() Bulut 2 açık ortanca ≈ 140 ms, kapalı ≈ 100 ms (bu makinede; v183'teki 110 / 66 ms başka koşuydu).
+- Önceki sürüm sonuçları (v186): 50 stres 16/16 — 8 cihaz aynı cihaz numarasıyla 1 200 000 teknik kimlik → 0 tekrar; portal dürüst / zorla /
+  eşzamanlı onay → eksi stok yok; 60 rastgele kırık işlemde korunum.
+- Ölçüm (49 P1): onay / geri al ≤ 6 belge yazımı, stok geldi bildirimi ≤ 3, seri dönüşümü ≤ 7, beden transferi ≤ 5, portal → sipariş ≤ 6.
 
 ## Uygulamaya bağlama (index.html v176)
 - Cihaz bayrağı `iq_bulutMimari=2`; yönetici "Bütün cihazları Bulut 2'ye geçir" (Ayarlar → Canlı Bulut) → yedek alınır, eski ayar belgesine
@@ -233,6 +231,37 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Güvenilirlik: çakışmasız kimlikler, sunucu zorunlu kipi, portal uçtan uca, kırık stok geçiş provası (v187)
+Yeni ticari özellik YOK; hedef güvenilirlik ve gerçek işletme testine hazırlık.
+
+1. **Satış dışı kayıt kimlikleri** (`nid`): Bulut 2'de ürün dışındaki bütün yeni kayıtlar (sipariş `ms`, kasa/cari hareketi `hr`, çek, cari, hesap,
+   beden transferi, plan, portal kaydı…) satışla aynı teknik kimliği alır (saat × 2^33 + oturum tuzu + sayaç); transfer kimliği `'T' + teknik kimlik (36 tabanı)`.
+   Ürün kimliği hariç (barkod ürün kimliğinden türetilir; ürün yalnız yönetici açar). Eski kayıtlar ve Bulut 2 kapalı kip değişmedi.
+   **K13** (`denetim.mjs`, yalnız sunucu): cihazın "yeni" sandığı kayıt (`o: null`) sunucuda BAŞKA içerikle varsa RED — eskiden cari kartı, çek gibi
+   başka denetimin bakmadığı kayıtlarda son yazan kazanırdı. Aynı içerikle tekrar sorun değil. Satış dışı çakışmada işlem atılmaz: kuyrukta "reddedildi"
+   kalır, kaydın içeriği cihazda saklanır (`iq_b2_cakisan`), kullanıcı uyarılır (satışta v185'teki gibi otomatik yeni kimlik).
+2. **Güvenilir sunucu kipi** (`sunucuZorunlu`): işlev yoksa / yayınlanmamışsa (HTTP 404) işlem `sunucuYok` koduyla BEKLER — doğrudan Firestore'a ya da
+   eski senkron yoluna yazılmaz, cihazdaki değişiklik geri alınmaz, kullanıcıya "işlemler bekletiliyor" denir; işlev gelince bir kez uygulanır.
+   Bayrağı eski / okunamamış cihaz doğrudan yazmayı dener → kural reddeder → adaptör işletme belgesini yeniden okur, sunucu kipine geçer, işlem
+   kaybolmadan sunucuya gider (eskiden "reddedildi" olup cihazdaki değişiklik geri alınıyordu). Kurallar: sunucu kipi açıkken eski 8 belgeye de
+   yazılamaz (`eskiAcik` artık `sunucuZorunlu`'yu da sayar; yalnız sıkılaştırma). Motor sıralı gönderimi çalışırken değişen kipe uyar.
+   Emülatörde (40f F7) bulunan ve düzeltilen hata: kural reddi anında SDK iyimser yazımı geri çektiği için kip değişimi sırasında cihazda tahsilat
+   "geri alınmış" görünüyordu (işlem kuyrukta duruyordu ama kullanıcı yeniden girerse çift kayıt riski). Artık sunucu kipine geçilince motor
+   (`sunucuKipineGecildi`) bekleyen işlemlerin kayıtlarını geri yazar ve özetleri sunucudan okuyup bekleyen farkı ekler.
+3. **Müşteri portalı**: müşterinin özel belgesi (`musteri_veri`) canlı dinlenir — yönetici siparişi onaylayınca / teslim edince / iptal edince müşteri
+   "Hesabım"ı yenilemeden görür. Bulunan ve düzeltilen hatalar: (a) Bulut 2'de yönetici cihazı portal siparişlerini otomatik dinlemiyordu (yalnız eski
+   senkronda ya da Portal ekranı açılınca) → admin cihazında Bulut 2 açılışında başlar; (b) portal siparişinin cari eşlemesi geç gelince Bulut 2
+   eşitlemesi kaydı değiştirmiş oluyor, eşleme kayboluyordu → güncel kayda yazılır; (c) müşteri belgesi yalnız müşteri kartında `bulutUid` varsa
+   yazılıyordu → "Bulut Kullanıcıları"ndan bağlanan hesap (`kullanicilar.cariId`) da bulunur; (d) sipariş iptali ve kapora işlemleri müşteri
+   belgesini güncellemiyordu → günceller.
+4. **Lokasyonsuz eski kırık stok geçişi**: "✂️ Kırık stok" → "📋 Geçiş: bilinmeyen" ekranı — her ürün/renk için fiili sayım lokasyon × beden girilir,
+   tek işlemde aktarılır (`kirikAktar`, K11). Plan önce bütünüyle denetlenir (lokasyon geçerli, adet tam sayı ≥ 0, beden geçerli, toplam ≤ bilinmeyen);
+   hatalıysa HİÇBİR şey değişmez. Tahmin yok: tek aktarım formunda lokasyon seçili gelmez, adetler 0 gelir. Girilmeyen kalan bilinmeyende kalır.
+   Emülatör provası: `test/emulator/40i` (P0–P6).
+
+Testler: **51** (CI) kimlik stresi; **40h** portal iki müşteri cihazı; **40i** kırık stok geçiş provası; 40e **V37**; 40f **F7**; 40g **G13**.
+Kanıt (düzeltme geri alınınca kırmızı): K13 → 51 I2 (2 test); müşteri belgesi canlı dinleyicisi → 40h H1, H3, H4 (4 test).
+
 ## Ön sipariş onayı, özel üretim, kırık stok lokasyon bazlı, portal siparişi, teknik satış kimliği (v184–v186)
 **İş kararları:** stok gelince sistem KENDİLİĞİNDEN rezervasyon yapmaz; rezervasyon yalnız yönetici (admin) ya da ortak onayıyla. Mağaza sipariş
 açabilir, ayıramaz. Normal ön siparişte ödeme alınmaz, borç yazılmaz; yalnız teslim edilen kadar satış olur. Özel üretimde kapora (müşteri avansı).
@@ -306,15 +335,17 @@ V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sa
   geçerliliği); dövizli ödeme satırının kuru (ör. USD ödeme × kur) satış anındaki cihaz kuruyla kaydedilir, sunucu kuru yeniden doğrulamaz;
   satır fiyatının liste fiyatına eşitliği denetlenmez (müşteriye özel fiyat iş kuralı); portal siparişi kuralı (0,5 TL yuvarlama, katalogda
   olmayan ürün) uygulamadaki gibi esnek.
-- Teknik kimlik (v186): yalnız SATIŞ kimliği çakışmaya dayanıklı; öteki kayıtlar (hareket, sipariş, transfer…) hâlâ sıra × 100 + cihaz no.
-  Bunlarda çakışma kayıt düzeyinde son yazan kazanır biçiminde kalır (sayaçlar/özet etkilenmez). Satışta iki oturumun çakışma olasılığı ≈ o saatteki
-  kimlik sayıları toplamı / 8,6 milyar; olursa sunucu reddeder, cihaz yeni kimlikle yeniden gönderir (siparişe bağlı teslim / iade hariç: kullanıcı yeniden yapar).
-  Kesin (olasılıksız) tekillik için sunucudan çakışmasız cihaz numarası gerekir — sıradaki adımlarda.
+- Teknik kimlik (v187): satış ve ürün dışındaki bütün yeni kayıtlar teknik kimlikli; çakışma olasılığı ≈ o saatteki kimlik sayıları / 8,6 milyar.
+  Olursa sunucu reddeder (satış K9, öteki K13): satış yeni kimlikle kayıpsız gider; öteki kayıt otomatik yazılmaz — kullanıcı yeniden yapar (içeriği
+  cihazda saklı). Ürün kimliği hâlâ sıra × 100 + cihaz no (yalnız yönetici açar; barkod kimlikten türetilir). Kesin (olasılıksız) tekillik için
+  sunucudan cihaz numarası gerekir. K13 yalnız güvenilir sunucu kipinde (`sunucuZorunlu`) ya da sunucu denetiminde kesin; yalnız kurallı kipte
+  kurallar içerik karşılaştıramaz.
 - Kırık parça: lokasyonu bilinmeyen eski stok yönetici aktarana kadar satılamaz (bilinçli). Bedenli satırda rezervasyon tek parça stoğundan
   yapılır; tam seriden ayırmak için önce "seri boz" gerekir. Rules katmanı K11/K12 korunumunu denetleyemez (yalnız lokasyon/rol); korunum güvenilir
   sunucu kipinde (`sunucuZorunlu`) kesin, yalnız kurallı kipte sonradan denetim belgesinde görünür.
 - Portal müşteri belgesi (`musteri_veri`) yalnız YÖNETİCİ (admin) cihazından yazılabilir (eski kural); ortak/mağaza onayladığında belge ilk
-  admin işleminde ya da "Yayınla"da güncellenir. Portal ekranı testi gerçek ekran çizimiyle (49 S21), Firestore'dan okuma emülatörde ayrıca sınanmadı.
+  admin işleminde ya da "Yayınla"da güncellenir. Portal siparişlerini de yalnız admin cihazı dinler (kural). İki müşteri cihazıyla uçtan uca:
+  emülatör 40h (gerçek Auth + kurallar); gerçek Firebase'de denenmedi.
 - Satış düzeltmesinde stok yetmezse sipariş bölünmez, kaydedilmez (fazla adet için ayrı sipariş).
 - Satış numarası ve çevrimdışı satışın sunucuda siparişe çevrilmesi güvenilir sunucu kipini (`sunucuZorunlu`, Blaze) gerektirir; yalnız kurallarla
   çalışan kipte satışlar numarasız kalır, stok kuralı yine geçerlidir (red → cihaz yine siparişe çevirir).
@@ -324,5 +355,5 @@ V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sa
 
 ## Sıradaki adımlar
 1. Canlıya geçmeden önce (SAHİP yapar): `docs/YAYIN-ONCESI-KONTROL.md` → `docs/GECIS-PLANI-bulut2.md`.
-2. Öteki kayıt türlerinde (hareket, sipariş) de çakışmaya dayanıklı teknik kimlik (satışta v185'te yapıldı).
+2. Sunucudan çakışmasız cihaz numarası (teknik kimlik tekilliğini olasılıktan kesinliğe çevirir; ürün kimliği dahil).
 3. Eski senkron kodunun uygulamadan kaldırılması (bütün cihazlar geçip eski yollar kapandıktan sonra, ayrı onaylı iş).

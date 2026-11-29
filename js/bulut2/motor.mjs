@@ -70,8 +70,9 @@ export function motorOlustur(o) {
   // Güvenilir sunucu kipinde (adaptör kendi gecikme telafisini yapmaz) işlemler SIRAYLA gönderilir: sunucu her işlemi kayıtların ÖNCEKİ
   // haliyle denetler (K7/K9); aynı satışın / iş emrinin ardışık iki değişikliği ters sırayla ulaşırsa ikincisi haksız reddedilirdi.
   // SDK kipinde Firestore yazımları zaten sırayla gider.
-  const sirali = adaptor.yerelTelafi === false;
+  const sirali_ = () => adaptor.yerelTelafi === false;   /* adaptör çalışırken sunucu kipine geçebilir (v187) → her gönderimde yeniden bakılır */
   async function gonder(op) {
+    const sirali = sirali_();
     if (sirali && kuyruk.includes(op)) { if (gonderiliyor.size) return; const ilk = kuyruk.find(x => x.durum === 'bekliyor'); if (!ilk) return; op = ilk; }   /* kuyruk dışı (doğrudan) gönderim sıraya girmez */
     if (kapali || gonderiliyor.has(op.id)) return; gonderiliyor.add(op.id); op.durum = 'gonderiliyor'; op.deneme = (op.deneme || 0) + 1; kaydetErtele(); bildir();
     let r; try { r = await adaptor.uygula(op); } catch (e) { r = { sonuc: 'gecici', kod: e && e.code, mesaj: String(e && e.message || e) }; }
@@ -169,6 +170,18 @@ export function motorOlustur(o) {
   // ---- 5) DOĞRULA: hareketler (işlemler) ↔ özet ----
   async function dogrulaSunucu(dogrulaFn) { const [islemler, ozet] = await Promise.all([adaptor.islemleriOku(), adaptor.ozetOku()]); return dogrulaFn(islemler, ozet); }
 
-  return { yakala, gonder, gelen, baslat, yenidenDene, vazgec, durum: ozetDurum, dinle: (f) => { dinleyenler.add(f); return () => dinleyenler.delete(f); }, dogrulaSunucu,
+  // Adaptör çalışırken DOĞRUDAN kipten SUNUCU kipine geçti (v187): kural reddiyle SDK iyimser yazımı geri çekmiş, o sırada telafi kapalı olduğundan
+  // bekleyen işlemlerin kayıtları / etkileri yerelden silinmiş olabilir. Bekleyen işlemlerin kayıtları geri yazılır (taban da o sürüme → ikinci kez
+  // yakalanmaz), özetler SUNUCUDAN okunup bekleyen farklar eklenir (geri çekme olayı önce de sonra da gelse doğru değer). Kullanıcı işlemi kaybolmuş sanmaz.
+  async function sunucuKipineGecildi() { const bekl = kuyruk.filter(o => o.durum === 'bekliyor' || o.durum === 'gonderiliyor'); if (!bekl.length || kapali || !taban) return;
+    const db = dbAl(), degisen = new Set();
+    for (const o of bekl) for (const x of o.kayitlar) { const liste = db[x.L] = Array.isArray(db[x.L]) ? db[x.L] : []; const i = liste.findIndex(r => r && String(r.id) === String(x.id));
+      const idl = onbellek && onbellek.idler && onbellek.idler[x.L];
+      if (x.j == null) { if (i >= 0) liste.splice(i, 1); tKayit(x.L, x.id, null); if (idl) idl.delete(String(x.id)); degisen.add(x.L); continue; }
+      const r = kayitBirlestir(x.L, i >= 0 ? liste[i] : null, JSON.parse(x.j)); if (i >= 0) liste[i] = r; else liste.push(r); tKayit(x.L, x.id, x.h || ozetle(x.j)); if (idl) idl.add(String(x.id)); degisen.add(x.L); }
+    if (onbellek) onbellek.harita.clear();
+    for (const o of bekl) { try { const p = await adaptor.yenidenOku({ ...o, kayitlar: [], skalerler: [] }); gelen({ ozet: p.ozet, kayit: [], skaler: [] }); } catch (e) { /* çevrimdışı: sıradaki dinleyici olayı telafiyle uygular */ } }
+    if (degisen.size && kancalar.uygulandi) kancalar.uygulandi([...degisen]); kaydetErtele(); bildir(); }
+  return { yakala, gonder, gelen, baslat, yenidenDene, vazgec, sunucuKipineGecildi, durum: ozetDurum, dinle: (f) => { dinleyenler.add(f); return () => dinleyenler.delete(f); }, dogrulaSunucu,
     _ic: { get taban() { return taban; }, get kuyruk() { return kuyruk; }, bekleyenOzet } };
 }

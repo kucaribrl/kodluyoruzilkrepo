@@ -55,6 +55,15 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   "❓ Bilinmeyen" kovaya geçer (satılamaz). **ENGEL değil ama yapılmalı:** Satışlar → 🕒 Bekleyen Siparişler → "✂️ Kırık stok" ekranında her
   "Bilinmeyen" satırı fiilen sayılıp yönetici tarafından doğru lokasyona aktarıldı ("lokasyona aktar"); kalan satır yok.
 
+## 6d. Güvenilir sunucu kipi ve geçiş provası (v187)
+- ☐ **ENGEL (sunucu kipi açılacaksa)** `sunucuZorunlu` açılmadan ÖNCE işlevler yayınlanmış ve bir yönetici cihazında bir tahsilat sunucudan
+  geçmiş olmalı. İşlev yokken bayrak açılırsa işlemler cihazlarda BEKLER (kaybolmaz, yazılmaz) ve "⛔ Güvenilir sunucu işlevi bulunamadı" uyarısı çıkar —
+  bu güvenli ama işletmeyi durdurur. Geri dönüş: bayrağı kapat; bekleyen işlemler cihazlar yeniden açılınca doğrudan yoldan gider.
+- ☐ Sunucu kipi açıkken eski 8 belgeli senkrona da yazılamaz (kurallar). Eski sürüm cihaz kalmadığından emin olun.
+- ☐ Kırık stok geçiş provası emülatörde gerçek verinin yedeğiyle yapıldı (`test/emulator/40i` sentetik veriyle; gerçek yedekle aynı adımlar:
+  yükle → "Geçiş: bilinmeyen" → sayım gir → toplamlar korunuyor mu). Gerçek veride geçiş yalnız fiili sayımla yapılır.
+- ☐ Portal: müşteri "Hesabım" ekranı canlı güncellenir; yönetici (admin) cihazı açık olmalı (portal siparişlerini ve müşteri belgesini admin yazar).
+
 ## 6a. Ön sipariş onayı ve sipariş türleri (v184)
 - ☐ Personele anlatıldı: **stok gelince sistem kendiliğinden ayırmaz**; "🔔 stok geldi" bildirimi gelir, ayırmayı yalnız yönetici / ortak
   "✅ Ön Sipariş Onayları" ekranından yapar (kısmi / tam, ertele, reddet, geri al; geçmiş tutulur). Mağaza sipariş açar ama ayıramaz.
@@ -72,7 +81,7 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   Eski satış kimlikleri ve bağlantıları değişmez.
 
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-186` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-187` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)

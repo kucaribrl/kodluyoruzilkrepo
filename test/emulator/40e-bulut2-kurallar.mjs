@@ -304,6 +304,15 @@ if (secili('E10')) { if (!(await temizle())) throw new Error('temizlenemedi'); a
   T('V30 eskiKapali=true iken Bulut 2 işlemleri ÇALIŞMAYA devam eder (tahsilat 1 işlem, bakiye −25)', await say('islemler') === n0 + 1 && await ozetOku('c|9001|bakiye') === b0 - 2500 && await bak(A, () => m.durum().reddedilen) === 0);
   await sunucuYaz('isletme/iqbasics', { eskiKapali: false });
   T('V30 bayrak kapatılınca (sahip geri dönüş kararı) eski yol yeniden yazılabilir', await dene(A, eskiYaz('cari')) === 'izin');
+  /* v187: güvenilir sunucu kipi — sunucu denetimi zorunluyken ne Bulut 2 işlemi doğrudan yazılır ne de eski (denetimsiz) belgelere yazılır */
+  if (!(await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: true }))) throw new Error('bayrak yazılamadı');
+  const s37 = {}; for (const d of ['stok', 'cari', 'satis', 'kasa', 'cek', 'uretim', 'ayar', 'yonetim', 'baska']) s37[d] = await dene(A, eskiYaz(d));
+  T('V37 sunucuZorunlu=true (eskiKapali kapalıyken bile): YÖNETİCİ dahil eski belgelerin HİÇBİRİNE yazılamaz; mağaza da yazamaz', Object.values(s37).every(x => x === 'red') && await dene(M, eskiYaz('stok')) === 'red', s37);
+  const n1 = await say('islemler'), b1 = await ozetOku('c|9001|bakiye'); await A.p.evaluate(() => is.tahsilat(9001, 9101, 25)); await bekleKosul(() => A.p.evaluate(() => m.durum().bekleyen === 0)); await bekle(500);
+  T('V37 sunucuZorunlu=true: yönetici istemcisi Bulut 2 işlemini DOĞRUDAN yazamaz (kural reddi) — işlem, özet, kayıt hiçbiri yazılmadı', await say('islemler') === n1 && await ozetOku('c|9001|bakiye') === b1 && await bak(A, () => m.durum().reddedilen) >= 1, { n: await say('islemler') - n1 });
+  T('V37 sunucuZorunlu=true: eski belgeler ve özetler OKUNABİLİR kalır', await dene(A, eskiOku('cari')) === 'izin');
+  T('V37 sunucu kipi bayrağı istemciden kapatılamaz', await dene(A, new Function(`return fs.collection('isletme').doc('iqbasics').set({ sunucuZorunlu: false }, { merge: true })`)) === 'red');
+  await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
   await kapatCihaz(A, M); }
 
 // ================= E9 büyük veri =================
