@@ -99,8 +99,16 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 - ☐ (v186) Yeni satışların TEKNİK kimliği uzun sayıdır (2026–2027 için 14 hane); ekranda müşteriye görünen numara mağaza numarasıdır.
   Eski satış kimlikleri ve bağlantıları değişmez.
 
+## 6g. Personele anlatılacaklar (v189)
+- ☐ Satış iptalinde çek silinmez: Çekler ekranında "🚫 İptal" olarak görünür, portföy toplamına girmez, üzerinde işlem yapılamaz.
+- ☐ İade formunda "İade hangi lokasyonda kabul ediliyor?" — varsayılan satışın mağazası. Mal başka mağazaya getirildiyse orayı seçin; malı satış
+  mağazasına göndermek için "Malı … gönder" kutusu ayrı bir transfer oluşturur (karşı mağaza teslim alır).
+- ☐ Tahsilat / ödeme formunda "Para birimi" ve "Kur": dolar / euro ödemede tutarı o para biriminde girin, kuru kontrol edin. USD tedarikçinin borcu USD
+  azalır. Kart tahsilatında POS seçin (banka, komisyon, valör POS'tan gelir).
+- ☐ Teslim alınmış transferin malı satılmışsa transfer iptal edilemez; ekrandaki "Kalan mal için ters transfer" kullanılır.
+
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-188` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-189` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)

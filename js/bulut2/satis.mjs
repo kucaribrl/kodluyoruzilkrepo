@@ -18,6 +18,9 @@ const renkler = (u) => (u && Array.isArray(u.renkler) ? u.renkler.filter(x => x 
 const seriMi = (u) => !!(u && u.birim === 'seri' && (+u.seri || 1) > 1);
 export const satisKuru = (s) => +s.satisKur || (s.pb && s.pb !== 'TL' ? null : 1);   // uygulamadaki satisDiv
 const iadeMi = (s) => s && s.tip === 'iade';
+// v189: satış geri alınırken çek / POS kaydının "iptal" hali: durum iptal + iptal işareti; para / tür / cari / vade / POS alanları önceki kayıtla AYNI
+export function cekIptalGecerli(r, o) { if (!r || r.durum !== 'iptal' || r.iptal !== true) return false; if (!o) return true;
+  return ['tutar', 'tur', 'tip', 'cariId', 'vade', 'posId', 'komisyon', 'hesapId', 'lokId'].every(k => JSON.stringify(r[k] === undefined ? null : r[k]) === JSON.stringify(o[k] === undefined ? null : o[k])); }
 const aktif = (s) => !!s && !s.iptal;
 
 // Satışın FİNANSAL imzası: bunlar değişmeden (ör. teslim durumu, kargo, sipariş takibi) satış etkisi değişmez → kontrol gerekmez
@@ -248,7 +251,10 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
     if (!r) { B(ad + ' (çek/POS)', 'cekler/' + c.id, 'yeni kayıt', 'yok'); continue; }
     if (Math.abs((+r.tutar || 0) - c.tl) > 0.01 || r.tip !== 'alinan' || String(r.cariId) !== String(sat0.mid) || r.durum !== 'portfoyde') B(ad + ' (çek/POS)', 'cekler/' + c.id, `alınan, portföyde, ${+c.tl.toFixed(2)} TL, cari ${sat0.mid}`, `${r.tip}, ${r.durum}, ${r.tutar}, cari ${r.cariId}`); }
   for (const c of bek.cekSil) { const x = cekler.find(y => String(y.id) === String(c.id)); if (!x || x.j !== null) {
-    const o = once.cekler && once.cekler[String(c.id)]; if (o === null && !x) continue;   /* zaten yok */ B(ad + ' (çek/POS)', 'cekler/' + c.id, 'silinir (satış geri alındı)', x ? 'duruyor' : 'işlemde yok'); } }
+    const o = once.cekler && once.cekler[String(c.id)]; if (o === null && !x) continue;   /* zaten yok */
+    /* v189: çek / POS kaydı SİLİNMEZ — aynı kayıt "iptal" durumunda kalır (tutar, tür, cari, vade değişmeden). Eski sürümün silmesi de kabul edilir. */
+    const r = x ? coz(x) : null; if (r && cekIptalGecerli(r, o)) continue;
+    B(ad + ' (çek/POS)', 'cekler/' + c.id, 'iptal edilir (satış geri alındı; tutar / cari / vade aynı) ya da silinir', x ? (r ? `${r.durum}${r.iptal ? ', iptal' : ''}` : 'duruyor') : 'işlemde yok'); } }
   for (const x of cekler) { if (bek.cekEkle.some(c => String(c.id) === String(x.id)) || bek.cekSil.some(c => String(c.id) === String(x.id))) continue;
     B(ad + ' (çek/POS)', 'cekler/' + x.id, 'dokunulmaz', 'değişti', 'satış işlemi ilgisiz çek kaydını değiştiremez'); }
   return sonuc;

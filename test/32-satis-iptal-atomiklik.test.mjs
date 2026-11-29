@@ -139,11 +139,13 @@ const fin = await ev(async ([COK, ODE]) => { Y.kur(); const s = Y.satis('s-32', 
   const satista = { bakiye: db.cariler[0].bakiye, kesik: db.cariler[0].kesikToplam, kasa: db.hesaplar[0].bakiye, cek: db.cekler.length, hr: db.hareketler.length };
   const r = await Y.iptal('s-32'); const r2 = await Y.iptal('s-32');
   return { r, r2, satista, bakiye: db.cariler[0].bakiye, kesik: db.cariler[0].kesikToplam, kasa: db.hesaplar[0].bakiye, banka: db.hesaplar[1].bakiye, cek: db.cekler.length,
+    cekPort: db.cekler.filter(c => c.durum === 'portfoyde').length, cekIptal: db.cekler.filter(c => c.durum === 'iptal' && c.iptal === true).map(c => c.tur).sort().join(','),
     iptalHr: db.hareketler.filter(h => h.tur === 'Satış İptali').length, odeme: s.odemeler.map(l => [l._cekId || null, l._hesapId || null]), s: { iptal: s.iptal, t: typeof s.iptalTarih } }; }, [COK, ODE]);
 T('T21 cari bütünlüğü (bakiye ve kesik tam geri alınır)', fin.r && fin.r.iptal && Math.abs(fin.bakiye) < 1e-9 && Math.abs(fin.kesik || 0) < 1e-9 && fin.satista.bakiye !== 0, fin);
 T('T22 kasa bütünlüğü (nakit 1040→1000, tek "Satış İptali" hareketi, banka aynı)', fin.kasa === 1000 && fin.iptalHr === 1 && fin.banka === 5000 && fin.satista.kasa === 1040, fin);
-T('T23 çek bütünlüğü (satışın çeki kaldırılır)', fin.satista.cek === 2 && fin.cek === 0 && fin.odeme[1][0] === null, fin);
-T('T24 POS bütünlüğü (kredi kartı kaydı kaldırılır)', fin.odeme[2][0] === null && fin.cek === 0, fin.odeme);
+/* v189: satış iptalinde çek / POS kaydı FİZİKSEL SİLİNMEZ — "iptal" durumunda geçmişte kalır (portföyde değil); eskiden kayıt kaldırılıyordu */
+T('T23 çek bütünlüğü (satışın çeki portföyden çıkar, kayıt "iptal" olarak kalır — silinmez)', fin.satista.cek === 2 && fin.cek === 2 && fin.cekPort === 0 && fin.cekIptal === 'cek,kk' && fin.odeme[1][0] === null, fin);
+T('T24 POS bütünlüğü (kredi kartı kaydı tahsil bekleyenden çıkar, "iptal" olarak kalır)', fin.odeme[2][0] === null && fin.cekPort === 0 && /kk/.test(fin.cekIptal), fin.odeme);
 T('T25 satış iptal durumu tutarlı (iptal:true + tarih; kayıt silinmez)', fin.s.iptal === true && fin.s.t === 'number', fin.s);
 const t26 = await ret(COK, "s.odemeler[0]._hesapId = 'h-silinmis';", { odemeler: ODE });
 T('T26 finans hatasında (silinmiş kasa hesabı) stok değişmez', red(t26), t26.r);
@@ -154,7 +156,7 @@ const t29 = await ev(async ([COK, ODE]) => { Y.kur(); const s = Y.satis('s-32', 
   const r1 = await Y.iptal('s-32'); const ara = { iptal: s.iptal, siyah: Y.lok(9701, 0) }; db.hesaplar.unshift(h); save();
   const r2 = await Y.iptal('s-32'); return { r1, ara, r2, siyah: Y.lok(9701, 0), kasa: db.hesaplar[0].bakiye }; }, [COK, ODE]);
 T('T29 başarısız iptal (eksik kasa) veri bozmadan durur; düzeltilince tekrar denenebilir ve başarılı olur', !t29.r1.iptal && t29.ara.siyah === 8 && t29.r2.iptal && t29.siyah === 10 && t29.kasa === 1000, t29);
-T('T30 başarılı iptal tek kez uygulanır (hareket 1, çek 0, ikinci deneme reddedilir)', fin.iptalHr === 1 && fin.cek === 0 && !fin.r2.iptal === false && /zaten/i.test(fin.r2.toast), fin);
+T('T30 başarılı iptal tek kez uygulanır (hareket 1, portföyde çek 0 — iki iptal kaydı, ikinci deneme reddedilir)', fin.iptalHr === 1 && fin.cekPort === 0 && fin.cek === 2 && !fin.r2.iptal === false && /zaten/i.test(fin.r2.toast), fin);
 
 // ===== Seri / kırık / ad / rid =====
 const sk = await ev(async ([a, b]) => { Y.kur(); const once = JSON.stringify({ l: urun(9701).renkler[0].loklar, k: urun(9701).renkler[0].kirik, s: urun(9701).stok });
@@ -243,7 +245,7 @@ const kf = await ev(async ([COK, ODE]) => { Y.kur(); Y.satis('s-32', COK, { odem
   const normalOk = save(); const lsNormal = gor(JSON.parse(localStorage.getItem(KEY))), damgaNormal = damga();
   const hrOnce = db.hareketler.length; const r2 = await Y.iptal('s-32'); const r3 = await Y.iptal('s-32');
   return { r, once, bellek, ls, idb, bulut, bulutZamanlayici, kontrolYakalandi, hemen: say.hemen, damgaOnce, damgaGeri, damgaNormal, snapTabani, normalOk, lsNormal, r2, r3,
-    iptalHr: db.hareketler.length - hrOnce, cek: db.cekler.length, sonIptal: !!db.satislar.find(x => x.id === 's-32').iptal, siyah: Y.lok(9701, 0) }; }, [COK, ODE]);
+    iptalHr: db.hareketler.length - hrOnce, cek: db.cekler.length, cekPort: db.cekler.filter(c => c.durum === 'portfoyde').length, sonIptal: !!db.satislar.find(x => x.id === 's-32').iptal, siyah: Y.lok(9701, 0) }; }, [COK, ODE]);
 T('E12a kalıcı kayıt başarısızsa başarı mesajı gösterilmez; kayıt hatası bildirilir', kf.r && !/iptal edildi ✓/.test(kf.r.toast) && /kay[ıi]t|depola/i.test(kf.r.toast), kf.r);
 T('E12b kalıcı kayıt başarısızsa bellek iptal öncesi hâline döner (satış iptal değil; stok/cari/kasa/çek/hareket aynı)', kf.bellek === kf.once, { once: kf.once, bellek: kf.bellek });
 T('E12c bellek, localStorage ve IndexedDB aynı (iptal edilmemiş) durumda kalır', kf.bellek === kf.ls && kf.ls === kf.idb && kf.idb === kf.once, { bellek: kf.bellek, ls: kf.ls, idb: kf.idb });
@@ -253,7 +255,7 @@ T('E12f save() zamanlayıcıları GERÇEKTEN çalıştı (1,6 sn): bulut zamanla
 T('E12g geri alma sonrası değişiklik damgaları (_m), sayaç, mezar taşları ve ayar damgaları iptal öncesiyle birebir aynı', kf.damgaGeri === kf.damgaOnce, { once: kf.damgaOnce.slice(0, 200), geri: kf.damgaGeri.slice(0, 200) });
 T('E12h _mSnapInit: değişiklik tabanı geri alınmış veriye yeniden kuruldu (her kayıt için birebir, fazladan/eksik kayıt yok)', kf.snapTabani === true, kf.snapTabani);
 T('E12i sonraki NORMAL kayıt iptal edilmiş satışı yazmaz; yanlış damga / mezar taşı (silinmiş hareket/çek) oluşmaz', kf.normalOk === true && kf.lsNormal === kf.once && kf.damgaNormal === kf.damgaOnce, { normalOk: kf.normalOk, ls: kf.lsNormal === kf.once, damga: kf.damgaNormal === kf.damgaOnce });
-T('E12j tekrar denemede iptal yalnız bir kez uygulanır (1 iptal hareketi, çekler kalktı, üçüncü deneme "zaten iptal")', kf.iptalHr === 1 && kf.cek === 0 && /zaten/i.test(kf.r3.toast), { iptalHr: kf.iptalHr, cek: kf.cek, r3: kf.r3 });
+T('E12j tekrar denemede iptal yalnız bir kez uygulanır (1 iptal hareketi, çekler portföyden çıktı — "iptal" kayıtları duruyor, üçüncü deneme "zaten iptal")', kf.iptalHr === 1 && kf.cekPort === 0 && /zaten/i.test(kf.r3.toast), { iptalHr: kf.iptalHr, cek: kf.cek, r3: kf.r3 });
 await S1.ctx.close();
 
 // ===== Motor hazır değil / sürüm uyuşmaz =====

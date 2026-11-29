@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-29 · dal `claude/busy-einstein-wxx9a9` · uygulama v188
+Son güncelleme: 2026-11-29 · dal `claude/busy-einstein-wxx9a9` · uygulama v189
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -25,14 +25,15 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v188)
+## Testler (son sonuç, v189)
 - CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
   44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 60/60 ·
-  49 onay/kırık/portal/teknik kimlik 39/39 · 50 stres 16/16 · 51 kimlik stresi 16/16 (I5 yeni) · **52 işletme simülasyonu 28/28** (yeni) ·
-  **53 portal saf mantık + kırık kararı 10/10** (yeni).
-- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 81/81 · 40f gerçek uygulama 25/25 · 40g Cloud Functions 43/43 (G14 yeni) ·
-  40h portal iki müşteri cihazı 20/20 · 40i kırık stok geçiş provası 20/20 · **40j portal sunucuda 22/22** (yeni) · **40k veri geçiş provası 20/20** (yeni).
-- Eski paket 01–39: hepsi geçti; 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti.
+  49 onay/kırık/portal/teknik kimlik 39/39 · 50 stres 16/16 · 51 kimlik stresi 16/16 · **52 işletme simülasyonu 34/34** (v189 19. bölüm) ·
+  53 portal saf mantık + kırık kararı 10/10 · **54 finans / stok bütünlüğü 20/20** (yeni; düzeltmeden önce 13 FAIL).
+- Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 81/81 · 40f gerçek uygulama 25/25 · 40g Cloud Functions 43/43 ·
+  40h portal iki müşteri cihazı 20/20 · 40i kırık stok geçiş provası 20/20 · 40j portal sunucuda 22/22 · 40k veri geçiş provası 20/20.
+- Eski paket 01–39: hepsi geçti (32: 74/74, dört kontrol v189 davranışına göre güncellendi); 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi),
+  31 T40 geçti.
 - Önceki sürüm sonuçları (v186): 50 stres 16/16 — 8 cihaz aynı cihaz numarasıyla 1 200 000 teknik kimlik → 0 tekrar; portal dürüst / zorla /
   eşzamanlı onay → eksi stok yok; 60 rastgele kırık işlemde korunum.
 - Ölçüm (49 P1): onay / geri al ≤ 6 belge yazımı, stok geldi bildirimi ≤ 3, seri dönüşümü ≤ 7, beden transferi ≤ 5, portal → sipariş ≤ 6.
@@ -232,6 +233,34 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Finans ve stok bütünlüğü: çek iptal kaydı, iade lokasyonu, dövizli cari, POS lokasyonu, transfer iptali (v189)
+Yeni ticari özellik YOK; v188 raporunda belirlenen beş bütünlük sorunu giderildi. Her biri önce hatayı gösteren testle (test 54: 13 kırmızı) yakalandı,
+sonra düzeltildi. Parmak izli fonksiyonlar (revertSatis, silSatis, applySatis, stokUygula, kasaHareket, transferStokUygula…) DEĞİŞMEDİ.
+
+1. **Satış iptalinde çek / POS kaydı silinmez.** Kayıt aynı kimlikle `durum: 'iptal'`, `iptal: true`, `iptalTarih`, `iptalNedeni`, `iptalOnceDurum`,
+   `satisId` ile kalır (tutar, cari, vade, POS, foto korunur); portföy / tahsil bekleyen / toplamlara girmez; silinemez, tahsil / ciro / karşılıksız /
+   düzenleme yapılamaz. Satış iptali (`_satisIptalUygula`, parmak izsiz) iptal KOPYASI koyar (geri alma yolu eski diziyi aynen döndürür); satış
+   düzeltmesinde `revertSatis` çalışma anında sarılır (`_revertSatisSarmala`). İptal geri alınınca yeni çek portföye girer, eski çek geçmişte kalır.
+   Sunucu denetimi K9 (`satis.mjs` `cekIptalGecerli`): geri alınan satışın çeki ya silinir (eski sürüm cihaz) ya da "iptal" olur — para / tür / cari /
+   vade / POS alanları önceki kayıtla AYNI olmalı. Kanıt: bu değişiklik geri alınınca test 52 sunucuda iptali ve satış düzeltmesini reddeder (6 FAIL).
+2. **İade doğru lokasyona.** İade formunda "kabul lokasyonu" (varsayılan SATIŞIN lokasyonu, cihazın aktif lokasyonu değil). İade kaydında `satisLokId`,
+   `kabulLokId`, `lokId` (= stoğun girdiği yer). Kabul başka yerdeyse uyarı + isteğe bağlı "satış lokasyonuna gönder" → AYRI transfer (`iadeId` ↔
+   `transferId`, kendi işlemi). Kırık seri parçası transferi kırık stok ekranından. Transferi gönderilmiş iade, transfer iptal edilmeden geri alınamaz.
+   Nakit iadede kabul lokasyonunun kasası önde.
+3. **Dövizli tahsilat / ödeme cari para biriminde.** Tahsilat / ödeme formunda para birimi (TL / USD / EUR) + kur (varsayılan TL — eski kullanım aynı).
+   Kasa / banka TL: tutar × kur. Cari KENDİ para biriminde azalır: USD cari USD bakiyeden (USD ödemede dönüşüm yok; TL / EUR ödemede TL → USD o günün kuru),
+   TL cari TL'den; USD müşteri artık TL bakiyeden düşmez. Hareket: `pb`, `tutarPB`, `kur`, `cariPB`, `cariTutar`, `cariKur` (ekstrede ve ödeme geçmişinde
+   görünür). Kesik aynı para biriminde girilir, kesik toplamı TL.
+4. **POS gerçek lokasyonda.** Cari kartından kart tahsilatında POS seçilir: kayıt POS'un banka hesabı (`hesapId`), komisyonu, valörü (vade) ve POS
+   hesabının mağazasıyla (`lokId`) — eskiden cihazın aktif lokasyonu, %0 komisyon, 34 gün ve seçili (nakit) kasa yazılıyordu; tahsilde para nakit kasaya
+   giriyordu. POS yoksa nakit kasa POS hesabı sayılmaz. Çek / nakit / havale tahsilatının lokasyonu paranın girdiği hesabın mağazası (`_tahsilLok`).
+5. **Teslim edilmiş transferin iptali.** Hedef stok transfer miktarından azsa (mal satılmış / tüketilmiş) iptal YAPILMAZ, hiçbir şey değişmez, neden
+   gösterilir (eskiden hedef eksiye düşüyor, kaynağa olmayan mal ekleniyordu — test 54 T1: −2). Kontrollü yol: "kalan mal için ters transfer" — hedefte
+   kalan kadar AYRI transfer (`tersId`), yolda → kaynakta teslim alınır; asıl transfer "teslim" kalır. Stok yeterse iptal eskisi gibi.
+
+Testler: **54** (CI, yeni, 20/20); **52** 19. bölüm (V1–V6, sunucu denetimli, bağımsız defter: 34/34); test 32'de T23 / T24 / T30 / E12j yeni davranışa
+göre güncellendi (çek "iptal" kalır). Eski kayıtlar: alanlar yoksa eski davranış (iade `lokId` = stoğun girdiği yer; çek alanları isteğe bağlı).
+
 ## Gerçek işletmeye hazırlık: portal sunucuda, işletme simülasyonu, işlem imzası, veri geçiş provası (v188)
 Yeni ticari özellik YOK; hedef yönetici bilgisayarı kapalıyken de çalışan portal ve iki mağazalı işletmede kayıtların bağımsız mutabakatla kanıtı.
 
@@ -373,6 +402,12 @@ kırık anahtar lokasyonlu, düğme adları), **47** Ç2, **40e** V32 (mağaza k
 V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sahte K11/K12).
 
 ## Bilinen sınırlar (bilerek)
+- (v189) Müşteri cari bakiyesi TL tutulur (USD / EUR satış satış kuruyla TL'ye çevrilir — eski model); ayrı EUR cari hesabı YOK. USD cari tedarikçi /
+  fason (ve eski kayıtlarda müşteri) için. USD müşteriden tahsilat Bulut 2'de genel işlemdir → yalnız yönetici / ortak (sunucu kuralı bakiyeUSD azalışını
+  mağazaya açmaz). Satış formundaki dövizli ödeme satırı kasaya o anki kurla girer (applySatis, parmak izli; değişmedi).
+- (v189) Satışa bağlı OLMAYAN portföydeki çek "Sil" ile hâlâ fiziksel silinir (elle girilmiş yanlış kayıt için; satış çekleri artık silinmez).
+- (v189) Kırık seri parçası iadesinde başka lokasyona otomatik transfer yok (kırık stok ekranından beden transferi). İade geri alınırken iade edilen
+  malın hâlâ kabul lokasyonunda olup olmadığına bakılmaz (Bulut 2 sunucusu eksi stoğu reddeder; yerel kipte uyarı yok).
 - Satış satırı ↔ cari/kasa/stok eşleşmesi kural dilinde denetlenemez; K9 bunu SUNUCU İŞLEVİNDE yapar. İşlevler yayınlanıp `sunucuZorunlu`
   açılmadan (Blaze gerekir) tutarsız satış yalnız SONRADAN denetim belgesinde görünür, reddedilmez.
 - K9 sınırları: kırık seri (beden) stoğu ürün kaydında tutulduğu için satırdaki beden adedi ↔ ürün beden stoğu karşılaştırılmaz (yalnız beden
