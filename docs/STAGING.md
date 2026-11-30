@@ -2,7 +2,12 @@
 
 Amaç: kabul testlerini (K1–K22) gerçek işletme verisine ve canlı Firebase projesine (`iq-basics`) DOKUNMADAN, gerçek Firebase servisleri
 üzerinde yapmak. Bu belge hazırlık durumunu, kurulum adımlarını, dağıtım ve geri almayı ve maliyeti anlatır.
-**Bu depoda hiçbir Firebase projesi oluşturulmadı ve hiçbir şey dağıtılmadı**; adımları siz, onay verdikten sonra yaparsınız.
+**Kurulum durumu (2026-11-30, Faz A):** staging projesi `iq-basics-staging` Firebase CLI ile, her adım ayrı onayla kuruldu. Canlı `iq-basics` projesine hiçbir komut gönderilmedi.
+- Adres: https://iq-basics-staging.web.app (v193 staging paketi). Firestore (Native, `europe-west1`) + `firestore.v2.rules` + dizinler. Auth e-posta / şifre; yetkili alanlar yalnız staging adresleri.
+- Test hesapları (`...@example.com`, bölüm 4 adım 8 tablosu) ve `kullanicilar/{uid}` belgeleri hazır. Parolalar git'e girmeyen `staging/test-hesaplari.local.md` dosyasında.
+- Örnek veri uygulamanın kendi yoluyla yüklendi (Bulut 2 "ilk yükleme"). Sunucu özetleri örnek veriyle birebir: cari ve hesap bakiyeleri, lokasyon × renk stokları, hammadde. `isletme/iqbasics`: `muhasebeModeli` = 2, `enAzSurum` = 193.
+- **Atlananlar:** Storage (yeni projede Blaze ister; fotoğraf testi yok) ve Cloud Functions (Faz B, Blaze onayı verilmedi). Maliyet: 0 (Spark).
+- **Dizin notu:** `firestore.v2.indexes.json` içindeki `(t, __name__)` ve `(q_tip, __name__)` dizinlerini Firestore "gereksiz" diye reddediyor (HTTP 400; bu dizinleri kendisi tutuyor). Staging'e bu ikisi çıkarılarak yüklendi. Canlıya bu dosyayla dizin yüklenirse aynı hata çıkabilir; dosyadan çıkarılmaları önerilir.
 
 ## 1. Mevcut yapı (inceleme bulguları)
 | Bileşen | Bugünkü durum | Staging için anlamı |
