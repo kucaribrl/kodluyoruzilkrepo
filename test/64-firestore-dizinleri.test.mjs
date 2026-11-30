@@ -4,7 +4,7 @@
 // yaşandı: ozet (t, __name__) ve k_cariler (q_tip, __name__)). Her dizin girdisi örtük olarak son alanın yönünde __name__ ile biter; tek alanlı
 // otomatik dizin = (alan, __name__ aynı yön). Emülatör dizinleri HİÇ uygulamaz; bu yüzden dosya burada denetlenir.
 // D1 dosya geçerli · D2 gereksiz (tek alanlıya eşdeğer) dizin yok · D3 kopya yok · D4 koddaki sorguların gerektirdiği bileşik dizinler var ve
-// kaynak sorgular kodda hâlâ duruyor · D5 bu alanlar fieldOverrides ile tek alanlı dizinden çıkarılmamış (kaldırılan iki dizinin yerini o tutar).
+// kaynak sorgular kodda hâlâ duruyor (pazarOlay magaza + guncel azalan dahil) · D5 bu alanlar fieldOverrides ile tek alanlı dizinden çıkarılmamış (kaldırılan iki dizinin yerini o tutar) · D6 pazarAnaliz yedek okuması sırasız (dizin zorunlu).
 // IQ_DIZIN_DOSYA=<yol> ile başka bir dosya denetlenebilir (ör. eski sürümün reddedildiğini görmek için).
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 
@@ -28,7 +28,7 @@ T('D2 Firestore\'un "gereksiz" diye REDDETTİĞİ dizin yok (alan + __name__ ayn
 const imzalar = dizinler.map(imza);
 T('D3 aynı dizin iki kez yok (örtük __name__ hesaba katılarak)', new Set(imzalar).size === imzalar.length, imzalar);
 
-const adaptor = oku('js/bulut2/firestore-adaptor.mjs'), cekirdek = oku('js/bulut2/cekirdek.mjs'), fn = oku('functions/index.js');
+const adaptor = oku('js/bulut2/firestore-adaptor.mjs'), cekirdek = oku('js/bulut2/cekirdek.mjs'), fn = oku('functions/index.js'), html = oku('index.html');
 const GEREKLI = [
   { ad: 'ozet (t ASC, z ASC) — dinleyici: t in + z >', g: 'ozet', f: [['t', 'ASCENDING'], ['z', 'ASCENDING']],
     kaynak: /collection\('ozet'\)\.where\('t', 'in'/.test(adaptor) && /where\('z', '>'/.test(adaptor) },
@@ -37,17 +37,25 @@ const GEREKLI = [
   { ad: 'k_satislar (q_mid ASC, q_tarih DESC) — musteriYansit', g: 'k_satislar', f: [['q_mid', 'ASCENDING'], ['q_tarih', 'DESCENDING']],
     kaynak: /collection\('k_satislar'\)\.where\('q_mid', '==', idv\)\.orderBy\('q_tarih', 'desc'\)/.test(fn) },
   { ad: 'k_musSiparis (q_mid ASC, q_tarih DESC) — musteriYansit', g: 'k_musSiparis', f: [['q_mid', 'ASCENDING'], ['q_tarih', 'DESCENDING']],
-    kaynak: /collection\('k_musSiparis'\)\.where\('q_mid', '==', idv\)\.orderBy\('q_tarih', 'desc'\)/.test(fn) }];
+    kaynak: /collection\('k_musSiparis'\)\.where\('q_mid', '==', idv\)\.orderBy\('q_tarih', 'desc'\)/.test(fn) },
+  /* pazar analitiği (yalnız yönetici okur): dizin yoksa .catch sırasız limit(500) okumaya düşer → 500'den fazla oturumda en YENİLER yerine
+     belge adına göre ilk 500 gelir. guncel = Date.now() (sayı), magaza = MAGAZA_ID (metin). */
+  { ad: 'pazarOlay (magaza ASC, guncel DESC) — pazarAnaliz: magaza == + guncel azalan + limit(500)', g: 'pazarOlay', f: [['magaza', 'ASCENDING'], ['guncel', 'DESCENDING']],
+    kaynak: /collection\('pazarOlay'\)\.where\('magaza','==',MAGAZA_ID\)\.orderBy\('guncel','desc'\)\.limit\(500\)/.test(html) }];
 for (const r of GEREKLI) {
   const var_ = dizinler.some(i => i.collectionGroup === r.g && i.queryScope === 'COLLECTION' && JSON.stringify(yalin(i).map(f => [f.fieldPath, f.order])) === JSON.stringify(r.f));
   T('D4 gerekli bileşik dizin: ' + r.ad + ' (dosyada var; kaynak sorgu kodda duruyor)', var_ && r.kaynak, { dizin: var_, kaynakSorgu: r.kaynak }); }
 
 /* kaldırılan (t, __name__) ve (q_tip, __name__) sorgularını (in / == + orderBy(documentId) + sayfalama) tek alanlı otomatik dizin karşılar —
    alan fieldOverrides ile dizinden çıkarılırsa o sorgular "requires an index" ile düşer */
-const muaf = ((d && d.fieldOverrides) || []).filter(o => ['ozet', 'k_cariler', 'k_satislar', 'k_musSiparis'].includes(o.collectionGroup) && ['t', 'q_tip', 'z', 'q_mid', 'q_tarih'].includes(o.fieldPath))
+const muaf = ((d && d.fieldOverrides) || []).filter(o => ['ozet', 'k_cariler', 'k_satislar', 'k_musSiparis', 'pazarOlay'].includes(o.collectionGroup) && ['t', 'q_tip', 'z', 'q_mid', 'q_tarih', 'magaza', 'guncel'].includes(o.fieldPath))
   .map(o => o.collectionGroup + '.' + o.fieldPath);
 T('D5 t / q_tip / z / q_mid / q_tarih tek alanlı dizinden çıkarılmamış (fieldOverrides) — sayfalı okuma (in / == + orderBy(__name__)) bunlarla çalışır', muaf.length === 0, muaf);
 T('D5 sayfalı okuma kodu hâlâ orderBy(documentId) ARTAN kullanıyor (azalan kullanılırsa bu denetim yeniden düşünülmeli)', /orderBy\(FieldPath \? FieldPath\.documentId\(\) : '__name__'\)\.limit\(sayfa\)/.test(adaptor));
+
+/* yedek okuma sırasızdır: sıralı sonuç yalnız dizinle gelir. Yedek kalkar ya da sıralı olursa bu denetim (ve staging doğrulaması) yeniden düşünülmeli. */
+T('D6 pazarAnaliz dizin hatasında SIRASIZ okumaya düşer (bu yüzden pazarOlay dizini zorunlu; staging\'de 500+ kayıtla doğrulandı)',
+  /\.limit\(500\)\.get\(\)\.catch\(\(\)=>_fb\.collection\('pazarOlay'\)\.where\('magaza','==',MAGAZA_ID\)\.limit\(500\)\.get\(\)\)/.test(html));
 
 console.log(`${ok} PASS, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

@@ -22,6 +22,7 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 
 ## 3. İndeksler
 - ☐ `firestore.v2.indexes.json` içindeki bileşik dizinler oluşturuldu (Console → Firestore → Dizinler, ya da `firebase deploy --only firestore:indexes`).
+- ☐ (v193) `pazarOlay` (`magaza` artan + `guncel` azalan) dizini **Etkin** — yoksa Pazar analitiği hata vermeden sırasız okumaya düşer ve 500'den fazla oturumda en yenileri göstermez (staging'de doğrulandı). Dosyada artık `__name__` ile biten gereksiz dizin yok; dağıtım yarıda kalmaz.
   Oluşması dakikalar sürebilir; durum "Etkin" olmadan yeni cihaz katılımı yavaş kalır ya da hata verir.
 - ☐ Tek alanlı dizinler (ör. iadelerde kaynak satış sorgusu `q_kaynakId`) Firestore'da kendiliğinden vardır; kapatılmadığını doğrula.
 
