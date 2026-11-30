@@ -7,4 +7,5 @@
 import { spawn } from 'child_process'; import path from 'path'; import { fileURLToPath } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const c = spawn(process.execPath, [path.join(ROOT, 'test/52-bulut2-isletme-simulasyonu.test.mjs')], { env: { ...process.env, IQ_KIP: 'sunucu' }, stdio: 'inherit' });
-c.on('exit', (kod) => { console.log(kod === 0 ? 'KABUL (sunucu kipi): 52 işletme günü — hepsi geçti' : 'KABUL (sunucu kipi): BAŞARISIZ (çıkış ' + kod + ')'); process.exit(kod === 0 ? 0 : 1); });
+// Son satır alt testin kendi "N PASS, M FAIL" özetidir (CI bu satırı okur); burada ek satır YAZILMAZ.
+c.on('exit', (kod) => { process.exit(kod === 0 ? 0 : 1); });
