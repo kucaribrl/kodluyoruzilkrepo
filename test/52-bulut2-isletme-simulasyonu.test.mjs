@@ -1,4 +1,5 @@
 // Test 52 — BULUT 2 · GERÇEK İŞLETME SİMÜLASYONU + BAĞIMSIZ MUTABAKAT (v188; v189: 19. bölüm — çekli satış iptali, iade lokasyonu, dövizli ödeme / tahsilat, POS, transfer iptali).
+// v192: sonda GÜN SONU MUTABAKATI (M13–M14). IQ_KIP=sunucu ile (test 62) aynı gün GÜVENİLİR SUNUCU KİPİNDE, yansıma onaydan önce gelerek koşar.
 // GERÇEK index.html; altı cihaz: yönetici (A), ortak (O), iki mağaza (M1, M2), depocu (D), fason takipçi (F); iki mağaza + üç depo; iki müşteri portalı.
 // Node içi SUNUCU DENETİMLİ bellek sunucusu (functions/islemUygula ile aynı denetim K1–K13) + KURALLARIN rol/lokasyon/para kuralı (yetki.mjs = firestore.v2.rules
 // karşılığı) + rezervasyon rol kuralı. Gerçek Firebase / emülatör DEĞİL.
@@ -29,7 +30,7 @@ const srv = http.createServer((req, res) => { const y = decodeURIComponent(req.u
 await new Promise(r => srv.once('listening', r));
 const U = `http://localhost:${srv.address().port}`;
 const br = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {}) });
-console.log('ORTAM: gerçek index.html, Node içi SUNUCU DENETİMLİ bellek sunucusu + kural karşılığı yetki (gerçek Firebase / emülatör DEĞİL)');
+console.log('ORTAM: gerçek index.html, Node içi SUNUCU DENETİMLİ bellek sunucusu + kural karşılığı yetki (gerçek Firebase / emülatör DEĞİL)' + (process.env.IQ_KIP === 'sunucu' ? ' · KİP: GÜVENİLİR SUNUCU (yerelTelafi yok, yansıma onaydan önce)' : ''));
 const SEED = await (async () => { const c = await br.newContext({ serviceWorkers: 'block' }); await c.route('**/*', r => new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort());
   const p = await c.newPage(); await p.goto(U + '/'); await p.waitForFunction(() => typeof seed === 'function'); const v = await p.evaluate(() => JSON.stringify(seed())); await c.close(); return JSON.parse(v); })();
 
@@ -59,21 +60,24 @@ const izin = (op) => { const k = { uid: op.kul, onay: true, ...(ROL[op.kul] || {
   return h.length ? h.join('; ') : null; };
 sunucu = bellekSunucu({ sunucuDenetim: true, izin, rolBul: (k) => (ROL[k] || {}).rol || '?' });
 const so = (k) => sunucu.ozet.get(k) || 0;
-const SAYFA_ADAPTOR = (kul) => { window.__b2TestKul = kul; window.__b2TestSunucuKipi = true;
-  window.__b2TestAdaptor = () => ({ tur: 'kopru', uygula: (op) => window.__b2Kopru('uygula', JSON.stringify(op)), varMi: (id) => window.__b2Kopru('varMi', id), bosMu: () => window.__b2Kopru('bosMu'),
-    yazimlariBekle: () => window.__b2Kopru('yazimlariBekle'), islemleriOku: () => window.__b2Kopru('islemleriOku'), ozetOku: () => window.__b2Kopru('ozetOku'), yenidenOku: (op) => window.__b2Kopru('yenidenOku', JSON.stringify(op)),
+/* IQ_KIP=sunucu (test 62): köprü GÜVENİLİR SUNUCU KİPİ gibi davranır (yerelTelafi: false → motor bekleyen işlemleri telafi eder, sırayla gönderir) ve her
+   işlemin sunucu yansıması onaydan ÖNCE gelecek şekilde yanıt geciktirilir (40j J3'ün yarışı her işlemde zorlanır). */
+const SUNUCU_KIPI = process.env.IQ_KIP === 'sunucu';
+const SAYFA_ADAPTOR = ([kul, sk]) => { window.__b2TestKul = kul; window.__b2TestSunucuKipi = true;
+  window.__b2TestAdaptor = () => ({ tur: 'kopru', ...(sk ? { yerelTelafi: false } : {}), uygula: (op) => window.__b2Kopru('uygula', JSON.stringify(op)), varMi: (id) => window.__b2Kopru('varMi', id), bosMu: () => window.__b2Kopru('bosMu'),
+    yazimlariBekle: () => window.__b2Kopru('yazimlariBekle'), islemleriOku: (o) => window.__b2Kopru('islemleriOku', JSON.stringify(o || {})), ozetOku: (o) => window.__b2Kopru('ozetOku', JSON.stringify(o || {})), denetimOku: () => window.__b2Kopru('denetimOku'), yenidenOku: (op) => window.__b2Kopru('yenidenOku', JSON.stringify(op)),
     dinle(alanlar, cb, hataCb, bCb) { window.__b2Gelen = cb; window.__b2Baglanti = bCb; window.__b2Kopru('dinle', JSON.stringify(alanlar)); return () => { window.__b2Gelen = null; }; } }); };
 const SAYFA_HATA = [], OPS = [];
 async function cihaz(ad, { db = null, lok, no }) {
   const c = await br.newContext({ serviceWorkers: 'block' }); const C = { ad, ctx: c, istemci: sunucu.istemci() };
   await c.route('**/*', r => new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort());
   await c.exposeBinding('__b2Kopru', async ({ page }, kom, arg) => { const ist = page.__istemci;
-    if (kom === 'uygula') { const op = JSON.parse(arg); const r = await ist.uygula(op); OPS.push({ cihaz: ad, op, r }); return r; }
+    if (kom === 'uygula') { const op = JSON.parse(arg); const r = await ist.uygula(op); OPS.push({ cihaz: ad, op, r }); if (SUNUCU_KIPI) { await (page.__sira || Promise.resolve()); await bekle(15); } return r; }
     if (kom === 'dinle') { ist.dinle(JSON.parse(arg), (p) => { page.__sira = (page.__sira || Promise.resolve()).then(() => page.evaluate((p) => window.__b2Gelen && window.__b2Gelen(p), p).catch(() => {})); }, () => {}, (b) => { page.evaluate((b) => window.__b2Baglanti && window.__b2Baglanti(b), b).catch(() => {}); }); return null; }
     if (kom === 'yenidenOku') return ist.yenidenOku(JSON.parse(arg));
     if (kom === 'varMi') return ist.varMi(arg); if (kom === 'bosMu') return ist.bosMu(); if (kom === 'yazimlariBekle') return ist.yazimlariBekle();
-    if (kom === 'islemleriOku') return ist.islemleriOku(); if (kom === 'ozetOku') return ist.ozetOku(); });
-  await c.addInitScript(SAYFA_ADAPTOR, 'uid-' + ad);
+    if (kom === 'islemleriOku') return ist.islemleriOku(JSON.parse(arg || '{}')); if (kom === 'ozetOku') return ist.ozetOku(JSON.parse(arg || '{}')); if (kom === 'denetimOku') return ist.denetimOku(); });
+  await c.addInitScript(SAYFA_ADAPTOR, ['uid-' + ad, SUNUCU_KIPI]);
   const h = await c.newPage(); await h.goto(U + '/hazirla');
   await h.evaluate(([KEY, v, n, lok]) => { localStorage.clear(); if (v) localStorage.setItem(KEY, v); localStorage.setItem('iq_cihaz_no', String(n)); localStorage.setItem('iq_bulutMimari', '2'); localStorage.setItem('iq_aktifLok', lok); }, [KEY, db, no, lok]); await h.close();
   const p = await c.newPage(); p.__istemci = C.istemci; C.p = p; p.on('pageerror', e => SAYFA_HATA.push(ad + ': ' + e.message));
@@ -115,6 +119,8 @@ H = [A, O, M1, M2, D, F]; await sakin(); await bekle(500);
 for (const [id, tl] of [[HB, 50000]]) bk(HK(id), MONEY(tl));
 bk(`c|${T2}|bakiyeUSD`, MONEY(500));   /* USD tedarikçi açılış borcu 500 USD (cari kendi para biriminde) */
 T('S0 işletme kuruldu: 6 cihaz (yönetici, ortak, 2 mağaza, depocu, fason takipçi), 2 mağaza + 3 depo, 7 kasa / banka (TL, USD, EUR), 8 cari (biri USD tedarikçi; cari görebilen rollerde)', (await Promise.all([A, O, M1, M2].map(C => C.p.evaluate(() => db.lokasyonlar.length + ':' + db.cariler.length)))).every(v => v === '5:8') && (await D.p.evaluate(() => db.lokasyonlar.length)) === 5);
+/* v192: gün başı KAPANIŞ GÖRÜNTÜSÜ (yönetici) — gün sonunda her mağaza / depo için mutabakat bu andan itibaren yapılır */
+const KAPANIS_T = await A.p.evaluate(() => gunSonuKapanisAl(null, true)); await sakin();
 
 // ---------- 1 ürün kartları (gerçek form) + stok girişi ----------
 const urunYap = (C, o) => C.p.evaluate((o) => { formUrun(0); $('u-ad').value = o.ad; $('u-kod').value = o.kod; $('u-kat').value = 'Sim'; $('u-alis').value = String(o.alis); $('u-satis').value = String(o.satis);
@@ -486,6 +492,13 @@ T('M10 yerel görünüm = sunucu: stok (5 personel cihazı), müşteri/tedarikç
     () => [[SK(P2, RB2, 'D-ana'), ADET(2)]]);
   ADIMLAR.pop(); BEK.set(SK(P2, RB2, 'D-ana'), (BEK.get(SK(P2, RB2, 'D-ana')) || 0) + ADET(1));   /* defteri gerçeğe çek: sonraki denetimler etkilenmesin */
   T('M12 fark raporu kendini sınadı: bilinçli sapmayı ADIM ve ANAHTAR düzeyinde buldu (beklenen +2, gerçek +3) — toplam zorla eşitlenmiyor', r.sapma.length === 1 && r.sapma[0].k === SK(P2, RB2, 'D-ana') && r.sapma[0].beklenen === 2000 && r.sapma[0].gercek === 3000, r.sapma); }
+// v192 GÜN SONU MUTABAKATI (uygulamanın kendi ekran fonksiyonu; hiçbir şeyi düzeltmez): her mağaza / depo / lokasyonsuz için M1 (kapanış + işlemler = sunucu),
+// M2 (cihaz = sunucu), M3 (denetim), M4 (çek / POS portföyü) temiz olmalı VE her satırın sunucu değeri BAĞIMSIZ DEFTERLE aynı olmalı.
+{ await sakin(); await bekle(500); const MUT = {}; for (const l of ['L-m1', 'L-m2', 'D-ana', 'D-mamul', 'D-sevk', '']) MUT[l] = await A.p.evaluate(async (l) => JSON.parse(JSON.stringify(await gunSonuMutabakatHesapla(l))), l);
+  const bulgu = Object.entries(MUT).flatMap(([l, r]) => r.sorunlar.map(x => l + ' ' + x.tur + ' ' + x.ad + ': ' + x.mesaj.slice(0, 120)));
+  T('M13 GÜN SONU MUTABAKATI (2 mağaza + 3 depo + lokasyonsuz): kapanıştan sonraki ' + MUT['L-m1'].islemSayisi + ' işlem; M1 – M4 hiçbir bulgu yok', !!KAPANIS_T && Object.values(MUT).every(r => r.acilisVar && r.tamam), bulgu.slice(0, 8));
+  const defterFark = Object.entries(MUT).flatMap(([l, r]) => r.satirlar.filter(x => BEK.has(x.k) && BEK.get(x.k) !== x.gercek).map(x => ({ l, k: x.k, defter: BEK.get(x.k), mutabakat: x.gercek })));
+  T('M14 mutabakatın her kasa / cari / stok değeri BAĞIMSIZ defterle aynı (' + Object.values(MUT).reduce((a, r) => a + r.satirlar.filter(x => BEK.has(x.k)).length, 0) + ' değer)', defterFark.length === 0, defterFark.slice(0, 8)); }
 const redler = OPS.filter(o => o.r.sonuc === 'red');
 T('M11 sunucu reddi yalnız BEKLENEN üç yerde: yetkisiz hesaba havale (11c0), aynı stoğa eşzamanlı satış (16), mağazanın farklı para birimi mahsubu (20c)', redler.length === 3 && redler.some(o => /anahtar yetkisi/.test(o.r.mesaj || '')) && redler.some(o => /stok eksiye/.test(o.r.mesaj || '')), redler.map(o => o.cihaz + ':' + (o.r.mesaj || '').slice(0, 80)));
 console.log(`BİLGİ ${OPS.length} işlem gönderildi; ${redler.length} red: ` + redler.map(o => o.cihaz + ':' + (o.op.aciklama || '').slice(0, 40) + ':' + (o.r.mesaj || '').slice(0, 80)).join(' | '));

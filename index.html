@@ -1141,13 +1141,13 @@ async function bulut2Baslat(o){o=o||{};
     const adaptor=test?window.__b2TestAdaptor(C):A.firestoreAdaptor({fs:_fb,FieldValue:firebase.firestore.FieldValue,Timestamp:firebase.firestore.Timestamp,FieldPath:firebase.firestore.FieldPath,iid:MAGAZA_ID,ozetTurleri:C.rolOzetTurleri(rol),listeSuzgec:C.rolListeSuzgec(rol),sunucu,
       sunucuBul:sunucuCfg,sunucuyaGecti:()=>{try{localStorage.setItem('iq_b2_sunucu','1');if(!localStorage.getItem('iq_b2_sunucuBas'))localStorage.setItem('iq_b2_sunucuBas',String(Date.now()));}catch(e){}if(_b2)_b2.sunucuKipi=true;setTimeout(()=>{try{_b2&&_b2.m.sunucuKipineGecildi&&_b2.m.sunucuKipineGecildi()}catch(e){}},0);toast('🔒 İşletme güvenilir sunucu kipinde — işlemler sunucu denetiminden geçecek');}});
     const kul=()=>{try{return test?(window.__b2TestKul||'test'):firebase.auth().currentUser.uid}catch(e){return null}};
-    const m=M.motorOlustur({adaptor,depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,degisimDamgasi:(L,r)=>r._m,/* save() → _damgala her içerik değişikliğinde _m'yi yeniler → değişmeyen kayıt yeniden işlenmez */
+    const m=M.motorOlustur({adaptor,uygSurum:_uygNo(),depo:{oku:k=>localStorage.getItem(k),yaz:(k,v)=>localStorage.setItem(k,v)},cihaz:_b2CihazKimligi(),kul,alanlar:alan,dinlenecek:C.rolAlanlari(rol,alan),izinli:C.rolIzinli(rol),dbAl:()=>db,degisimDamgasi:(L,r)=>r._m,/* save() → _damgala her içerik değişikliğinde _m'yi yeniler → değişmeyen kayıt yeniden işlenmez */
       kancalar:{katilmadanOnce:()=>{try{autoYedek('Bulut 2 katılım öncesi')}catch(e){}},uygulandi:_b2Uygulandi,skalerBirlestir:_b2SkalerBirlestir,reddedildi:_b2Reddedildi,kabulEdildi:(op)=>_spStokGeldi([op])}});
     m.dinle(d=>{_b2Durum=d;try{b2RozetCiz()}catch(e){}
       if(/sunucuYok/.test(d.sonHata||'')&&d.bekleyen&&!(_b2&&_b2.sunucuUyari)){if(_b2)_b2.sunucuUyari=1;toast('⛔ Güvenilir sunucu işlevi bulunamadı (yayınlanmamış olabilir). İşlemler bu cihazda BEKLETİLİYOR — sunucu denetimi olmadan yazılmaz. Yöneticiye haber verin.');}
       if(Object.keys(d.buyukKayit||{}).length&&!_b2FotoCalisiyor&&Date.now()-_b2FotoSon>60000)setTimeout(()=>_b2FotoTasi(false),300);}); /* büyük kayıt → fotoğrafları kendiliğinden taşı (dakikada en çok bir deneme) */
     if(sunucuKipi){try{if(!localStorage.getItem('iq_b2_sunucuBas'))localStorage.setItem('iq_b2_sunucuBas',String(Date.now()))}catch(e){}}
-    _b2={m,C,rol,sunucuKipi};db.canliBulut=true;db.senkronOldu=true;_b2TurBagla();
+    _b2={m,C,rol,sunucuKipi,adaptor};try{_b2EskiTara()}catch(e){} db.canliBulut=true;db.senkronOldu=true;_b2TurBagla();
     try{window.addEventListener('online',()=>{try{_b2&&_b2.m.yenidenDene()}catch(e){}});}catch(e){} /* bağlantı gelince kuyruk hemen denenir */
     const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
     _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();
@@ -1213,7 +1213,7 @@ function bulut2DurumAc(){
     <div class="card" style="padding:11px 13px">Bağlantı: <b>${d.cevrimici===true?'🌐 çevrimiçi':d.cevrimici===false?'📴 çevrimdışı':'—'}</b><br>
       Gönderilmeyi bekleyen: <b>${d.bekleyen}</b> · Reddedilen: <b style="color:${d.reddedilen?'var(--bad)':'inherit'}">${d.reddedilen}</b> · Gönderilemeyen: <b style="color:${d.hatali?'var(--bad)':'inherit'}">${d.hatali}</b><br>
       <span class="mini">Son gönderim: ${d.sonGonderim?tstr(d.sonGonderim):'—'} · son alım: ${d.sonAlim?tstr(d.sonAlim):'—'}</span></div>
-    ${_b2EskiModelListe().length?`<div class="warnbox" style="margin-top:8px">⛔ Eski sürümle (v190 öncesi muhasebe modeli) yapılmış ${_b2EskiModelListe().length} işlem sunucuda KABUL EDİLMEDİ ve dönüştürülmedi. İçerikleri bu cihazda saklı; yönetici kontrol edip gerekiyorsa işlemi bu sürümde yeniden girer:${_b2EskiModelListe().slice(-20).reverse().map(x=>`<div class="mini" style="margin-top:4px">• ${esc(x.aciklama||x.tur||'işlem')} · ${x.tarih?tstr(x.tarih):'—'} · ${(x.kayitlar||[]).length} kayıt</div>`).join('')}</div>`:''}
+    ${(()=>{const ac=_b2EskiModelListe().filter(x=>!['aktarildi','zaten','kapatildi'].includes(x.durum));return ac.length?`<div class="warnbox" style="margin-top:8px">⛔ Eski sürümle (v190 öncesi muhasebe modeli) yapılmış ${ac.length} işlem sunucuda KABUL EDİLMEDİ ve dönüştürülmedi. İçerikleri bu cihazda saklı — dışa aktarın ya da yönetici incelesin:${ac.slice(-20).reverse().map(x=>`<div class="mini" style="margin-top:4px">• ${esc(x.aciklama||x.tur||'işlem')} · ${x.tarih?tstr(x.tarih):'—'} · ${(x.kayitlar||[]).length} kayıt</div>`).join('')}</div>`:'';})()}${_b2EskiModelListe().length?`<button class="btn ghost sm" style="margin-top:6px" onclick="eskiIslemEkrani()">♻️ Eski işlemleri incele / dışa aktar</button>`:''}
     ${d.kalicilikHatasi?`<div class="warnbox" style="margin-top:8px">⚠️ İşlem kuyruğu cihaza kaydedilemedi (depolama dolu olabilir): ${esc(d.kalicilikHatasi)}</div>`:''}
     ${hata.length?`<div class="warnbox" style="margin-top:8px">Okuma hatası: ${hata.map(([a,v])=>esc(a)+': '+esc(v)).join(' · ')}</div>`:''}
     ${kim.length?`<div class="warnbox" style="margin-top:8px">Kimliksiz kayıt gönderilmedi: ${kim.map(([a,v])=>esc(a)+' ('+v+')').join(', ')}</div>`:''}
@@ -1477,7 +1477,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-191'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-192'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -5028,15 +5028,85 @@ function _b2RedUyari(op,r){const m=String((r&&r.mesaj)||'');if(!/yetki|para kura
   setTimeout(()=>toast('⛔ Sunucu bu işlemi reddetti ('+(op.aciklama||op.tur||'işlem').slice(0,60)+'): yetkiniz yok — değişiklik GERİ ALINDI. Yöneticiye yaptırın.'),0);}
 /* v191 — ESKİ MUHASEBE MODELİYLE oluşturulmuş işlem (eski cihazda / güncellemeden önce kuyrukta bekleyen) sunucuda reddedildi: işlem DÖNÜŞTÜRÜLMEZ ve
    yeniden gönderilmez; içeriği bu cihazda kalıcı saklanır (iq_b2_eskiModel) ve kullanıcıya açıklanır — yönetici kayıtları kontrol edip gerekirse elle yeniden girer. */
-function _b2EskiModel(op,r){const l=_b2EskiModelListe();
-  if(!l.some(x=>x.id===op.id))l.push({id:op.id,tarih:op.tarih||null,aciklama:op.aciklama||'',tur:op.tur||'genel',etki:op.etki,kayitlar:(op.kayitlar||[]).map(x=>({L:x.L,id:x.id,j:x.j})),zaman:Date.now()});
-  try{localStorage.setItem('iq_b2_eskiModel',JSON.stringify(l.slice(-200)))}catch(e){}
-  toast('⛔ Eski sürümle yapılmış '+l.length+' işlem sunucuda kabul edilmedi (muhasebe modeli değişti). İçerikleri bu cihazda saklandı — Bulut 2 durum ekranında; yöneticiye bildirin, gerekirse yeniden girin.',9000);}
+function _b2EskiOp(op){return {id:op.id,grup:op.grup||op.id,parca:op.parca||1,parcaSayisi:op.parcaSayisi||1,surum:op.surum||1,kul:op.kul||null,cihaz:op.cihaz||null,tarih:op.tarih||null,aciklama:op.aciklama||'',lokId:op.lokId||null,
+  etki:op.etki||{},anahtarlar:op.anahtarlar||Object.keys(op.etki||{}),kayitlar:(op.kayitlar||[]).map(x=>({L:x.L,id:x.id,j:x.j==null?null:x.j,...(x.o!==undefined?{o:x.o}:{})})),skalerler:(op.skalerler||[]).map(x=>({ad:x.ad,j:x.j})),
+  tur:op.tur||'genel',kesik:op.kesik||0,cariAnahtar:op.cariAnahtar||null,kasaAnahtar:op.kasaAnahtar||null};}
+/* v192: kayıt TAM işlem olarak saklanır (kontrollü aktarım için); liste KIRPILMAZ (eskiden son 200 — eski kayıt sessizce düşebilirdi) */
+function _b2EskiEkle(op,kaynak){const l=_b2EskiModelListe();if(l.some(x=>x.id===op.id))return false;
+  l.push({id:op.id,tarih:op.tarih||null,aciklama:op.aciklama||'',tur:op.tur||'genel',etki:op.etki||{},kayitlar:(op.kayitlar||[]).map(x=>({L:x.L,id:x.id,j:x.j})),op:_b2EskiOp(op),durum:'bekliyor',kaynak:kaynak||_b2CihazKimligi(),zaman:Date.now()});
+  return _b2EskiKaydet(l);}
+function _b2EskiKaydet(l){try{localStorage.setItem('iq_b2_eskiModel',JSON.stringify(l));return true}catch(e){toast('⚠️ Eski işlem listesi cihaza yazılamadı (depolama dolu olabilir) — Bulut 2 durum ekranından DIŞA AKTARIN.');return false}}
+function _uygNo(){return +String(APP_SURUM).split('-').pop()||0;} /* v192: işlemi üreten uygulama sürümü (sunucudaki enAzSurum ile karşılaştırılır) */
+function _b2EskiModel(op,r){_b2EskiEkle(op);if(r&&r.kod==='surumEski')return toast('⛔ Bu uygulama sürümü ('+_uygNo()+') artık kabul edilmiyor — uygulamayı kapatıp açın (güncelleyin). İşlem geri alındı; içeriği saklandı (Bulut 2 durum ekranı).',10000);
+  toast('⛔ Eski sürümle yapılmış '+_b2EskiModelListe().filter(x=>x.durum!=='aktarildi'&&x.durum!=='kapatildi').length+' işlem sunucuda kabul edilmedi (muhasebe modeli değişti). İçerikleri bu cihazda saklandı — Bulut 2 durum ekranında; yöneticiye bildirin.',9000);}
 function _b2EskiModelListe(){try{return JSON.parse(localStorage.getItem('iq_b2_eskiModel')||'[]')}catch(e){return[]}}
+/* v192 — güncellemeden ÖNCE reddedilmiş (eski sürümün kuyruğunda "reddedildi" kalmış) modelsiz / eski sürüm işlemleri de listeye alınır (açılışta bir kez; tekrar eklenmez) */
+function _b2EskiTara(){if(!_b2)return 0;let n=0;for(const op of (_b2.m._ic.kuyruk||[]))if(op.durum==='reddedildi'&&(!(Number.isInteger(op.model)&&op.model>=2)||/modelEski|surumEski/.test(op.hata||''))&&_b2EskiEkle(op,'kuyruk'))n++;return n;}
+/* v192 — ESKİ MODEL İŞLEM KURTARMA. Sınıflandırma KORUMACI: yalnız TL olan işlem iki modelde de AYNI anlamdadır → kontrollü aktarılabilir.
+   Döviz içeren (USD / EUR bakiye, döviz kasası, dövizli satış / hareket / çek / ürün alımı) işlem eski modelde TL'ye çevrilmiş olabilir → DÖNÜŞTÜRÜLMEZ, elle girilir. */
+function eskiIslemSinifla(x){const op=x.op||x,ned=[];const js=k=>{try{return k.j?JSON.parse(k.j):null}catch(e){return null}};
+  if(!op.id||!op.etki)return {sinif:'bozuk',neden:['işlem içeriği eksik (eski sürümün kısa kaydı) — elle girin']};
+  for(const k of Object.keys(op.etki)){if(/\|bakiye(USD|EUR)$/.test(k))ned.push('dövizli cari bakiyesi ('+k.split('|').pop()+')');
+    const m=/^h\|([^|]+)\|bakiye$/.exec(k);if(m){const h=hesap(isNaN(+decodeURIComponent(m[1]))?decodeURIComponent(m[1]):+decodeURIComponent(m[1]));if(h&&hesapPB(h)!=='TL')ned.push(h.ad+' '+hesapPB(h)+' hesabı');}}
+  for(const k of op.kayitlar||[]){const r=js(k);if(!r)continue;const pb=r.pb||r.cariPB;
+    if(['satislar','hareketler','cekler','musSiparis'].includes(k.L)&&pb&&pb!=='TL')ned.push(k.L+' kaydı '+pb);
+    if(k.L==='hareketler'&&(r.tutarPB!=null||(r.cariPB&&r.cariPB!=='TL')))ned.push('dövizli tahsilat / ödeme hareketi');
+    if(k.L==='urunler'&&r.pb&&r.pb!=='TL'&&Object.keys(op.etki).some(a=>a[0]==='c'))ned.push('dövizli ürün alımı (eski modelde TL\'ye çevrilmiş olabilir)');}
+  if(_b2&&_b2.C&&_b2.C.islemDogrula){const h=_b2.C.islemDogrula({...op,kul:op.kul||'x'});if(h.length)return {sinif:'bozuk',neden:h};}
+  return ned.length?{sinif:'dovizli',neden:[...new Set(ned)]}:{sinif:'aktarilabilir',neden:[]};}
+/* cihazda BENZER kayıt (işlem reddedildikten sonra elle yeniden girilmiş olabilir) → aktarım ancak kritik onayla */
+function eskiIslemBenzer(x){const op=x.op||x,out=[];
+  for(const k of op.kayitlar||[]){let r=null;try{r=k.j?JSON.parse(k.j):null}catch(e){}if(!r)continue;
+    if(k.L==='hareketler')(db.hareketler||[]).filter(h=>String(h.id)!==String(r.id)&&!h.iptal&&h.cariId===r.cariId&&h.tip===r.tip&&Math.abs((+h.tutar||0)-(+r.tutar||0))<0.005&&(+h.tarih||0)>=(+r.tarih||0)).forEach(h=>out.push('hareket #'+h.id+' · '+money(h.tutar,h.pb||'TL')+' · '+tstr(h.tarih)));
+    if(k.L==='satislar')(db.satislar||[]).filter(s=>String(s.id)!==String(r.id)&&!s.iptal&&s.mid===r.mid&&s.tip===r.tip&&Math.abs((+s.tutar||0)-(+r.tutar||0))<0.005&&(+s.tarih||0)>=(+r.tarih||0)).forEach(s=>out.push('satış #'+(s.no||s.id)+' · '+money(s.tutar,s.pb||'TL')+' · '+tstr(s.tarih)));}
+  return out;}
+function _metinOzet(t){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=Math.imul(b^c,2246822519)>>>0;}return a.toString(16).padStart(8,'0')+b.toString(16).padStart(8,'0');}
+function _eskiPaket(){const islemler=_b2EskiModelListe();const govde=JSON.stringify(islemler);return {tur:'iq-eski-islem',surum:1,uygulama:APP_SURUM,cihaz:_b2CihazKimligi(),tarih:Date.now(),islemler,ozet:_metinOzet(govde)};}
+function eskiIslemDisaAktar(){const p=_eskiPaket();if(!p.islemler.length)return toast('Dışa aktarılacak eski işlem yok');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,1)],{type:'application/json'}));a.download='iq-eski-islemler-'+p.cihaz+'-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+  toast('⬇️ '+p.islemler.length+' eski işlem dışa aktarıldı (cihazda da kalır)');return p;}
+/* içe aktarma: paket bütünlüğü (özet) doğrulanır; aynı kimlik ikinci kez eklenmez; aktarılmış / kapatılmış durum KORUNUR (geri açılmaz) */
+function eskiIslemIceAktar(metin){let p;try{p=JSON.parse(metin)}catch(e){return {hata:'Dosya okunamadı (JSON değil)'}}
+  if(!p||p.tur!=='iq-eski-islem'||!Array.isArray(p.islemler))return {hata:'Bu dosya eski işlem dışa aktarımı değil'};
+  if(_metinOzet(JSON.stringify(p.islemler))!==p.ozet)return {hata:'Dosya bozuk ya da değiştirilmiş (özet tutmuyor) — içe aktarılmadı'};
+  const l=_b2EskiModelListe();let n=0,atla=0;for(const x of p.islemler){if(!x||!x.id||l.some(y=>y.id===x.id)){atla++;continue}l.push({...x,kaynak:x.kaynak||p.cihaz});n++}
+  if(!_b2EskiKaydet(l))return {hata:'Cihaza yazılamadı'};return {eklenen:n,atlanan:atla};}
+function eskiIslemDosyaSec(){const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files&&i.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{const s=eskiIslemIceAktar(String(r.result||''));toast(s.hata?'⛔ '+s.hata:'⬆️ '+s.eklenen+' işlem eklendi'+(s.atlanan?' · '+s.atlanan+' zaten listede':''));eskiIslemEkrani();};r.readAsText(f);};i.click();}
+function _eskiDurumYaz(id,ek){const l=_b2EskiModelListe(),x=l.find(y=>y.id===id);if(!x)return null;Object.assign(x,ek,{guncel:Date.now()});_b2EskiKaydet(l);return x;}
+/* KONTROLLÜ AKTARIM (yönetici): aynı içerik, model 2 ve SABİT türetilmiş kimlikle ("kur-" + asıl kimlik) gönderilir → ikinci deneme (bu ya da başka
+   cihazdan) sunucuda "zaten" olur. Asıl işlem sunucuda varsa (bayrak açılmadan önce uygulanmış) gönderilmez. Sunucu / kurallar her denetimi aynen yapar. */
+async function eskiIslemAktar(id,onayli){if(!_finansYonetici())return toast('⛔ Eski işlemleri yalnız yönetici aktarır');if(!_b2)return toast('Bulut 2 bu cihazda kapalı');
+  const x=_b2EskiModelListe().find(y=>y.id===id);if(!x)return;if(['aktarildi','zaten','kapatildi'].includes(x.durum))return toast('Bu işlem zaten sonuçlandı ('+x.durum+') — ikinci kez işlenmez');
+  const sn=eskiIslemSinifla(x);if(sn.sinif!=='aktarilabilir')return toast('⛔ Aktarılamaz: '+sn.neden.join(', ')+' — elle yeniden girin');
+  const bz=eskiIslemBenzer(x);if(bz.length&&!onayli)return askKritik('Cihazda BENZER kayıt var (işlem elle yeniden girilmiş olabilir):\n• '+bz.slice(0,5).join('\n• ')+'\n\nYine de aktarılsın mı? Elle girildiyse aktarmayın, "Elle girildi — kapat" deyin.',()=>eskiIslemAktar(id,true),'Yine de Aktar','Eski İşlem Aktarımı');
+  const xo=x.op||_b2EskiOp(x);let var_=false;try{var_=await _b2.adaptor.varMi(xo.id)}catch(e){return toast('⚠️ Sunucuya ulaşılamadı — çevrimiçiyken yeniden deneyin')}
+  if(var_){_eskiDurumYaz(id,{durum:'zaten',sonuc:'asıl işlem sunucuda zaten uygulanmış — aktarılmadı'});toast('ℹ️ Bu işlem sunucuda zaten uygulanmış — ikinci kez işlenmedi');return eskiIslemEkrani();}
+  const op={..._b2EskiOp(xo),id:'kur-'+xo.id,grup:'kur-'+(xo.grup||xo.id),model:_b2.C.MUHASEBE_MODELI,uyg:_uygNo(),kul:window.__b2TestKul||(firebase.auth().currentUser||{}).uid,cihaz:_b2CihazKimligi(),aciklama:('Kurtarılan · '+(xo.aciklama||'')).slice(0,200),_kurtarma:true};
+  const r=await _b2.m.gonder(op)||{sonuc:'gecici'};
+  if(r.sonuc==='tamam'||r.sonuc==='zaten'){_eskiDurumYaz(id,{durum:r.sonuc==='tamam'?'aktarildi':'zaten',sonuc:r.sonuc==='tamam'?'yeni modele aktarıldı ('+op.id+')':'aynı aktarım daha önce yapılmış — ikinci kez işlenmedi',aktaran:_kulAdi()});
+    try{const q=(_b2.m._ic.kuyruk||[]).find(o=>o.id===xo.id);if(q)_b2.m.vazgec(q.id)}catch(e){}toast(r.sonuc==='tamam'?'✅ İşlem aktarıldı (sunucu denetiminden geçti)':'ℹ️ Bu aktarım daha önce yapılmış — ikinci kez işlenmedi');}
+  else if(r.sonuc==='red'){_eskiDurumYaz(id,{durum:'red',sonuc:String(r.mesaj||r.kod||'reddedildi').slice(0,300)});toast('⛔ Sunucu aktarımı reddetti: '+String(r.mesaj||r.kod||'').slice(0,120)+' — elle girin');}
+  else toast('⚠️ Şu an gönderilemedi ('+(r.kod||'ağ')+') — yeniden deneyin; işlem listede kalır');
+  return eskiIslemEkrani();}
+function eskiIslemKapat(id){if(!_finansYonetici())return toast('⛔ Yalnız yönetici');askConfirm('Bu işlem elle yeniden girildi / gerekmiyor olarak KAPATILSIN mı? (İçerik listede kalır; aktarılamaz.)',()=>{_eskiDurumYaz(id,{durum:'kapatildi',sonuc:'yönetici kapattı (elle girildi / gerekmiyor)',aktaran:_kulAdi()});eskiIslemEkrani();},'Kapat');}
+function eskiIslemEkrani(){const l=_b2EskiModelListe(),yon=_finansYonetici();const DR={bekliyor:'⏳ bekliyor',aktarildi:'✅ aktarıldı',zaten:'ℹ️ zaten işlenmiş',red:'⛔ sunucu reddetti',kapatildi:'🗂 kapatıldı'};
+  const etkiMetni=op=>Object.entries(op.etki||{}).slice(0,8).map(([k,d])=>{const a=k.split('|'),t=a[0],v=t==='u'?(d/1000)+' adet':(d/100).toLocaleString('tr-TR');const ad=t==='c'?((cari(+a[1])||{}).ad||'cari '+a[1])+' '+(a[2]||'').replace('bakiye','')||'':t==='h'?((hesap(+a[1])||{}).ad||'hesap '+a[1]):t==='u'?((urun(+a[1])||{}).ad||'ürün '+a[1]):k;return esc(ad.trim()||k)+' '+(d>0?'+':'')+esc(v);}).join(' · ');
+  const satir=x=>{const sn=eskiIslemSinifla(x),bz=eskiIslemBenzer(x),son=['aktarildi','zaten','kapatildi'].includes(x.durum);
+    return `<div class="card" style="padding:9px 11px;margin-top:6px"><b>${DR[x.durum||'bekliyor']||esc(x.durum)}</b> · ${esc(x.aciklama||x.tur||'işlem')} <span class="mini">${x.tarih?tstr(x.tarih):'—'} · ${esc(x.kaynak||'')}</span>
+      <div class="mini" style="margin-top:3px">${etkiMetni(x.op||x)||'—'}</div>
+      <div class="mini" style="margin-top:3px;color:${sn.sinif==='aktarilabilir'?'var(--good)':'var(--bad)'}">${sn.sinif==='aktarilabilir'?'Yalnız TL — kontrollü aktarılabilir':sn.sinif==='dovizli'?'Döviz içeriyor — DÖNÜŞTÜRÜLMEZ, elle girin: '+esc(sn.neden.join(', ')):'Eksik / bozuk: '+esc(sn.neden.join(', '))}</div>
+      ${bz.length?`<div class="mini" style="color:var(--bad)">⚠️ Benzer kayıt var (elle girilmiş olabilir): ${esc(bz.slice(0,3).join(' · '))}</div>`:''}${x.sonuc?`<div class="mini">${esc(x.sonuc)}</div>`:''}
+      ${yon&&!son?`<div class="g2" style="margin-top:6px">${sn.sinif==='aktarilabilir'?`<button class="btn g sm" onclick="eskiIslemAktar('${jsq(x.id)}')">♻️ Yeni modele aktar</button>`:'<span></span>'}<button class="btn ghost sm" onclick="eskiIslemKapat('${jsq(x.id)}')">Elle girildi — kapat</button></div>`:''}</div>`;};
+  open_('♻️ Eski sürüm işlemleri',`<div class="mini" style="line-height:1.6">Eski muhasebe modeliyle yapılıp sunucuda kabul edilmeyen işlemler. Hiçbiri kendiliğinden işlenmez. Yalnız TL olanlar yönetici onayıyla
+    AYNI içerikle ve sunucu denetiminden geçerek aktarılır; aynı işlem iki kez işlenmez. Dövizli olanlar elle yeniden girilir.</div>
+    <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="eskiIslemDisaAktar()">⬇️ Dışa aktar (dosya)</button>${yon?`<button class="btn ghost sm" onclick="eskiIslemDosyaSec()">⬆️ Dosyadan içe aktar</button>`:'<span></span>'}</div>
+    ${l.length?l.slice().reverse().map(satir).join(''):'<div class="mini" style="margin-top:10px">✓ Eski işlem yok.</div>'}`);}
 function _b2Reddedildi(op,r,p){
-  if(r&&r.kod==='modelEski')return _b2EskiModel(op,r);
+  if(r&&(r.kod==='modelEski'||r.kod==='surumEski'))return _b2EskiModel(op,r);
   if(r&&(r.kod==='kimlikCakismasi'||/kimlik çakışması/.test(r.mesaj||'')))return _b2KimlikCakisti(op,r);
   _b2RedUyari(op,r);
+  if(op&&op._kurtarma)return; /* v192: kurtarılan eski işlemin reddi yalnız listede gösterilir; otomatik bekleyen siparişe çevrilmez */
   const stokNedeni=r&&r.kod==='stok'||(p&&(p.ozet||[]).some(z=>op.etki[z.k]<0&&z.k[0]==='u'&&z.v+op.etki[z.k]<0));if(!stokNedeni)return;
   const yeni=(op.kayitlar||[]).filter(x=>x.L==='satislar'&&x.j&&!x.o).map(x=>{try{return JSON.parse(x.j)}catch(e){return null}}).filter(s=>s&&s.tip!=='iade'&&!s.iptal&&!s.siparisId);
   if(!yeni.length)return;
@@ -7020,8 +7090,8 @@ function gunSonuCiz(){
       <div id="gs-fark" style="margin-top:10px;font-weight:800"></div>
       <div class="mini" style="margin-top:6px">💵 Nakit ₺ beklenen = TL nakit satış + nakit tahsilat − gider${g.iadeNakit?' − nakit iade':''}. 💳 POS'u günün <b>slip / Z raporu</b> toplamıyla, 🏷️ çeki cüzdandaki çeklerle karşılaştır.</div>
     </div>
-    <button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>`;
-  const ge=(db.gunSonu||[]).filter(x=>(x.key||'hepsi')===_gsLok).sort((a,b)=>b.gun-a.gun).slice(0,6);
+    <button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>${_finansYonetici()&&bulut2Aktif()?`<button class="btn ghost" style="margin-top:8px" onclick="gunSonuMutabakatAc(${_gsLok==='hepsi'?'aktifLok':"'"+jsq(_gsLok)+"'"})">🧮 Mağaza mutabakatı (kasa · cari · POS · çek · stok)</button>`:''}`;
+  const ge=(db.gunSonu||[]).filter(x=>x.tip!=='kapanis'&&(x.key||'hepsi')===_gsLok).sort((a,b)=>b.gun-a.gun).slice(0,6);
   if(ge.length)h+=`<div class="sec">Son Gün Sonu Kayıtları</div><div class="card" style="padding:4px 13px">`+ge.map(x=>`<div class="kv" onclick="_gsGun=${x.gun};gunSonuCiz()" style="cursor:pointer"><span class="k">${new Date(x.gun).toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'2-digit'})}</span><span class="v ${Math.abs(x.fark)<1?'pos':x.fark<0?'neg':''}">${x.fark>0?'+':''}${TL(x.fark)} ${Math.abs(x.fark)<1?'✓':x.fark<0?'eksik':'fazla'}</span></div>`).join('')+`</div>`;
   open_('🧾 Gün Sonu Kasa',h);
   window._gsBekNakit=g.beklenenNakit;window._gsKn=g.kn;gsFark();
@@ -7044,7 +7114,41 @@ function gunSonuKaydet(){const say=gsOku();if(!Object.keys(say).length)return to
   const rec={id:r?r.id:nid('gs'),gun:_gsGun,key,lokId:key==='hepsi'?null:key,sayim:say,beklenen:{...kn},sayilanNakit:say.nakitTL!=null?say.nakitTL:null,beklenenNakit:+kn.nakitTL||0,fark,tarih:Date.now()};
   if(r)Object.assign(r,rec);else db.gunSonu.push(rec);
   save();closeM();toast(Math.abs(fark)<1?'✓ Gün kapandı — hepsi tutuyor':(fark<0?'Gün kaydedildi — ⚠️ toplam eksik '+TL(-fark):'Gün kaydedildi — toplam fazla '+TL(fark)));
+  if(bulut2Aktif()&&_finansYonetici())gunSonuKapanisAl(key==='hepsi'?null:key,true); /* v192: yönetici günü kaydedince mutabakat için kapanış görüntüsü */
 }
+/* v192 — GÜN SONU MUTABAKATI (yönetici / ortak, Bulut 2). Saf mantık js/bulut2/gunsonu.mjs. Mağaza başına kasa / banka (TL·USD·EUR), cari, stok,
+   çek + POS: kapanış görüntüsü + sonraki işlemler = sunucu (M1), cihaz = sunucu (M2), sunucu işlem denetimi (M3), çek portföyü (M4). Farklar DÜZELTİLMEZ;
+   her fark o değere dokunan işlemlerle (açıklama, cihaz, kullanıcı, saat) gösterilir. Kapanış görüntüsü gunSonu listesinde (tip: 'kapanis') saklanır. */
+function _gsBilgi(){const bul=(L,id)=>(db[L]||[]).find(x=>String(x.id)===String(id));
+  return {hesapLok:id=>{const h=bul('hesaplar',id);return h?(h.lokId||''):''},cariLok:id=>{const c=bul('cariler',id);return c?(c.lokId||''):''},hesapPB:id=>{const h=bul('hesaplar',id);return h?hesapPB(h):'TL'},
+    ad:k=>_b2&&_b2.C?_b2.C.anahtarAdi(k,(L,id)=>{const r=bul(L,id);return r?r.ad:null}):k};}
+function _gsSonKapanis(lokId){return (db.gunSonu||[]).filter(x=>x&&x.tip==='kapanis'&&(x.lokId||'')===lokId&&x.kapanis).sort((a,b)=>b.kapanis.t-a.kapanis.t)[0]||null;}
+async function gunSonuKapanisAl(lokId,sessiz){if(!_b2)return sessiz?null:toast('Mutabakat Bulut 2 gerektirir');if(!_finansYonetici())return sessiz?null:toast('⛔ Yalnız yönetici / ortak');
+  try{const G=await import('./js/bulut2/gunsonu.mjs');const r=await _b2.adaptor.ozetOku({ileZaman:true});const oz=r&&r.ozet?r.ozet:r,t=(r&&r.z)||Date.now(),b=_gsBilgi();
+    const loks=lokId==null?[...lokListe().map(l=>l.id),'']:[lokId];db.gunSonu=db.gunSonu||[];
+    for(const l of loks)db.gunSonu.push({id:nid('gs'),tip:'kapanis',key:'kapanis|'+l,lokId:l,gun:gunGun0(t),kapanis:G.kapanisGoruntusu(l,oz,b,db.cekler,t),tarih:Date.now(),kul:_kulAdi()});
+    save();if(!sessiz)toast('📸 Kapanış görüntüsü alındı ('+loks.length+' yer) — sonraki mutabakat bu andan itibaren yapılır');return t;}
+  catch(e){toast('⚠️ Kapanış görüntüsü alınamadı (sunucuya ulaşılamadı): '+String(e&&e.message||e).slice(0,80));return null;}}
+async function gunSonuMutabakatHesapla(lokId){if(!_b2)throw new Error('Bulut 2 kapalı');const G=await import('./js/bulut2/gunsonu.mjs');const kap=_gsSonKapanis(lokId);
+  const [sun,isl,den]=await Promise.all([_b2.adaptor.ozetOku(),kap?_b2.adaptor.islemleriOku({sonra:kap.kapanis.t}):Promise.resolve([]),_b2.adaptor.denetimOku?_b2.adaptor.denetimOku().catch(()=>[]):Promise.resolve([])]);
+  const bekleyen=(_b2.m._ic.kuyruk||[]).filter(o=>o.durum==='bekliyor'||o.durum==='gonderiliyor');
+  return G.gunSonuMutabakati({lokId,acilis:kap?kap.kapanis:null,sunucu:sun,cihaz:_b2.C.ozetCikar(db),bekleyen,islemler:isl,denetimler:den,cekler:db.cekler,bilgi:_gsBilgi()});}
+let _gsmLok=null;
+async function gunSonuMutabakatAc(lokId){if(!_finansYonetici())return toast('⛔ Mutabakatı yönetici / ortak yapar');if(!_b2)return toast('Gün sonu mutabakatı Bulut 2 işlem günlüğünü kullanır — bu cihazda Bulut 2 kapalı');
+  _gsmLok=lokId!=null?lokId:(_gsmLok!=null?_gsmLok:aktifLok);toast('Sunucuyla karşılaştırılıyor…');let r;try{r=await gunSonuMutabakatHesapla(_gsmLok)}catch(e){return toast('⚠️ Mutabakat yapılamadı: '+String(e&&e.message||e).slice(0,100))}
+  const birim=s=>s.tur==='stok'?1000:100,f=(s,v)=>v==null?'—':s.tur==='stok'?(v/1000).toLocaleString('tr-TR'):money(v/100,s.pb||'TL');
+  const TUR={kasa:'💵 Kasa / banka',cari:'👥 Cari',stok:'📦 Stok'},M={M1:'İşlem kaydı olmadan değişmiş',M2:'Cihaz görünümü farklı',M3:'Sunucu denetimi uyuşmazlığı',M4:'Çek / POS portföyü'};
+  const kaynakMetni=k=>(k||[]).slice(0,6).map(x=>`<div class="mini">↳ ${esc(x.aciklama||x.id)}${x.d!=null?' · '+(x.d>0?'+':'')+x.d:''}${x.cihaz?' · '+esc(x.cihaz):''}${x.zaman?' · '+tstr(x.zaman):''}</div>`).join('');
+  const top=(o,tr)=>Object.entries(o).map(([pb,v])=>`<div class="kv"><span class="k">${TUR[tr]} ${pb==='-'?'':pb}</span><span class="v">${tr==='stok'?(v.gercek/1000).toLocaleString('tr-TR')+' adet':money(v.gercek/100,pb)}${v.fark?' <b style="color:var(--bad)">fark '+(tr==='stok'?v.fark/1000:money(v.fark/100,pb))+'</b>':''}</span></div>`).join('');
+  const lokSec=`<select onchange="gunSonuMutabakatAc(this.value)">${[...lokListe().map(l=>[l.id,l.ad]),['','Lokasyonsuz (merkez banka / cari)']].map(([id,ad])=>`<option value="${esc(id)}" ${id===_gsmLok?'selected':''}>${esc(ad)}</option>`).join('')}</select>`;
+  open_('🧮 Gün sonu mutabakatı',`${lokSec}
+    <div class="${r.tamam?'card':'warnbox'}" style="padding:11px 13px;margin-top:8px">${r.tamam?'✅ Tutarlı':'⚠️ '+r.sorunlar.length+' fark / bulgu'} · ${r.acilisVar?'kapanış '+tstr(r.T0)+' sonrası '+r.islemSayisi+' işlem':'önceki kapanış görüntüsü YOK — yalnız cihaz / denetim / çek kontrolü (İşlem günlüğü kontrolü için önce kapanış alın)'}
+      <div class="mini" style="margin-top:4px">Farklar otomatik DÜZELTİLMEZ. Her fark, o değere dokunan işlemlerle birlikte gösterilir; düzeltme yetkili kişinin açık kaydıyla yapılır.</div></div>
+    <div class="sec">Özet</div><div class="card" style="padding:4px 13px">${top(r.toplam.kasa,'kasa')}${top(r.toplam.cari,'cari')}${top(r.toplam.stok,'stok')}${Object.entries(r.toplam.cek).map(([a,v])=>`<div class="kv"><span class="k">🧾 ${esc(a)} portföy</span><span class="v">${v.adet} adet · ${money(v.tutar,a.split(' ')[1])}</span></div>`).join('')||'<div class="mini">çek / POS portföyü boş</div>'}</div>
+    ${r.sorunlar.length?`<div class="sec">Farklar ve kaynakları</div>${r.sorunlar.map(x=>{const s=r.satirlar.find(y=>y.k===x.k)||{tur:'kasa'};return `<div class="card" style="padding:9px 11px;margin-top:6px"><b>${esc(M[x.tur]||x.tur)}</b> · ${esc(x.ad)}${x.fark!=null&&s.tur?' · <b style="color:var(--bad)">fark '+f(s,x.fark)+'</b>':''}<div class="mini">${esc(x.mesaj)}</div>${kaynakMetni(x.kaynak)||'<div class="mini">↳ bu değere dokunan işlem kaydı yok</div>'}</div>`}).join('')}`:''}
+    <div class="sec">Ayrıntı (${r.satirlar.length} değer)</div><div class="card" style="padding:4px 13px;max-height:260px;overflow:auto">${r.satirlar.map(s=>`<div class="kv"><span class="k" style="font-size:12px">${esc(s.ad)}</span><span class="v" style="font-size:12px">${f(s,s.acilis)} ${s.islemTop?(s.islemTop>0?'+':'')+f(s,s.islemTop):''} → ${f(s,s.gercek)}${s.fark?' ⚠️':''}${s.cihazFark?' 📱⚠️':''}</span></div>`).join('')}</div>
+    <div class="g2" style="margin-top:10px"><button class="btn ghost" onclick="gunSonuKapanisAl('${jsq(_gsmLok)}').then(()=>gunSonuMutabakatAc())">📸 Kapanış görüntüsü al</button><button class="btn ghost" onclick="gunSonuMutabakatAc()">🔄 Yenile</button></div>`);
+  return r;}
 /* --- Transfer & Gelir/Gider --- */
 function formTransfer(fromId){if(db.hesaplar.length<2)return toast('En az 2 hesap gerekli');
   const f0=fromId||db.hesaplar[0].id,t0=db.hesaplar.find(h=>h.id!==f0)?.id;

@@ -8,7 +8,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { denetle } from './bulut2/denetim.mjs';
-import { dogrula, SORGU_ALAN, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli } from './bulut2/cekirdek.mjs';
+import { dogrula, SORGU_ALAN, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
 import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
@@ -65,6 +65,9 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
     if (var0.exists) { const i = var0.data().imza; if (i && i !== imza && var0.data().imzaSon !== imza && islemKimligiRastgele(op.id)) return { sonuc: 'red', kod: 'islemKimligiCakisti', ihlal: ['bu işlem kimliği sunucuda BAŞKA içerikli bir işleme ait — uygulanmadı'] }; return { sonuc: 'zaten' }; }
     /* v191: işletmede muhasebeModeli ≥ 2 iken modelsiz (eski cihazın) işlem dönüştürülmeden REDDEDİLİR */
     const isl = await tx.get(kok); if (isl.exists && +(isl.data().muhasebeModeli || 0) >= 2 && !modelYeterli(op)) return { sonuc: 'red', kod: 'modelEski', ihlal: ['işlem eski muhasebe modeliyle (v190 öncesi uygulama) oluşturulmuş — uygulamayı güncelleyin; işlem dönüştürülmeden reddedildi'] };
+    /* v192: en düşük uygulama sürümü (hatalı / eski sürüm engeli; güvenli geri dönüş muhasebeModeli düşürülerek DEĞİL, bununla yapılır) */
+    { const en = isl.exists ? +(isl.data().enAzSurum || 0) : 0, eng = isl.exists && Array.isArray(isl.data().engelliSurumler) ? isl.data().engelliSurumler : [];
+      if (!surumYeterli(op, en, eng)) return { sonuc: 'red', kod: 'surumEski', ihlal: ['işlemi üreten uygulama sürümü (' + (op.uyg || 'yok') + ') işletmece izinli değil (en az ' + en + (eng.length ? ', engelli: ' + eng.join(',') : '') + ') — uygulamayı güncelleyin; işlem reddedildi'] }; }
     const ks = await tx.get(vt.collection('kullanicilar').doc(req.auth.uid)); const k = ks.exists ? { uid: req.auth.uid, ...ks.data() } : { uid: req.auth.uid };
     // kayıtların ÖNCEKİ hali + yardımcı belgeler (hesap lokasyonu, cari tipi, ürün renkleri)
     const once = {}, onceH = {}; const kref = op.kayitlar.map(x => kok.collection('k_' + x.L).doc(String(x.id)));
@@ -98,7 +101,7 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
     if (plan.length) { const ids = sayacGerek(plan), sy = {}; (await tx.getAll(...ids.map(id => kok.collection('sayac').doc(id)))).forEach((x, n) => { sy[ids[n]] = x.exists ? x.data() : null; });
       numara = numaraUygula(op, plan, sy, simdi); }
     // ---- atomik uygulama ----
-    tx.create(iref, { id: op.id, imza, ...(Number.isInteger(op.model) ? { model: op.model } : {}), ...(plan.length ? { imzaSon: islemImzasi(op) } : {}), /* imzaSon: numara eklenmiş hali — cihaz numarayı alıp aynı işlemi yeniden gönderirse de "zaten" */ grup: op.grup || op.id, parca: op.parca || 1, parcaSayisi: op.parcaSayisi || 1, surum: op.surum || 1, kul: req.auth.uid, cihaz: op.cihaz || null, tarih: op.tarih || null,
+    tx.create(iref, { id: op.id, imza, ...(Number.isInteger(op.model) ? { model: op.model } : {}), ...(Number.isInteger(op.uyg) ? { uyg: op.uyg } : {}), ...(plan.length ? { imzaSon: islemImzasi(op) } : {}), /* imzaSon: numara eklenmiş hali — cihaz numarayı alıp aynı işlemi yeniden gönderirse de "zaten" */ grup: op.grup || op.id, parca: op.parca || 1, parcaSayisi: op.parcaSayisi || 1, surum: op.surum || 1, kul: req.auth.uid, cihaz: op.cihaz || null, tarih: op.tarih || null,
       aciklama: String(op.aciklama || '').slice(0, 200), lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar, tur: op.tur || 'genel', kesik: op.kesik || 0, cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null,
       kayitlar: op.kayitlar.map(x => x.L + '/' + x.id), skalerler: op.skalerler.map(x => x.ad), zaman: FieldValue.serverTimestamp(), sunucu: true, denetim: r.sonuc });
     for (const [key, d] of Object.entries(op.etki)) tx.set(kok.collection('ozet').doc(key), { deger: FieldValue.increment(d), son: op.id, t: key[0], z: FieldValue.serverTimestamp() }, { merge: true });

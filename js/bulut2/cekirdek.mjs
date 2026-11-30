@@ -18,6 +18,10 @@ export const SURUM = 1;
 // eski cihazın (kuyrukta bekleyen işlemleri dahil) işlemlerinde YOKTUR. İşletme belgesinde muhasebeModeli ≥ 2 iken sunucu / kurallar modelsiz işlemi reddeder.
 export const MUHASEBE_MODELI = 2;
 export const modelYeterli = (op) => !!op && Number.isInteger(op.model) && op.model >= MUHASEBE_MODELI;
+// v192: işlemi üreten UYGULAMA SÜRÜMÜ (APP_SURUM'un son numarası, ör. 192). İşletme belgesinde enAzSurum varsa daha eski / numarasız işlem reddedilir —
+// hatalı bir sürüm tek başına engellenebilir; geri dönüş muhasebeModeli DÜŞÜRÜLEREK değil, enAzSurum önceki güvenli sürüme çekilerek yapılır.
+// engelli: hatalı olduğu sonradan anlaşılan sürümler (geri dönüşte eski sürüme inilirken yeni hatalı sürümde kalmış cihazlar da durdurulur)
+export const surumYeterli = (op, enAz, engelli = []) => (!(+enAz > 0) || (!!op && Number.isInteger(op.uyg) && op.uyg >= +enAz)) && !(op && Number.isInteger(op.uyg) && (engelli || []).includes(op.uyg));
 export const ISLEM_TURLERI = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'siparis', 'seriDonusum', 'kirikAktar', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim', 'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
 export const OLCEK = { para: 100, miktar: 1000 };            // kuruş · 1/1000 adet-metre → özetler HEP tamsayı
 export const PARCA_SINIRI = 400;                              // bir toplu yazımdaki en çok belge (Firestore sınırı 500; pay bırakıldı)
@@ -216,13 +220,13 @@ export function tabanaIsle(taban, f) {
 // tur: işlem türü — kurallar yönetici dışı rollerde para farklarını türe göre denetler; sunucu denetçisi (functions/) beklenen etkiyi türe göre hesaplar.
 // Türler: ISLEM_TURLERI (firestore.v2.rules'taki listeyle aynı)
 // Tahsilat tek parça olmalı (para anahtarları aynı toplu yazımda) — parçalanırsa tür 'genel'e düşer ve yönetici dışı rolde reddedilir.
-export function islemlereBol(f, { id, kul, cihaz, tarih = Date.now(), aciklama = '', lokId = null, tur = 'genel', kesik = 0, cariAnahtar = null, kasaAnahtar = null }) {
+export function islemlereBol(f, { id, kul, cihaz, tarih = Date.now(), aciklama = '', lokId = null, tur = 'genel', kesik = 0, cariAnahtar = null, kasaAnahtar = null, uyg = null }) {
   const birimler = [...Object.entries(f.etki).map(([k, d]) => ({ t: 'o', k, d })), ...f.kayitlar.map(x => ({ t: 'k', x })), ...f.skalerler.map(x => ({ t: 's', x }))];
   const gruplar = []; for (let i = 0; i < birimler.length; i += PARCA_SINIRI) gruplar.push(birimler.slice(i, i + PARCA_SINIRI));
   return gruplar.map((g, i) => {
     const etki = {}, kayitlar = [], skalerler = [];
     for (const b of g) { if (b.t === 'o') etki[b.k] = b.d; else if (b.t === 'k') kayitlar.push(b.x); else skalerler.push(b.x); }
-    return { id: gruplar.length > 1 ? `${id}-p${i + 1}` : id, grup: id, parca: i + 1, parcaSayisi: gruplar.length, surum: SURUM, model: MUHASEBE_MODELI, kul, cihaz, tarih, aciklama: String(aciklama).slice(0, 200), lokId,
+    return { id: gruplar.length > 1 ? `${id}-p${i + 1}` : id, grup: id, parca: i + 1, parcaSayisi: gruplar.length, surum: SURUM, model: MUHASEBE_MODELI, ...(Number.isInteger(uyg) ? { uyg } : {}), kul, cihaz, tarih, aciklama: String(aciklama).slice(0, 200), lokId,
       etki, anahtarlar: Object.keys(etki), kayitlar, skalerler,
       tur: gruplar.length > 1 ? 'genel' : tur, kesik: Number.isInteger(kesik) && kesik > 0 ? kesik : 0, cariAnahtar: gruplar.length > 1 ? null : cariAnahtar, kasaAnahtar: gruplar.length > 1 ? null : kasaAnahtar };
   });

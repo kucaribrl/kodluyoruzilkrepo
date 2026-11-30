@@ -129,8 +129,32 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 - ☐ Bayrak açıldıktan sonra birkaç gün yönetici cihazlarında Bulut 2 durum ekranı kontrol edilir: "Eski sürümle yapılmış … işlem" listesi varsa
   içerik cihazda saklıdır; işlem gerekiyorsa v191'de yeniden girilir.
 
+## 6j. Canlıya geçiş öncesi son kontroller (v192)
+- ☐ Kabul testleri `docs/KABUL-TESTLERI.md` K1–K22 mağazada denendi; hepsi "geçti".
+- ☐ Gün sonu: yönetici her mağazada günü kaydetti (kapanış görüntüsü alınır); ertesi gün "🧮 Mağaza mutabakatı" her mağazada "Tutarlı".
+  Fark çıkarsa kaynağı ekranda yazılıdır; DÜZELTMEDEN geliştiriciye iletin.
+- ☐ `firestore.v2.rules` yeniden yayınlandı (v192: `enAzSurum`, `engelliSurumler`, işlem `uyg` alanı) ve işlevler (`node functions/hazirla.mjs`, deploy).
+- ☐ Bütün cihazlar v192'de ve her cihazda "Gönderilmeyi bekleyen: 0". Sonra Console → `isletme/{iid}`: `muhasebeModeli` = 2 ve `enAzSurum` = 192.
+- ☐ Eski cihazlardan kalan işlemler: yönetici Bulut 2 durum ekranı → "♻️ Eski işlemleri incele" (gerekirse cihazdan dosyayla dışa aktarılıp
+  yöneticide içe aktarılır). TL olanlar kontrollü aktarılır; dövizliler elle girilir ve "Elle girildi — kapat" ile kapatılır.
+- ☐ **GERİ DÖNÜŞ KURALI:** `muhasebeModeli` ASLA düşürülmez; `enAzSurum` geri dönüş dışında düşürülmez. Yeni bir sürüm hatalı çıkarsa:
+  (1) yayın dalını önceki güvenli sürüme al, (2) Console'da hatalı sürüm numarasını `engelliSurumler` listesine ekle (o sürümde kalan cihazlar
+  yazamaz, işlemleri kurtarma listesine düşer), (3) gerekirse `enAzSurum`'u önceki güvenli sürüme çek. Emülatör provası: `test/emulator/40m`.
+- ☐ Yedek: geçişten hemen önce yönetici cihazında "Yedek indir" + Firestore dışa aktarma. Başarısız geçişte boş projeye yedekten geri yükleme
+  bakiyeleri birebir getirir (40m P5).
+
+### GO / NO-GO ölçütleri
+GO için hepsi gerekir:
+- otomatik testler (01–62, emülatör 39a–40m) ve CI yeşil — test 29'un bilinen 9 hatası dışında;
+- K1–K22 geçti;
+- birinci gün sonu mutabakatı her mağazada tutarlı;
+- durum ekranlarında reddedilen / gönderilemeyen işlem yok;
+- kurallar ve işlevler v192.
+
+NO-GO: bunlardan biri eksikse ya da mutabakatta açıklanamayan bir fark varsa.
+
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-191` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-192` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)
@@ -150,6 +174,9 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 | `eskiKapali: true` | Alanı `false` yap |
 | `sunucuZorunlu: true` | Alanı `false` yap (işlemler yine kurallarla doğrudan yazılır) |
 | Veri bozulması | PITR ile dakikası seçilerek geri dön ya da yönetilen dışa aktarmadan içe aktar |
+| `muhasebeModeli: 2` | **Geri alınmaz** (0 yapmak v190 öncesi cihazların TL'ye çevrilmiş kayıt yazmasını yeniden açar — 40m P3) |
+| Hatalı yeni sürüm (ör. 193) | Yayın dalını 192'ye al + `engelliSurumler: [193]`; gerekirse `enAzSurum` = 192 (40m P4) |
+| Başarısız geçiş | Boş projeye yedekten geri yükleme (40m P5) ya da cihazlarda "Bulut 2'yi kapat" (eskiKapali yokken) |
 
 ## Canlıya geçişi ENGELLEYEN bilinen eksikler (bu sürüm)
 Ayrıntı ve güncel durum: `docs/ILERLEME-bulut2.md` → "Bilinen sınırlar". Rapor sonunda da listelenir.

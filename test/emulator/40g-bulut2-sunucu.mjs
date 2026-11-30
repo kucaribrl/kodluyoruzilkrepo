@@ -345,15 +345,21 @@ const opG = (id, tur, etki, kayitlar) => ({ id, grup: 'g', parca: 1, parcaSayisi
   T('G14 aynı işlem (çöken cihaz, eski kimlikle) yeniden gönderildi → "zaten"; ikinci kez uygulanmadı', rt.sonuc === 'zaten' && (await islemIdleri()).length === n0 + 2, rt); }
 // ================= G15 v191: muhasebeModeli 2 — modelsiz (v190 öncesi cihazın) işlemi GERÇEK işlev dönüştürmeden reddeder =================
 { const pM = await istek(P.firestore, `${KOK}?updateMask.fieldPaths=muhasebeModeli`, 'PATCH', JSON.stringify({ fields: { muhasebeModeli: { integerValue: '2' } } })); const n0 = (await islemIdleri()).length;
-  const kart = (cid, model) => S2.p.evaluate(async ([cid, model]) => { const op = { id: 'i-g15-' + cid, grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'G15 kart', tur: 'genel',
+  const kart = (cid, model, uyg) => S2.p.evaluate(async ([cid, model, uyg]) => { const op = { id: 'i-g15-' + cid, grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'G15 kart', tur: 'genel',
     etki: {}, anahtarlar: [], kayitlar: [{ L: 'cariler', id: cid, j: JSON.stringify({ id: cid, ad: 'G15 Müşteri', tip: 'musteri' }), o: null }], skalerler: [], kesik: 0, cariAnahtar: null, kasaAnahtar: null };
-    if (model != null) op.model = model; return _b2.m.gonder(op); }, [cid, model]);
+    if (model != null) op.model = model; if (uyg != null) op.uyg = uyg; return _b2.m.gonder(op); }, [cid, model, uyg]);
   const re = await kart('g15a', null); await bekle(500);
   const sak = await S2.p.evaluate(() => JSON.parse(localStorage.getItem('iq_b2_eskiModel') || '[]').map(x => x.id));
   T('G15 işletmede muhasebeModeli 2: modelsiz işlem SUNUCU İŞLEVİNDE "modelEski" ile REDDEDİLDİ; işlem / kayıt yazılmadı; içerik cihazda saklandı (iq_b2_eskiModel)', pM.s === 200 && re.sonuc === 'red' && re.kod === 'modelEski'
     && (await islemIdleri()).length === n0 && !(await kayitVar('cariler', 'g15a')) && sak.includes('i-g15-g15a'), { re, sak });
   const ry = await kart('g15b', 2); await bekle(500);
-  T('G15 aynı işlem model 2 ile → KABUL (bir işlem, kayıt yazıldı)', ry.sonuc === 'tamam' && (await islemIdleri()).length === n0 + 1 && await kayitVar('cariler', 'g15b'), ry); }
+  T('G15 aynı işlem model 2 ile → KABUL (bir işlem, kayıt yazıldı)', ry.sonuc === 'tamam' && (await islemIdleri()).length === n0 + 1 && await kayitVar('cariler', 'g15b'), ry);
+  /* v192: en düşük uygulama sürümü + engelli sürüm — GERÇEK işlev */
+  await istek(P.firestore, `${KOK}?updateMask.fieldPaths=enAzSurum&updateMask.fieldPaths=engelliSurumler`, 'PATCH', JSON.stringify({ fields: { enAzSurum: { integerValue: '192' }, engelliSurumler: { arrayValue: { values: [{ integerValue: '193' }] } } } }));
+  const s1 = await kart('g15c', 2, null), s2 = await kart('g15d', 2, 191), s3 = await kart('g15e', 2, 193), s4 = await kart('g15f', 2, 192); await bekle(500);
+  T('G15b enAzSurum 192 + engelli 193: sürümsüz (v191), 191 ve engelli 193 işlem GERÇEK işlevde "surumEski" ile REDDEDİLDİ, kayıt yazılmadı; 192 KABUL',
+    [s1, s2, s3].every(r => r.sonuc === 'red' && r.kod === 'surumEski') && s4.sonuc === 'tamam' && !(await kayitVar('cariler', 'g15c')) && !(await kayitVar('cariler', 'g15e')) && await kayitVar('cariler', 'g15f'), { s1, s2, s3, s4 });
+  await istek(P.firestore, `${KOK}?updateMask.fieldPaths=enAzSurum&updateMask.fieldPaths=engelliSurumler&updateMask.fieldPaths=muhasebeModeli`, 'PATCH', JSON.stringify({ fields: { enAzSurum: { integerValue: '0' }, engelliSurumler: { arrayValue: {} }, muhasebeModeli: { integerValue: '0' } } })); }
 await kapat(S1, F1, S2);
 await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 

@@ -203,7 +203,14 @@ T('J2 mağaza onayladı → satış sunucu denetiminden geçti (numaralı); sipa
 T('J2 müşteri belgesini SUNUCU yazdı (kaynak "sunucu"); müşteri yönetici cihazı hiç açık değilken "Onaylandı" ve 4 adetlik alışverişi kendiliğinden gördü', !!mvA && g2.ok, { g2, kaynak: mvA && mvA.kaynak });
 
 // ---------- J3 stok yetmez → siparişe çevrilir (kısmi teslim) ; tahsilat → bakiye ----------
-await sayim(M, 2); await sakin(M);
+/* v192: sayım gönderilirken mağaza cihazındaki stok 5 ms aralıkla izlenir — sunucu kaydedip dinleyici yeni değeri HTTP yanıtından önce getirince
+   fark ikinci kez ekleniyordu (2 yerine −2; J3'ün ara sıra kırmızı olmasının gerçek nedeni, bkz. test 59). Bekleme süresine dayanmaz: ara değerler kaydedilir. */
+/* Yarış ZORLANIR (rastlantıya bırakılmaz): sayım sırasında sunucu işlevinin yanıtı 500 ms geciktirilir → sunucu kaydı ve dinleyici yansıması HER ZAMAN onaydan önce gelir. */
+await M.p.evaluate(() => { const of = window.fetch; window.__ofetch = of; window.fetch = async (...a) => { const r = await of(...a); if (/islemUygula/.test(String(a[0]))) await new Promise(z => setTimeout(z, 500)); return r; }; });
+await M.p.evaluate(() => { window.__iz = []; let son = null; window.__izT = setInterval(() => { const r = db.urunler[0].renkler[0]; const v = r.stok + '/' + (r.loklar || {})['L-ana']; if (v !== son) { son = v; window.__iz.push(v); } }, 5); });
+await sayim(M, 2); await sakin(M); await bekle(300);
+const iz3 = await M.p.evaluate(() => { clearInterval(window.__izT); window.fetch = window.__ofetch; return window.__iz; });
+T('J3a sayım (6 → 2) gönderilirken ve sonrasında mağaza cihazında stok HİÇBİR AN 2\'den farklı görünmedi (kendi işleminin sunucu yansıması ikinci kez sayılmadı)', iz3.length > 0 && iz3.every(v => v === '2/2'), iz3);
 await siparisVer(MA, 5); await bekle(1500); await hesabim(MA);
 const s2 = await bekleK(async () => (await sipBelgeleri()).find(d => d.id !== s1.id && d.f.alindi && d.f.bpId));
 const bpId2 = await bekleK(() => M.p.evaluate((b) => { const x = (db.bekleyenPortal || []).find(x => x.bulutId === b); return x ? x.id : null; }, s2 && s2.id));

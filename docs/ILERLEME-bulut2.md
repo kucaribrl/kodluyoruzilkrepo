@@ -234,6 +234,47 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Canlıya geçiş öncesi son kontroller (v192)
+Yeni ticari özellik yok. Kabul listesi: **`docs/KABUL-TESTLERI.md`**; yayın / geri dönüş: `docs/YAYIN-ONCESI-KONTROL.md` 6j, `docs/GECIS-PLANI-bulut2.md`.
+
+1. **Portal stok hatası (40j J3) — gerçek neden ve düzeltme.** Sorun zamanlama değil, motorda ÇİFT SAYIMDI. Güvenilir sunucu kipinde motor,
+   gönderilmekte olan işlemin farkını gelen sunucu değerine ekliyordu. Sunucu işlemi kaydedip dinleyici yeni değeri HTTP yanıtından ÖNCE
+   getirince fark ikinci kez ekleniyordu (sayım 6 → 2: yerelde −2, portal onayı "0 var"). Onaydan sonra da düzeltilmiyordu; ayrıca onaydan sonra
+   gelen ESKİ görüntü yerel değeri geri götürebiliyordu. Aynı yol stokta, kasada ve caride geçerliydi. Düzeltme (`motor.mjs`, `firestore-adaptor.mjs`):
+   - özet belgesindeki `son` (son değiştiren işlem) ile kendi yansıması tanınır, farkı yeniden eklenmez;
+   - belge başına sunucu zamanı (`z`) izlenir, eski görüntü yeni değeri ezmez;
+   - yansıması görülmeden onaylanan işlemin anahtarları sunucudan bir kez okunur.
+
+   Kanıt:
+   - **59:** deterministik yarış; 400 rastgele sıra; düzeltmeden önce 5/5 kırmızı.
+   - **40j J3a:** yarış zorlanır, stok 5 ms aralıkla izlenir. v191 motoruyla 3 koşuda 2 kırmızı, v192 ile 18/18 yeşil.
+   - **62:** test 52'nin işletme günü sunucu kipinde, yarış her adımda zorlanarak koşar. v191 motoruyla onlarca adım kırmızı, v192 ile tamamı yeşil.
+2. **Eski işlem kurtarma** (`index.html` ♻️ ekranı, test 60):
+   - eski model / eski sürüm nedeniyle reddedilen işlem TAM içerikle saklanır (liste artık kırpılmaz); kuyrukta kalanlar açılışta taranır;
+   - işlemler dosyaya dışa aktarılır; dosya bütünlük özetiyle içe aktarılır, değiştirilmiş dosya reddedilir;
+   - yalnız TL işlemler yönetici onayıyla AYNI içerik, model 2 ve sabit türetilmiş kimlikle (`kur-…`) aktarılır: ikinci cihazdan tekrar = "zaten";
+   - asıl işlemi sunucuda olan aktarılmaz; cihazda benzer (elle girilmiş) kayıt varsa kritik onay istenir;
+   - dövizli işlem DÖNÜŞTÜRÜLMEZ (elle girilir).
+3. **Gün sonu mutabakatı** (`js/bulut2/gunsonu.mjs`, ekran "🧮 Mağaza mutabakatı", test 61; 52 M13–M14). Mağaza başına TL / USD / EUR kasa-banka,
+   cari, stok, çek + POS. Yönetici günü kaydedince kapanış görüntüsü alınır. Dört kontrol:
+   - **M1:** kapanış + sonraki işlemler = sunucu; fark varsa işlem kaydı olmadan değişmiş demektir;
+   - **M2:** cihaz = sunucu;
+   - **M3:** sunucu denetimi bulguları, işlemiyle birlikte;
+   - **M4:** çek / POS portföyü.
+
+   Farklar DÜZELTİLMEZ; her fark o değere dokunan işlemlerle (açıklama, cihaz, saat) gösterilir.
+4. **Güvenli yayın ve geri dönüş** (40m, 40g G15b, 58 V):
+   - işlemler uygulama sürümünü taşır (`uyg`);
+   - işletme belgesinde `enAzSurum` ve `engelliSurumler` kurallarda, işlevde ve bellek sunucusunda uygulanır (`surumEski`);
+   - `muhasebeModeli` DÜŞÜRÜLMEZ: 40m, iki bayrak da 0 olunca v190 öncesi cihazın yeniden yazabildiğini kanıtlar;
+   - güvenli geri dönüş = hatalı sürümü engelli listesine alıp önceki güvenli sürüme dönmek;
+   - başarısız geçişte boş projeye yedekten geri yükleme bakiyeleri birebir getirir (40m P5).
+5. **Kabul testleri:** test 52 (iki kip; sonda gün sonu mutabakatı), 62 (sunucu kipi), elle kontrol listesi `docs/KABUL-TESTLERI.md` (K1–K22).
+6. **Ek düzeltmeler:**
+   - bellek sunucusu Firestore gibi `son` / `_op` / `z` taşır;
+   - adaptör ret nedenini işletme belgesinden sınıflar;
+   - emülatör testlerinin HTTP okuyucusu UTF-8 parça sınırında harf bozmuyor (v191'de düzeltildi).
+
 ## Finansal akışların tamamlanması — her işlem kendi para biriminde, eski cihaz engeli (v191)
 Yeni ticari özellik yok. Politika: **`docs/DOVIZ-CARI.md`** §9–§11. Korunan (parmak izli) fonksiyonlar DEĞİŞMEDİ — gerekli yerlerde çalışma anında sarıldı.
 

@@ -10,15 +10,15 @@
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { bellekSunucu } from '../js/bulut2/bellek-sunucu.mjs';
-import { kararliJSON, kayitTemizle, ozetle, islemlereBol, MUHASEBE_MODELI, modelYeterli } from '../js/bulut2/cekirdek.mjs';
+import { kararliJSON, kayitTemizle, ozetle, islemlereBol, MUHASEBE_MODELI, modelYeterli, surumYeterli } from '../js/bulut2/cekirdek.mjs';
 
 let ok = 0, fail = 0;
 const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 700) : '')); } };
 const bekle = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ================= S — sunucu =================
-let zorunlu = true;
-let S = bellekSunucu({ sunucuDenetim: true, modelZorunlu: () => zorunlu }); let sira = 0;
+let zorunlu = true, enAz = 0, engel = [];
+let S = bellekSunucu({ sunucuDenetim: true, modelZorunlu: () => zorunlu, enAzSurum: () => enAz, engelliSurumler: () => engel }); let sira = 0;
 const prevH = (L, id) => { const v = S.kayit.get(L + '\u0000' + String(id)); return v && v.j ? ozetle(v.j) : null; };
 const kay = (L, r) => ({ L, id: String(r.id), j: kararliJSON(kayitTemizle(L, r)), o: prevH(L, r.id) });
 const op = (tur, etki, kayitlar, ek = {}) => ({ id: 'op' + (++sira), grup: 'g' + sira, parca: 1, parcaSayisi: 1, surum: 1, model: 2, kul: 'uid-A', cihaz: 'A', tarih: 1790000000000 + sira, aciklama: tur + ' ' + sira, lokId: null,
@@ -44,6 +44,23 @@ const eski = (o) => { const x = JSON.parse(JSON.stringify(o)); delete x.model; r
   const b = islemlereBol({ kayitlar: [], skalerler: [], etki: { 'c|1|bakiye': 1 } }, { id: 'x1', kul: 'u', cihaz: 'c' });
   T('S6 uygulamanın işlem üreticisi (islemlereBol) her parçaya model 2 yazar; modelYeterli: 2 ✓, 1 / yok / "2" ✗', MUHASEBE_MODELI === 2 && b.length >= 1 && b.every(x => x.model === 2) && modelYeterli({ model: 2 }) && !modelYeterli({ model: 1 }) && !modelYeterli({}) && !modelYeterli({ model: '2' }), b.map(x => x.model)); }
 
+// ================= V — v192 EN DÜŞÜK UYGULAMA SÜRÜMÜ (enAzSurum; güvenli geri dönüş muhasebeModeli düşürülerek değil bununla) =================
+{ enAz = 192; const once = anlik();
+  const o191 = { ...tahOp(tahH(7201), { 'c|9001|bakiye': -10000, 'h|9101|bakiye': 10000 }), uyg: 191 }, oYok = tahOp(tahH(7202), { 'c|9001|bakiye': -10000, 'h|9101|bakiye': 10000 });
+  const r1 = await S.istemci().uygula(o191), r2 = await S.istemci().uygula(oYok);
+  T('V1 enAzSurum 192: model 2 ama uygulama sürümü 191 olan ve sürüm numarası OLMAYAN işlem → RED "surumEski"; sunucuda hiçbir şey değişmedi', r1.kod === 'surumEski' && r2.kod === 'surumEski' && anlik() === once, { r1, r2 });
+  const r3 = await S.istemci().uygula({ ...tahOp(tahH(7203), { 'c|9001|bakiye': -10000, 'h|9101|bakiye': 10000 }), uyg: 192 });
+  T('V2 aynı işlem sürüm 192 ile → KABUL', r3.sonuc === 'tamam', r3);
+  zorunlu = false; const once4 = anlik(); const r4 = await S.istemci().uygula(eski(tahOp(tahH(7204), { 'c|9001|bakiye': -10000, 'h|9101|bakiye': 10000 })));
+  T('V3 GÜVENSİZ GERİ DÖNÜŞ KANITI: muhasebeModeli 0\'a indirilse bile enAzSurum açıkken v190 öncesi (modelsiz, numarasız) işlem yine RED — eski cihaz yanlış kayıt yazamaz', r4.kod === 'surumEski' && anlik() === once4, r4);
+  enAz = 0; zorunlu = true;
+  engel = [193]; const o5 = anlik(); const r5 = await S.istemci().uygula({ ...tahOp(tahH(7205), { 'c|9001|bakiye': -10000, 'h|9101|bakiye': 10000 }), uyg: 193 });
+  T('V5 GÜVENLİ GERİ DÖNÜŞ: hatalı çıkan sürüm 193 "engelli" listesine alındı → o sürümde kalmış cihazın işlemi RED (uygulama 192\'ye geri alınmış olsa da 193 önbellekte kalan cihaz yazamaz)', r5.kod === 'surumEski' && anlik() === o5, r5);
+  const r6 = await S.istemci().uygula({ ...tahOp(tahH(7206), { 'c|9001|bakiye': -10000, 'h|9101|bakiye': 10000 }), uyg: 192 });
+  T('V6 aynı anda önceki güvenli sürüm 192 KABUL; muhasebeModeli 2 değişmedi', r6.sonuc === 'tamam' && zorunlu === true, r6); engel = [];
+  const b = islemlereBol({ kayitlar: [], skalerler: [], etki: { 'c|1|bakiye': 1 } }, { id: 'x2', kul: 'u', cihaz: 'c', uyg: 192 });
+  T('V4 işlem üreticisi uygulama sürümünü yazar (uyg 192); surumYeterli: enAz yoksa her işlem, varsa yalnız ≥', b.every(x => x.uyg === 192) && surumYeterli({}, 0) && surumYeterli({ uyg: 192 }, 192) && !surumYeterli({ uyg: 191 }, 192) && !surumYeterli({}, 192) && !surumYeterli({ uyg: 193 }, 0, [193]) && surumYeterli({ uyg: 192 }, 0, [193]), b.map(x => x.uyg)); }
+
 // ================= H — v191 hareket türleri (K14 / K2) =================
 { /* kapora: 100 USD sipariş, müşteri 4 000 TL öder, 1 USD = 40 TL → USD alacak 100 (bakiyeUSD −100), TL kasa +4 000 */
   const h = tahH(7101, { tur: 'Kapora', siparisId: 'SP-1', tutar: 4000, pb: 'TL', cariPB: 'USD', cariTutar: 100, kur: 40, kurYon: 'TL/USD', kurKaynak: 'manuel' });
@@ -60,7 +77,7 @@ const eski = (o) => { const x = JSON.parse(JSON.stringify(o)); delete x.model; r
   /* para birimi mahsubu: TL alacağı (−) USD borcuna aktar: kaynak TL +4 200, hedef USD −100 (1 USD = 42) */
   const hm = { id: 7105, sema: 2, tip: 'mahsup', cariId: 9001, tutar: 4200, pb: 'TL', cariPB: 'USD', cariTutar: 100, kur: 42, kurYon: 'TL/USD', kurKaynak: 'manuel', tarih: 3 };
   const r5 = await S.istemci().uygula(op('genel', { 'c|9001|bakiye': 420000, 'c|9001|bakiyeUSD': -10000 }, [kay('hareketler', hm)])), d5 = S.denetimler.slice(-1)[0];
-  T('H5 cari para birimi mahsubu (4 200 TL ↔ 100 USD, kur 42) → KABUL; K14 + K2 iki para birimini de doğruladı', r5.sonuc === 'tamam' && oz('c|9001|bakiyeUSD') === 35000 && oz('c|9001|bakiye') === 500000 && d5.kontrol.includes('K14 döviz mahsubu'), { r5, k: d5 && d5.kontrol, o: [oz('c|9001|bakiyeUSD'), oz('c|9001|bakiye')] });
+  T('H5 cari para birimi mahsubu (4 200 TL ↔ 100 USD, kur 42) → KABUL; K14 + K2 iki para birimini de doğruladı', r5.sonuc === 'tamam' && oz('c|9001|bakiyeUSD') === 35000 && oz('c|9001|bakiye') === 480000 && d5.kontrol.includes('K14 döviz mahsubu'), { r5, k: d5 && d5.kontrol, o: [oz('c|9001|bakiyeUSD'), oz('c|9001|bakiye')] });
   for (const [ad, h2, etki] of [['H6 mahsup tutarı uydurulmuş (4 200 TL → 120 USD)', { ...hm, id: 7106, cariTutar: 120 }, { 'c|9001|bakiye': 420000, 'c|9001|bakiyeUSD': -12000 }],
     ['H7 mahsubun yalnız USD tarafı yazılmış (TL tarafı yok)', { ...hm, id: 7107 }, { 'c|9001|bakiyeUSD': -10000 }]]) {
     const o0 = anlik(); const rr = await S.istemci().uygula(op('genel', etki, [kay('hareketler', h2)])); T(ad + ' → RED, iz yok', rr.sonuc === 'red' && anlik() === o0, rr); } }
@@ -88,13 +105,13 @@ const SAYFA_ADAPTOR = (kul) => { window.__b2TestKul = kul;
     uygula: (op) => window.__b2Kopru('uygula', JSON.stringify(op)), varMi: (id) => window.__b2Kopru('varMi', id), bosMu: () => window.__b2Kopru('bosMu'),
     yazimlariBekle: () => window.__b2Kopru('yazimlariBekle'), islemleriOku: () => window.__b2Kopru('islemleriOku'), ozetOku: () => window.__b2Kopru('ozetOku'), yenidenOku: (op) => window.__b2Kopru('yenidenOku', JSON.stringify(op)),
     dinle(alanlar, cb, hataCb, bCb) { window.__b2Gelen = cb; window.__b2Baglanti = bCb; window.__b2Kopru('dinle', JSON.stringify(alanlar)); return () => { window.__b2Gelen = null; }; } }); };
-zorunlu = false; S = bellekSunucu({ modelZorunlu: () => zorunlu }); const SAYFA_HATA = [];
+zorunlu = false; enAz = 0; S = bellekSunucu({ modelZorunlu: () => zorunlu, enAzSurum: () => enAz }); const SAYFA_HATA = [];
 /* eskiCihaz: köprü, cihazın işlemindeki model alanını SİLER → sunucu, v190 öncesi uygulamanın (alanı hiç yazmayan) gönderdiği işlemi görür */
 async function cihaz(ad, { db = null, eskiCihaz = false } = {}) {
   const c = await br.newContext({ serviceWorkers: 'block' }); const C = { ad, ctx: c, istemci: S.istemci(), eskiCihaz, gonderilen: [] };
   await c.route('**/*', r => new URL(r.request().url()).hostname === 'localhost' ? r.continue() : r.abort());
   await c.exposeBinding('__b2Kopru', async ({ page }, kom, arg) => { const ist = C.istemci;
-    if (kom === 'uygula') { const o = JSON.parse(arg); if (C.eskiCihaz) delete o.model; const r = await ist.uygula(o); C.gonderilen.push({ id: o.id, model: o.model, r }); return r; }
+    if (kom === 'uygula') { const o = JSON.parse(arg); if (C.eskiCihaz) delete o.model; const r = await ist.uygula(o); C.gonderilen.push({ id: o.id, model: o.model, uyg: o.uyg, r }); return r; }
     if (kom === 'dinle') { ist.dinle(JSON.parse(arg), (p) => { page.__sira = (page.__sira || Promise.resolve()).then(() => page.evaluate((p) => window.__b2Gelen && window.__b2Gelen(p), p).catch(() => {})); }, () => {}, (b) => { page.evaluate((b) => window.__b2Baglanti && window.__b2Baglanti(b), b).catch(() => {}); }); return null; }
     if (kom === 'varMi') return ist.varMi(arg); if (kom === 'bosMu') return ist.bosMu(); if (kom === 'yazimlariBekle') return ist.yazimlariBekle();
     if (kom === 'yenidenOku') { const o = JSON.parse(arg); if (C.eskiCihaz) delete o.model; return ist.yenidenOku(o); }
@@ -139,6 +156,13 @@ T('U7 çevrimdışıyken kuyrukta bekleyen 2 eski işlem bağlanınca ikisi de R
 await tahsilat(A, 25); await sakin(A, E);
 T('U8 güncel cihaz (A) aynı 25 TL tahsilatı yapar → KABUL (model 2): cari 465, kasa 1 035; eski cihaz da sunucudan aldı', so('c|9001|bakiye') === 46500 && so('h|9101|bakiye') === 103500 && A.gonderilen.slice(-1)[0].model === 2
   && JSON.stringify(await yerel(E)) === JSON.stringify([46500, 103500]), { a: A.gonderilen.slice(-1), e: await yerel(E) });
+{ const no = await A.p.evaluate(() => _uygNo());
+  T('U9a güncel cihazın BÜTÜN işlemleri uygulama sürümünü taşıyor (uyg = APP_SURUM numarası, ' + no + ')', no >= 192 && A.gonderilen.length > 0 && A.gonderilen.every(x => x.uyg === no), A.gonderilen.map(x => x.uyg));
+  enAz = no + 1; const s9 = JSON.stringify([...S.ozet.entries()].sort());
+  await tahsilat(A, 11); await sakin(A); await bekle(400); const sk = await A.p.evaluate(() => _b2EskiModelListe().filter(x => x.durum !== 'aktarildi').length), t9 = await A.p.evaluate(() => window.__sonToast);
+  T('U9 enAzSurum bu sürümün ÜSTÜNE çekildi (hatalı sürüm engeli): cihazın 11 TL tahsilatı RED "surumEski", sunucu değişmedi, içerik saklandı, "güncelleyin" uyarısı', A.gonderilen.slice(-1)[0].r.kod === 'surumEski'
+    && JSON.stringify([...S.ozet.entries()].sort()) === s9 && sk >= 1 && /artık kabul edilmiyor/.test(t9) && JSON.stringify(await yerel(A)) === JSON.stringify([so('c|9001|bakiye'), so('h|9101|bakiye')]), { g: A.gonderilen.slice(-1)[0].r, t9 });
+  enAz = 0; }
 T('Z sayfa hatası yok', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 6));
 for (const C of [A, E]) { C.istemci.kapat(); await C.ctx.close().catch(() => {}); }
 await br.close(); srv.close();

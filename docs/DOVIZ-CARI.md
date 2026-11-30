@@ -128,6 +128,9 @@ K14 her sema 2 hareketin kurunu / yönünü / mahsubunu doğrular.
   bakiyeye uygulanmaz, işlem kaydı oluşmaz.
 - Bayrak KAPALIYKEN (varsayılan) eski cihazlar çalışmaya devam eder: geçiş dönemi işletmeyi durdurmaz.
 - Bayrağı yalnız sahip açar (Firebase Console ya da sunucu; istemci işletme belgesini yazamaz) — bkz. `docs/YAYIN-ONCESI-KONTROL.md` 6i.
+- v192: işlemler uygulama sürümünü de taşır (`uyg`). `enAzSurum` / `engelliSurumler` ile eski ya da hatalı sürüm engellenir (`surumEski`).
+  **`muhasebeModeli` geri dönüşte DÜŞÜRÜLMEZ** — 0 yapmak v190 öncesi cihazların TL'ye çevrilmiş kayıt yazmasını yeniden açar (40m P3).
+- v192: reddedilen işlemler "♻️ Eski işlemler" ekranında incelenir; yalnız TL olanlar kontrollü aktarılır (sabit kimlik → iki kez işlenmez), dövizli olanlar elle girilir.
 
 ### Bekleyen çevrimdışı işlemler (veri kaybı yok)
 1. Önce BÜTÜN cihazlar v191'e güncellenir; her cihazın Bulut 2 durum ekranında "Gönderilmeyi bekleyen: 0" görülür (eski sürümde

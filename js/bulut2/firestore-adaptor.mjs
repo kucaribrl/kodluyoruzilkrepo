@@ -1,7 +1,7 @@
 // IQ Basics — BULUT 2 · Firestore adaptörü (compat SDK). Motorun konuştuğu tek Firestore katmanı.
 // Yol düzeni (isletme/{iid} altında): islemler/{id} · ozet/{anahtar} · k_{liste}/{id} · ayar/{alan}
 // Eski 8 domen belgesi (isletme/{iid}/veri/{domen}) bu adaptörce OKUNMAZ ve YAZILMAZ.
-import { SORGU_ALAN, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele, modelYeterli } from './cekirdek.mjs';
+import { SORGU_ALAN, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele, modelYeterli, surumYeterli } from './cekirdek.mjs';
 
 const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-precondition', 'already-exists', 'out-of-range', 'not-found', 'unauthenticated', 'resource-exhausted'];
 
@@ -24,7 +24,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     const d = { j: x.j, _op: opId, _m: m, z: FieldValue.serverTimestamp() }; let r = null; try { r = JSON.parse(x.j); } catch (e) { /* düz metin */ }
     if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a];
     return d; };
-  const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
+  const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), ...(Number.isInteger(op.uyg) ? { uyg: op.uyg } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
     etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,
     cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null });
   async function sunucuUygula(op) {
@@ -50,7 +50,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     return r0; }
   async function dogrudanUygula(op) {
     const b = fs.batch();
-    b.set(islemRef(op.id), { id: op.id, imza: islemImzasi(op), grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
+    b.set(islemRef(op.id), { id: op.id, imza: islemImzasi(op), grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), ...(Number.isInteger(op.uyg) ? { uyg: op.uyg } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
       aciklama: op.aciklama || '', lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar,
       tur: op.tur || 'genel', kesik: op.kesik || 0, cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null,
       kayitlar: op.kayitlar.map(x => x.L + '/' + x.id), skalerler: op.skalerler.map(x => x.ad), zaman: FieldValue.serverTimestamp() });
@@ -64,15 +64,18 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
           return { sonuc: 'zaten', kod }; } }
         catch (x) { if (x && x.code === 'permission-denied') return { sonuc: 'red', kod, mesaj: 'yetki yok: ' + String(e && e.message || e).slice(0, 240) };   // denetim de yasak → kesin red
           return { sonuc: 'gecici', kod: 'denetlenemedi', mesaj: String(x && x.message || x) }; }
-        if (kod === 'permission-denied' && !modelYeterli(op)) return { sonuc: 'red', kod: 'modelEski', mesaj: 'işlem eski muhasebe modeliyle oluşturulmuş (v190 öncesi uygulama) — kurallar reddetti; dönüştürülmedi' };   /* v191: kural modelZorunlu */
+        if (kod === 'permission-denied') {   /* v191–v192: ret nedeni işletme belgesinden (muhasebeModeli → modelEski, enAzSurum / engelliSurumler → surumEski) */
+          let mm = null, en = 0, eng = []; try { const i = await kok.get({ source: 'server' }); if (i.exists) { mm = +(i.data().muhasebeModeli || 0); en = +(i.data().enAzSurum || 0); eng = Array.isArray(i.data().engelliSurumler) ? i.data().engelliSurumler : []; } } catch (x) { /* okunamadı */ }
+          if ((mm == null || mm >= 2) && !modelYeterli(op)) return { sonuc: 'red', kod: 'modelEski', mesaj: 'işlem eski muhasebe modeliyle oluşturulmuş (v190 öncesi uygulama) — kurallar reddetti; dönüştürülmedi' };
+          if (!surumYeterli(op, en, eng)) return { sonuc: 'red', kod: 'surumEski', mesaj: 'işlemi üreten uygulama sürümü (' + (op.uyg || 'yok') + ') işletmece izinli değil (en az ' + en + (eng.length ? ', engelli: ' + eng.join(',') : '') + ') — kurallar reddetti; uygulamayı güncelleyin' }; }
         return { sonuc: 'red', kod, mesaj: String(e && e.message || e).slice(0, 300) }; }
       return { sonuc: 'gecici', kod, mesaj: String(e && e.message || e).slice(0, 300) }; }
   }
   const zMs = (d) => d && d.z && typeof d.z.toMillis === 'function' ? d.z.toMillis() : null;
   const ozetQ = () => ozetTurleri.length === 4 ? kok.collection('ozet') : kok.collection('ozet').where('t', 'in', ozetTurleri);
   const cevir = {
-    ozet: (id, d) => ({ t: 'ozet', v: { k: id, v: d ? (+d.deger || 0) : 0, z: zMs(d) } }),
-    kayit: (L) => (id, d) => ({ t: 'kayit', v: { L, id, j: d && !d._s ? d.j : null, z: zMs(d) } }),
+    ozet: (id, d) => ({ t: 'ozet', v: { k: id, v: d ? (+d.deger || 0) : 0, z: zMs(d), son: d && d.son || null } }),   /* v192: son = belgeyi son değiştiren işlem (motor kendi yansımasını tanır) */
+    kayit: (L) => (id, d) => ({ t: 'kayit', v: { L, id, j: d && !d._s ? d.j : null, z: zMs(d), op: d && d._op || null } }),
     ayar: (alanlar) => (id, d) => d && alanlar.skalerler.includes(id) ? { t: 'skaler', v: { ad: id, j: d.j, z: zMs(d) } } : null };
   const kaynaklar = (alanlar) => [...(ozetTurleri.length ? [{ ad: 'ozet', q: ozetQ(), c: cevir.ozet, meta: true }] : []),
     ...alanlar.listeler.map(L => ({ ad: L, q: listeSuzgec[L] ? kok.collection('k_' + L).where(...listeSuzgec[L]) : kok.collection('k_' + L), c: cevir.kayit(L) })), { ad: 'ayar', q: kok.collection('ayar'), c: cevir.ayar(alanlar) }];
@@ -100,7 +103,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
   }
   // Reddedilen / başka cihazca uygulanmış işlemden sonra: etkilenen belgelerin SUNUCUDAKİ hali (okunamayanlar atlanır)
   async function yenidenOku(op) { const p = { ozet: [], kayit: [], skaler: [] };
-    await Promise.all([...op.anahtarlar.map(async (k) => { try { const s = await kok.collection('ozet').doc(k).get({ source: 'server' }); p.ozet.push({ k, v: s.exists ? (+s.data().deger || 0) : 0 }); } catch (e) { /* okunamaz */ } }),
+    await Promise.all([...op.anahtarlar.map(async (k) => { try { const s = await kok.collection('ozet').doc(k).get({ source: 'server' }); p.ozet.push({ k, v: s.exists ? (+s.data().deger || 0) : 0, z: s.exists ? zMs(s.data()) : null, son: s.exists ? s.data().son || null : null }); } catch (e) { /* okunamaz */ } }),
       ...op.kayitlar.map(async (x) => { try { const s = await kok.collection('k_' + x.L).doc(String(x.id)).get({ source: 'server' }); const d = s.exists ? s.data() : null; p.kayit.push({ L: x.L, id: String(x.id), j: d && !d._s ? d.j : null }); } catch (e) { /* okunamaz */ } }),
       ...op.skalerler.map(async (x) => { try { const s = await kok.collection('ayar').doc(x.ad).get({ source: 'server' }); if (s.exists) p.skaler.push({ ad: x.ad, j: s.data().j }); } catch (e) { /* okunamaz */ } })]);
     return p; }
@@ -108,10 +111,14 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
   const bosMu = async () => (await kok.collection('islemler').limit(1).get({ source: 'server' })).empty;
   const yazimlariBekle = () => fs.waitForPendingWrites();
   // Doğrulama okumaları: kurallar gereği yalnız yönetici + ortak bütün işlemleri/özetleri okuyabilir
-  async function islemleriOku({ anahtar } = {}) { let q = kok.collection('islemler'); if (anahtar) q = q.where('anahtarlar', 'array-contains', anahtar);
-    const s = await q.get({ source: 'server' }); return s.docs.map(d => ({ id: d.id, etki: d.data().etki || {}, tarih: d.data().tarih, aciklama: d.data().aciklama, kul: d.data().kul })); }
-  async function ozetOku({ anahtar } = {}) { if (anahtar) { const s = await kok.collection('ozet').doc(anahtar).get({ source: 'server' }); return s.exists ? { [anahtar]: +s.data().deger || 0 } : {}; }
-    const s = await kok.collection('ozet').get({ source: 'server' }); const o = {}; s.docs.forEach(d => { const v = +d.data().deger || 0; if (v) o[d.id] = v; }); return o; }
-  const nesne = { tur: sunucu ? 'sunucu' : 'firestore', yerelTelafi: !sunucu, uygula, dinle, tumunuOku, varMi, bosMu, yazimlariBekle: sunucu ? () => Promise.resolve() : yazimlariBekle, yenidenOku, islemleriOku, ozetOku };
+  // sonra (ms): yalnız o andan sonra SUNUCUYA ulaşan işlemler (gün sonu mutabakatı, v192) — tek alanlı aralık sorgusu, ek dizin gerekmez
+  async function islemleriOku({ anahtar, sonra } = {}) { let q = kok.collection('islemler'); if (anahtar) q = q.where('anahtarlar', 'array-contains', anahtar); else if (sonra != null && Timestamp) q = q.where('zaman', '>', Timestamp.fromMillis(sonra));
+    const s = await q.get({ source: 'server' }); return s.docs.map(d => ({ id: d.id, etki: d.data().etki || {}, tarih: d.data().tarih, zaman: zMs({ z: d.data().zaman }), aciklama: d.data().aciklama, kul: d.data().kul, cihaz: d.data().cihaz || null, tur: d.data().tur || 'genel' })); }
+  // sunucu denetiminin UYUŞMAZ bulduğu işlemler (islemDenetle / islemUygula yazar; yalnız yönetici okur)
+  async function denetimOku() { const s = await kok.collection('denetim').where('sonuc', '==', 'uyusmaz').get({ source: 'server' }); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+  // ileZaman (v192 gün sonu kapanışı): tek sorgu = tutarlı görüntü; z = görüntüdeki en yeni sunucu zamanı (bundan sonraki işlemler görüntüde YOK)
+  async function ozetOku({ anahtar, ileZaman } = {}) { if (anahtar) { const s = await kok.collection('ozet').doc(anahtar).get({ source: 'server' }); return s.exists ? { [anahtar]: +s.data().deger || 0 } : {}; }
+    const s = await kok.collection('ozet').get({ source: 'server' }); const o = {}; let z = 0; s.docs.forEach(d => { const v = +d.data().deger || 0; if (v) o[d.id] = v; const t = zMs(d.data()); if (t > z) z = t; }); return ileZaman ? { ozet: o, z: z || null } : o; }
+  const nesne = { tur: sunucu ? 'sunucu' : 'firestore', yerelTelafi: !sunucu, uygula, dinle, tumunuOku, varMi, bosMu, yazimlariBekle: sunucu ? () => Promise.resolve() : yazimlariBekle, yenidenOku, islemleriOku, denetimOku, ozetOku };
   return nesne;
 }
