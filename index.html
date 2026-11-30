@@ -395,8 +395,40 @@
 <div id="printarea"></div>
 
 <script>
+/* =================== ORTAM: CANLI / STAGING (v193) ===================
+   Canlı adres (GitHub Pages) HER ZAMAN canlı projeyi kullanır. Staging yalnız AÇIK işaretle seçilir: staging paketi (staging/paketle.mjs ORTAM_ZORLA'yı
+   'staging' yapar), STAGING_ALANLAR'daki barındırma adresi ya da yerelde ?ortam=staging (cihazda hatırlanır; ?ortam=canli ile geri alınır).
+   Staging ASLA canlı proje kimliğiyle başlamaz; staging paketi canlı adrese yüklenirse bulut tamamen KAPALI kalır. Ayrıntı: docs/STAGING.md.
+   load() bunları kullandığı için yalnız var / function (TDZ yok). */
+var ORTAM_ZORLA = null;
+var CANLI_PROJE = 'iq-basics', CANLI_ALANLAR = ['kucaribrl.github.io'];
+var STAGING_ALANLAR = [];   /* staging projesinin barındırma adresleri ('<proje>.web.app', '<proje>.firebaseapp.com') — staging/paketle.mjs yazar */
+var FB_ORTAMLAR = {
+  canli: { apiKey: "AIzaSyCQWOyx02CEhuvzeo068pKucYwjxl6gS-k", authDomain: "iq-basics.firebaseapp.com", projectId: "iq-basics",
+    storageBucket: "iq-basics.firebasestorage.app", messagingSenderId: "432547902086", appId: "1:432547902086:web:0ad08ac8e04df637951707" },
+  /* STAGING: Firebase Console → staging projesi → Proje ayarları → Web uygulaması bilgileri (gizli değildir). Boşken staging'de bulut KAPALI. */
+  staging: { apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: "" } };
+function _ortamBul(){var h=String((location&&location.hostname)||'');
+  if(CANLI_ALANLAR.indexOf(h)>=0)return ORTAM_ZORLA==='staging'?'hatali':'canli';   /* staging paketi canlı adrese yüklenmiş → 'hatali' (bulut kapalı) */
+  if(ORTAM_ZORLA==='staging'||STAGING_ALANLAR.indexOf(h)>=0)return 'staging';
+  var q='';try{q=new URLSearchParams(location.search).get('ortam')||''}catch(e){}
+  try{if(q==='staging'||q==='canli')localStorage.setItem('iq_ortam',q);if(localStorage.getItem('iq_ortam')==='staging')return 'staging'}catch(e){}
+  return 'canli';}
+var ORTAM=_ortamBul();
+/* Bulut başlamadan ÖNCE her yerde denetlenir: boş dönerse bağlanılabilir */
+function _ortamHatasi(cfg){cfg=cfg||{};
+  if(ORTAM==='hatali')return 'Bu sayfa STAGING paketi ama CANLI adreste açıldı — bulut KAPALI (yanlış yükleme; canlı veri korunuyor).';
+  if(ORTAM==='staging'){if(!cfg.projectId||!cfg.apiKey)return 'Staging Firebase ayarları henüz girilmedi — bulut kapalı (bkz. docs/STAGING.md).';
+    if(cfg.projectId===CANLI_PROJE||String(cfg.authDomain||'').indexOf(CANLI_PROJE+'.')===0)return 'Staging CANLI projeye bağlanamaz — bulut KAPALI.';}
+  if(ORTAM==='canli'&&CANLI_ALANLAR.indexOf(String(location.hostname||''))>=0&&cfg.projectId!==CANLI_PROJE)return 'Canlı adres canlı proje dışında bir projeye bağlanamaz.';
+  return '';}
+function _ortamSerit(){if(ORTAM==='canli'||document.getElementById('ortam-serit'))return;var hata=_ortamHatasi(FB_ORTAMLAR[ORTAM==='hatali'?'staging':ORTAM]);
+  document.body.insertAdjacentHTML('afterbegin','<div id="ortam-serit" style="position:sticky;top:0;z-index:99999;padding:6px 10px;font:700 12.5px system-ui;text-align:center;color:#fff;background:'+(ORTAM==='hatali'?'#b3261e':'#7a4dbf')+'">'
+    +(ORTAM==='hatali'?'⛔ ':'🧪 STAGING — test ortamı, gerçek işletme verisi YOK · proje: '+((FB_ORTAMLAR.staging.projectId)||'ayarlanmadı'))+(hata?' · '+hata:'')+'</div>');
+  try{document.title='[STAGING] '+document.title.replace(/^\[STAGING\] /,'')}catch(e){}}
+if(ORTAM!=='canli'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',_ortamSerit);else _ortamSerit();}
 /* =================== VERİ KATMANI =================== */
-const KEY='oztekstil_v2';
+const KEY=ORTAM==='canli'?'oztekstil_v2':'oztekstil_v2_staging';   /* staging verisi aynı tarayıcıda canlı veriyle KARIŞMAZ */
 /* R2.2b.4 KURTARMA KAPISI — durum en başta kurulur (TDZ yok): 'bekliyor' (karar verilene kadar hiçbir depoya/buluta yazılmaz),
    'tamam' (normal), 'kilitli' (salt okunur). IndexedDB okuması betiğin en başında başlar; karar _kurtarmaBaslat() içinde verilir. */
 let _idb=null,_idbYazT=null;
@@ -1468,20 +1500,14 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
 /* ============ ☁️ BULUT (Firebase) ============ */
 /* Yayına almak için kendi Firebase projenin bilgilerini buraya yapıştır.
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
-const FB_CONFIG = {
-  apiKey: "AIzaSyCQWOyx02CEhuvzeo068pKucYwjxl6gS-k",
-  authDomain: "iq-basics.firebaseapp.com",
-  projectId: "iq-basics",
-  storageBucket: "iq-basics.firebasestorage.app",
-  messagingSenderId: "432547902086",
-  appId: "1:432547902086:web:0ad08ac8e04df637951707"
-};
+const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-192'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-193'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
-function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
+function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
   if(bulutHazir)return true;if(!bulutVar())return false;
+  if(_ortamHatasi(FB_CONFIG))return false;
   try{if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);_fb=firebase.firestore();
     // Çevrimdışı kalıcı bellek: internet yokken çalış, gelince otomatik gönder (uygulama kapansa bile korunur)
     try{_fb.enablePersistence({synchronizeTabs:true}).catch(()=>{});}catch(e){}
@@ -9375,6 +9401,7 @@ async function cariBulutHesap(id){
   const authMail=kimlikMail(tel);
   toast('☁️ Bulut hesabı açılıyor…');
   const secName='iqb-sec';
+  if(_ortamHatasi(FB_CONFIG))return toast('⛔ '+_ortamHatasi(FB_CONFIG));
   let sec; try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return toast('Bulut başlatılamadı: '+(e.code||e.message));}
   let uid=null;
   try{

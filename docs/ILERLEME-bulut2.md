@@ -234,6 +234,16 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Firebase STAGING ortamı hazırlığı (v193)
+Ayrıntı: **`docs/STAGING.md`**. Yeni ticari özellik yok; gerçek Firebase'e dokunulmadı, proje oluşturulmadı, dağıtım yapılmadı.
+- **Ortam seçimi** (`index.html` dosya başı): canlı adres her zaman canlı proje; staging yalnız açık işaretle (paket / staging adresi / `?ortam=staging`).
+  Staging canlı proje kimliğiyle başlamaz; staging paketi canlı adreste bulutu tamamen kapatır; mor STAGING şeridi; staging tarayıcı verisi ayrı anahtarda.
+- **`staging/paketle.mjs`:** dağıtıma hazır klasör (barındırma, kurallar, dizinler, storage, işlevler, `firebase.json`, yalnız staging `.firebaserc`,
+  `DAGITIM.txt`). Canlı / şüpheli kimliği reddeder, deploy ETMEZ.
+- **`staging/ornek-isletme.json`:** sentetik örnek işletme; `staging/ornek-veri-uret.mjs` üretir.
+- **Test 63** (CI).
+- **K1–K22 staging eşlemesi:** `docs/KABUL-TESTLERI.md`.
+
 ## Canlıya geçiş öncesi son kontroller (v192)
 Yeni ticari özellik yok. Kabul listesi: **`docs/KABUL-TESTLERI.md`**; yayın / geri dönüş: `docs/YAYIN-ONCESI-KONTROL.md` 6j, `docs/GECIS-PLANI-bulut2.md`.
 

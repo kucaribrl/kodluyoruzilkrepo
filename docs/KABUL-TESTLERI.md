@@ -38,3 +38,36 @@ Otomatik karşılıklar: `test/52` (aynı gün, bağımsız defter), `test/62` (
 ## Onay
 - Her satır **geçti / geçmedi** olarak işaretlenir. Bir satır bile geçmediyse canlıya geçilmez (bkz. `docs/YAYIN-ONCESI-KONTROL.md` GO / NO-GO).
 - Deneme kayıtları iptal edilir; gün sonu mutabakatı yeniden çalıştırılır ve "tutarlı" olmalıdır.
+
+## Staging'de çalıştırma (v193)
+Ortam: `docs/STAGING.md` (staging projesi, staging adresi, mor "🧪 STAGING" şeridi görünmeli — görünmüyorsa DURUN, canlı adrestesiniz).
+Başlangıç: örnek veri `staging/ornek-isletme.json` yüklü; bayraklar `muhasebeModeli` = 2, `enAzSurum` = 193; yönetici gün başında "📸 Kapanış görüntüsü".
+Kur her işlemde elle girilir (örnek verinin kur tarihi eskidir). Hesaplar: Merkez Kasa TL / USD / EUR, Merkez Banka TL, Bölge Kasa TL / USD,
+Bölge Banka TL / EUR, Ana Banka (lokasyonsuz); POS: Merkez POS (%2, 1 gün) → Merkez Banka TL, Bölge POS (%1,5, 3 gün) → Bölge Banka TL.
+
+| # | Staging verisiyle | Beklenen (bağımsız hesap) |
+|---|---|---|
+| K1 | Yeni ürün "Deneme Ceket": 2 renk, S-M-L-XL seri, Ana Depo'ya 10 seri | Her renk Ana Depo 10 seri; diğer yerler 0 |
+| K2 | Merkez: Deneme Gömlek Siyah 1 seriyi boz, 1 M sat | Merkez Siyah 10 → 9 tam seri + S, L, XL birer parça |
+| K3 | Depocu: Ana Depo → Merkez 5 seri Deneme Gömlek Beyaz; Merkez teslim alır | Ana 30 → 25; yolda 5; teslimde Merkez 6 → 11 |
+| K4 | Merkez → Bölge 2 seri Gömlek Beyaz; teslim; satılmadan iptal dene | İptal iki tarafı geri alır; Bölge'de satıldıysa iptal ENGELLENİR |
+| K5 | Merkez, Deneme Müşteri TL: 3 seri Gömlek Siyah (3 × 400) = 1 200 TL; 500 nakit (Merkez Kasa TL) + 700 vadeli | Merkez Kasa TL 5 000 → 5 500; cari TL +700; Merkez Siyah −3 seri |
+| K6 | Merkez, Deneme Müşteri USD: 2 seri Gömlek (800 TL, kur 40) = 20 USD; 10 USD nakit Merkez Kasa USD | Merkez Kasa USD 200 → 210; cari USD +10; TL bakiye değişmez |
+| K7 | Bölge, Deneme Müşteri EUR: 9 Tişört Beyaz (900 TL, kur 45) = 20 EUR havale Bölge Banka EUR; TL bankaya EUR havale dene | Bölge Banka EUR 0 → 20; TL bankaya EUR ENGELLENİR |
+| K8 | Merkez mağaza: Deneme Müşteri USD'den 6 USD nakit (Merkez Kasa USD) | USD borç −6; Merkez Kasa USD +6 |
+| K9 | Mağaza farklı para birimi mahsubu dener (TL kasadan USD borca) → RED; yönetici: Merkez Banka TL 168 TL, kur 42 | Mağaza reddedilir; yönetici: USD borç −4, Merkez Banka TL +168 |
+| K10 | 500 TL kart (Merkez POS) → yönetici POS tahsili | Bekleyen POS 500; tahsilde Merkez Banka TL +490 |
+| K11 | Deneme Müşteri TL'den 1 000 TL çek (30 gün); bir çekli satışı iptal et | Portföyde 1 000 TL; iptal edilen satışın çeki "iptal" görünür, silinmez |
+| K12 | Döviz bozdurma: Merkez Kasa USD → Merkez Kasa TL 10 USD, kur 41 | USD −10; TL +410; kursuz kayıt olmaz |
+| K13 | Deneme Kumaşçı'dan Deneme Penye Kumaş alımı; iş emri Deneme Kesimci → Dikimci → Ütücü; Mamul Depo'ya giriş | Kumaş düşer; fasoncu borçları adet × ücret; Mamul Depo + |
+| K14 | Deneme Müşteri USD için özel üretim (TL); 25 USD kapora Merkez Kasa USD, kur 40; 400 TL iade Merkez Kasa TL | Kapora 1 000 TL avans; iade sonrası 600; USD kasadan TL iade ENGELLENİR |
+| K15 | Deneme Müşteri USD'nin USD satışına 2 taksit; 1. taksit Merkez Banka TL, kur 41 | Banka + taksit × 41; USD borç − taksit; 2. taksit açık |
+| K16 | K5 satışından 1 Tişört iadesi (cariye); bir satışı yönetici iptal eder | İade kabul mağazası stok +1, cari −; iptalde stok / kasa geri, kayıt çizili kalır |
+| K17 | Deneme Portal Müşteri 1 portaldan 2 Tişört ister; Merkez onaylar; stok yetmezse "siparişe çevir" | TL satış; müşteri ekranında aynı durum; kısmi teslim + bekleyen sipariş |
+| K18 | Bölge cihazında Wi-Fi kapalı: 1 satış + 1 tahsilat; Wi-Fi aç | Bekler, bağlanınca bir kez işlenir |
+| K19 | İki cihaz Merkez'de Deneme Pantolon Lacivert'in son serilerini aynı anda satar | Biri kabul, diğeri red / bekleyen sipariş; stok eksiye düşmez |
+| K20 | Gün sonu sayımı (Merkez): TL, USD, EUR nakit say | Beklenen nakit her para biriminde ayrı |
+| K21 | Yönetici: "🧮 Mağaza mutabakatı" — Merkez, Bölge, Ana / Mamul / Sevk Depo, lokasyonsuz | Hepsi "Tutarlı" |
+| K22 | Yönetici Console'da `enAzSurum` = 194 yapar; bir cihazda işlem dener; sonra 193'e geri alır | İşlem "surumEski" ile reddedilir, cihazda geri alınır, "♻️ Eski işlemler"de görünür; 193'e dönünce normal |
+
+Tur sonunda: deneme kayıtları iptal edilir, mutabakat "Tutarlı"; bir sonraki tur için `docs/STAGING.md` bölüm 5 "Test verisi sıfırlama".

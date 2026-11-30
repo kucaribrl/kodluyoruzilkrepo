@@ -215,7 +215,7 @@ const y2 = { v190: await gonder(A2, { model: null, uyg: null }), v191: await gon
 T('P2 muhasebeModeli 2 + enAzSurum 192: v190 öncesi (modelsiz) → "modelEski", v191 (sürümsüz / 191) → "surumEski" GERÇEK KURALLARCA reddedildi; v192 KABUL — yalnız BİR işlem, cari −10',
   y2.v190.kod === 'modelEski' && y2.v191.kod === 'surumEski' && y2.v191b.kod === 'surumEski' && y2.v192.sonuc === 'tamam' && (await say('islemler')) === n2 + 1 && (await ozetOku(`c|${L1}|bakiye`)) === c2 - 1000, y2);
 const bt = await A2.p.evaluate(() => { formOdeme(9001); $('o-t').value = '5'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(9001); return _uygNo(); }); await sakin(A2); await bekle(800);
-T('P2 gerçek v192 uygulaması (sürüm ' + bt + ') bayraklar açıkken çalışmaya devam ediyor: 5 TL tahsilat kabul, reddedilen işlem yok', bt === 192 && (await durum(A2)).r === 0 && (await ozetOku(`c|${L1}|bakiye`)) === c2 - 1500, await durum(A2));
+T('P2 gerçek güncel uygulama (sürüm ' + bt + ' ≥ enAzSurum 192) bayraklar açıkken çalışmaya devam ediyor: 5 TL tahsilat kabul, reddedilen işlem yok', bt >= 192 && (await durum(A2)).r === 0 && (await ozetOku(`c|${L1}|bakiye`)) === c2 - 1500, await durum(A2));
 // ---------- P3 GÜVENSİZ GERİ DÖNÜŞ KANITI ----------
 await isletme({ muhasebeModeli: 0 }); const y3a = await gonder(A2, { model: null, uyg: null, tur: 'kart' });
 await isletme({ enAzSurum: 0 }); const y3b = await gonder(A2, { model: null, uyg: null, tur: 'kart' });
