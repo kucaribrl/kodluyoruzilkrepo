@@ -35,14 +35,15 @@ const SEED = await (async () => { const c = await br.newContext({ serviceWorkers
 
 // ================= işletme: 2 mağaza, 3 depo, kasalar, cariler =================
 const LOK = [{ id: 'L-m1', ad: 'Merkez Mağaza', tip: 'magaza' }, { id: 'L-m2', ad: 'Bölge Mağaza', tip: 'magaza' }, { id: 'D-ana', ad: 'Ana Depo', tip: 'depo' }, { id: 'D-mamul', ad: 'Mamul Depo', tip: 'depo' }, { id: 'D-sevk', ad: 'Sevk Depo', tip: 'depo' }];
-const H1 = 9101, H2 = 9102, HB = 9103, HB2 = 9104;   /* nakit kasa merkez, nakit kasa bölge, merkez banka (lokasyonsuz), bölge mağaza bankası */
+const H1 = 9101, H2 = 9102, HB = 9103, HB2 = 9104, HU2 = 9105, HE1 = 9106;   /* v190: Bölge USD kasası, Merkez EUR kasası */   /* nakit kasa merkez, nakit kasa bölge, merkez banka (lokasyonsuz), bölge mağaza bankası */
 const C1 = 9001, C2 = 9002, C3 = 9003, T1 = 9011, T2 = 9012, F1 = 9021, F2 = 9022, F3 = 9023;
 const KUR = { USD: 40, EUR: 45 }, POS_KOM = 2;
 function veri() { const d = JSON.parse(JSON.stringify(SEED)); for (const k of Object.keys(d)) if (Array.isArray(d[k])) d[k] = [];
   d.lokasyonlar = LOK; d.urunler = [];
   d.cariler = [{ id: C1, ad: 'Sim Müşteri TL', tip: 'musteri', bakiye: 0 }, { id: C2, ad: 'Sim Müşteri USD', tip: 'musteri', bakiye: 0, paraTercih: 'USD' }, { id: C3, ad: 'Sim Müşteri EUR', tip: 'musteri', bakiye: 0, paraTercih: 'EUR' },
     { id: T1, ad: 'Sim Kumaşçı', tip: 'tedarikci', bakiye: 0 }, { id: T2, ad: 'Sim İthalatçı', tip: 'tedarikci', doviz: 'USD', bakiye: 0, bakiyeUSD: 500 }, { id: F1, ad: 'Sim Dikimci', tip: 'fason', bakiye: 0 }, { id: F2, ad: 'Sim Ütücü', tip: 'fason', bakiye: 0 }, { id: F3, ad: 'Sim Kesimci', tip: 'fason', bakiye: 0 }];
-  d.hesaplar = [{ id: H1, ad: 'Nakit Kasa Merkez', tur: 'nakit', lokId: 'L-m1', bakiye: 0 }, { id: H2, ad: 'Nakit Kasa Bölge', tur: 'nakit', lokId: 'L-m2', bakiye: 0 }, { id: HB, ad: 'Banka', tur: 'banka', lokId: null, bakiye: 50000 }, { id: HB2, ad: 'Banka Bölge', tur: 'banka', lokId: 'L-m2', bakiye: 0 }];
+  d.hesaplar = [{ id: H1, ad: 'Nakit Kasa Merkez', tur: 'nakit', lokId: 'L-m1', bakiye: 0 }, { id: H2, ad: 'Nakit Kasa Bölge', tur: 'nakit', lokId: 'L-m2', bakiye: 0 }, { id: HB, ad: 'Banka', tur: 'banka', lokId: null, bakiye: 50000 }, { id: HB2, ad: 'Banka Bölge', tur: 'banka', lokId: 'L-m2', bakiye: 0 },
+    { id: HU2, ad: 'Kasa USD Bölge', tur: 'nakit', pb: 'USD', lokId: 'L-m2', bakiye: 0 }, { id: HE1, ad: 'Kasa EUR Merkez', tur: 'nakit', pb: 'EUR', lokId: 'L-m1', bakiye: 0 }];
   d.poslar = [{ id: 'P-sim', ad: 'Sim POS', hesapId: HB, komisyon: POS_KOM, valorGun: 1 }, { id: 'P-bolge', ad: 'Bölge POS', hesapId: HB2, komisyon: 1.5, valorGun: 3 }];
   d.kurUSD = KUR.USD; d.kurEUR = KUR.EUR; d.ornek = false; d._tomb = {}; d.kurTarih = Date.now(); d.pin = ''; d.seq = { s: 1000, hr: 1000, c: 9100, u: 9300, cek: 1000, ms: 1000, h: 7000 }; return JSON.stringify(d); }
 
@@ -112,7 +113,7 @@ const O = await cihaz('O', { lok: 'L-m1', no: 12 }), M1 = await cihaz('M1', { lo
 H = [A, O, M1, M2, D, F]; await sakin(); await bekle(500);
 for (const [id, tl] of [[HB, 50000]]) bk(HK(id), MONEY(tl));
 bk(`c|${T2}|bakiyeUSD`, MONEY(500));   /* USD tedarikçi açılış borcu 500 USD (cari kendi para biriminde) */
-T('S0 işletme kuruldu: 6 cihaz (yönetici, ortak, 2 mağaza, depocu, fason takipçi), 2 mağaza + 3 depo, 4 kasa / banka, 8 cari (biri USD tedarikçi; cari görebilen rollerde)', (await Promise.all([A, O, M1, M2].map(C => C.p.evaluate(() => db.lokasyonlar.length + ':' + db.cariler.length)))).every(v => v === '5:8') && (await D.p.evaluate(() => db.lokasyonlar.length)) === 5);
+T('S0 işletme kuruldu: 6 cihaz (yönetici, ortak, 2 mağaza, depocu, fason takipçi), 2 mağaza + 3 depo, 6 kasa / banka (TL, USD, EUR), 8 cari (biri USD tedarikçi; cari görebilen rollerde)', (await Promise.all([A, O, M1, M2].map(C => C.p.evaluate(() => db.lokasyonlar.length + ':' + db.cariler.length)))).every(v => v === '5:8') && (await D.p.evaluate(() => db.lokasyonlar.length)) === 5);
 
 // ---------- 1 ürün kartları (gerçek form) + stok girişi ----------
 const urunYap = (C, o) => C.p.evaluate((o) => { formUrun(0); $('u-ad').value = o.ad; $('u-kod').value = o.kod; $('u-kat').value = 'Sim'; $('u-alis').value = String(o.alis); $('u-satis').value = String(o.satis);
@@ -224,7 +225,7 @@ CEK.push({ tur: 'kk', tutar: 500 });
 r1 = await adim(`11b Bölge, Sim Müşteri USD: 4 seri Gömlek = 800 TL = 20 USD; 10 USD nakit (kur ${KUR.USD}) + 10 USD çek (60 gün)`, async () => {
   await satis(M2, { mid: C2, pb: 'USD', kalemler: [{ uid: P1, renk: 'Siyah', adet: 4 }], odemeler: [{ tur: 'Nakit', tutar: 10, pb: 'USD', hesapId: H2 }, { tur: 'Çek', tutar: 10, pb: 'USD', vade: vade(60) }] });
   await onayla(M2); SB = await sonSatis(M2); },
-  () => [[SK(P1, RS1, 'L-m2'), -ADET(4)], [HK(H2), MONEY(10 * KUR.USD)]]);
+  () => [[SK(P1, RS1, 'L-m2'), -ADET(4)], [HK(HU2), MONEY(10)]]);   /* v190: USD nakit → Bölge USD kasası, kendi tutarıyla (eskiden TL kasaya kurla) */
 CEK.push({ tur: 'cek', tutar: 10 * KUR.USD });
 r1 = await adim('11c0 Bölge mağaza EUR havaleyi MERKEZ bankasına (lokasyonsuz hesap) yazmak ister → sunucu REDDEDER (mağaza yalnız kendi lokasyonunun hesabına), uyarı, iz yok', async () => {
   await satis(M2, { mid: C3, pb: 'EUR', kalemler: [{ uid: P2, renk: 'Beyaz', adet: 9 }], odemeler: [{ tur: 'Havale', tutar: 20, pb: 'EUR', hesapId: HB }] }); await onayla(M2); await sakin(); await bekle(300); }, () => []);
@@ -303,11 +304,11 @@ r1 = await adim('19b ortak: bu satışı İPTAL eder → stok +1; çek kaydı S�
   () => [[SK(P2, RB2, 'L-m2'), ADET(1)]]);
 { const c = sk('cekler', CEK19);
   T('V1 sunucuda iptal edilen satışın çeki DURUYOR: aynı kimlik, durum "iptal", tutar 100, cari ve vade aynı; portföyde değil', !!c && c.durum === 'iptal' && c.iptal === true && +c.tutar === 100 && c.cariId === C1 && /iptal/.test(c.iptalNedeni || ''), c); }
-r1 = await adim('19c yönetici (cihazı Mamul Depo\'da): Bölge satışından (USD) 1 seri Gömlek İADE → stok SATIŞIN lokasyonuna (Bölge +1; Mamul Depo\'ya değil), cari −200 TL', async () => {
+r1 = await adim('19c yönetici (cihazı Mamul Depo\'da): Bölge satışından (USD) 1 seri Gömlek İADE → stok SATIŞIN lokasyonuna (Bölge +1; Mamul Depo\'ya değil), cari USD −5 (v190: satışın para biriminde; 200 TL ÷ 40)', async () => {
   await A.p.evaluate(() => setAktifLok('D-mamul'));
   await A.p.evaluate((id) => { iadeAl(id); const s = db.satislar.find(x => x.id === id); const i = s.kalemler.findIndex(k => /Gömlek/.test(k.urun)); iadeAdet(i, 'Siyah', 1, s.kalemler[i].mik);
     if ($('iade-nakit')) $('iade-nakit').checked = false; iadeKaydet(); try { closeM(); } catch (e) {} }, SB); await onayla(A); },
-  () => [[SK(P1, RS1, 'L-m2'), ADET(1)], [CK(C2), -MONEY(200)]]);
+  () => [[SK(P1, RS1, 'L-m2'), ADET(1)], [`c|${C2}|bakiyeUSD`, -MONEY(5)]]);
 r1 = await adim('19d yönetici: Merkez satışından 1 seri Gömlek iadesi BÖLGE\'de kabul edilir + "satış mağazasına gönder" → stok Bölge\'ye girer, AYRI transfer Bölge → Merkez yolda; cari −200', async () => {
   await A.p.evaluate((id) => { iadeAl(id); const s = db.satislar.find(x => x.id === id); const i = s.kalemler.findIndex(k => /Gömlek/.test(k.urun)); iadeAdet(i, 'Siyah', 1, s.kalemler[i].mik);
     $('iade-kabul').value = 'L-m2'; iadeCiz(); $('iade-transfer').checked = true; if ($('iade-nakit')) $('iade-nakit').checked = false; iadeKaydet(); try { closeM(); } catch (e) {} }, SA); await onayla(A); },
@@ -316,16 +317,16 @@ const IADE19 = skHepsi('satislar').filter(s => s.tip === 'iade' && s.kaynakId ==
 T('V2 iade kaydında satış / kabul lokasyonu ve transfer AYRI: satış Merkez, kabul Bölge; transfer Bölge → Merkez yolda (1 seri), iadeye bağlı', IADE19.satisLokId === 'L-m1' && IADE19.kabulLokId === 'L-m2' && IADE19.lokId === 'L-m2'
   && !!TRI && TRI.fromLok === 'L-m2' && TRI.toLok === 'L-m1' && TRI.durum === 'yolda' && TRI.iadeId === IADE19.id, { iade: { s: IADE19.satisLokId, k: IADE19.kabulLokId, t: IADE19.transferId }, TRI });
 r1 = await adim('19e Merkez iadenin transferini teslim alır → Merkez +1 seri Gömlek', async () => { await trTeslim(M1, TRI.id); }, () => [[SK(P1, RS1, 'L-m1'), ADET(1)]]);
-r1 = await adim('19f yönetici: USD tedarikçiye 100 USD havale (kur 41) → USD borç −100 (TL bakiyesi DEĞİŞMEZ), banka −4 100 TL', async () => {
-  await A.p.evaluate(([T2, HB]) => { formOdeme(T2); $('o-t').value = '100'; $('o-pb').value = 'USD'; odemePbDegis(1); $('o-kur').value = '41'; odemePbDegis(); $('o-tur').value = 'Havale'; $('o-hesap').value = String(HB); kaydetOdeme(T2); }, [T2, HB]); await onayla(A); },
+r1 = await adim('19f yönetici: USD tedarikçinin USD borcuna TL bankadan 4 100 TL havale (1 USD = 41) → USD borç −100 (TL bakiyesi DEĞİŞMEZ), banka −4 100 TL', async () => {
+  await A.p.evaluate(([T2, HB]) => { formOdeme(T2); $('o-tur').value = 'Havale'; $('o-hesap').value = String(HB); $('o-borcpb').value = 'USD'; odemeGuncelle(1); $('o-t').value = '4100'; $('o-kur').value = '41'; _odemeKurElle = true; odemeGuncelle(); kaydetOdeme(T2); }, [T2, HB]); await onayla(A); },
   () => [[CKU(T2), -MONEY(100)], [HK(HB), -MONEY(4100)]]);
 { const h = skHepsi('hareketler').filter(x => x.cariId === T2).sort((a, b) => b.tarih - a.tarih)[0] || {};
-  T('V3 USD ödemenin hareketinde dönüşüm AÇIK: 100 USD × 41 = 4 100 TL, cari USD 100', h.pb === 'USD' && h.tutarPB === 100 && h.kur === 41 && h.cariPB === 'USD' && h.cariTutar === 100 && h.tutar === 4100 && so(CK(T2)) === 0, h); }
-r1 = await adim('19g Bölge mağaza: Sim Müşteri TL\'den 10 EUR nakit (kur 45) → Bölge kasası +450 TL, cari −450 TL', async () => {
-  await M2.p.evaluate(([C1, H2]) => { formOdeme(C1); $('o-t').value = '10'; $('o-pb').value = 'EUR'; odemePbDegis(1); $('o-kur').value = '45'; odemePbDegis(); $('o-tur').value = 'Nakit'; $('o-hesap').value = String(H2); kaydetOdeme(C1); }, [C1, H2]); await onayla(M2); },
+  T('V3 dövizli ödemenin hareketinde dönüşüm AÇIK: 4 100 TL ÷ 41 = 100 USD (yön TL/USD, kaynak manuel), TL bakiyesi 0', h.sema === 2 && h.pb === 'TL' && h.tutar === 4100 && h.kur === 41 && h.kurYon === 'TL/USD' && h.kurKaynak === 'manuel' && h.cariPB === 'USD' && h.cariTutar === 100 && so(CK(T2)) === 0, h); }
+r1 = await adim('19g Bölge mağaza: Sim Müşteri TL\'den 450 TL nakit → Bölge kasası +450 TL, cari −450 TL (dövizli kasa adımları 20. bölümde)', async () => {
+  await M2.p.evaluate(([C1, H2]) => { formOdeme(C1); $('o-tur').value = 'Nakit'; $('o-hesap').value = String(H2); odemeGuncelle(1); $('o-t').value = '450'; kaydetOdeme(C1); }, [C1, H2]); await onayla(M2); },
   () => [[HK(H2), MONEY(450)], [CK(C1), -MONEY(450)]]);
 r1 = await adim('19h yönetici (cihazı Mamul Depo\'da): Sim Müşteri USD\'den 1 000 TL kart tahsilatı BÖLGE POS\'u ile → cari −1 000; POS kaydı Bölge\'de, %1,5, 3 gün, Bölge bankası', async () => {
-  await A.p.evaluate((C2) => { formOdeme(C2); $('o-t').value = '1000'; $('o-tur').value = 'Kredi Kartı'; odemeTurDegis(); $('o-pos').value = 'P-bolge'; kaydetOdeme(C2); }, C2); await onayla(A); },
+  await A.p.evaluate((C2) => { formOdeme(C2); $('o-tur').value = 'Kredi Kartı'; odemeGuncelle(); $('o-pos').value = 'P-bolge'; $('o-borcpb').value = 'TL'; odemeGuncelle(1); $('o-t').value = '1000'; kaydetOdeme(C2); }, C2); await onayla(A); },
   () => [[CK(C2), -MONEY(1000)]]);
 const KK19 = skHepsi('cekler').filter(c => c.tur === 'kk' && c.cariId === C2 && c.durum === 'portfoyde')[0] || {};
 T('V4 POS tahsilatı gerçek lokasyonda: Bölge mağaza (cihaz Mamul Depo\'da), POS Bölge, komisyon %1,5, valör 3 gün, Bölge bankası', KK19.lokId === 'L-m2' && KK19.posId === 'P-bolge' && KK19.komisyon === 1.5 && KK19.valorGun === 3 && KK19.hesapId === HB2
@@ -345,6 +346,46 @@ r1 = await adim('19m yönetici kontrollü TERS TRANSFER: Sevk Depo\'da kalan 1 s
   () => [[SK(P1, RS1, 'D-sevk'), -ADET(1)], [SK(P1, RS1, 'D-mamul'), ADET(1)]]);
 { const ters = skHepsi('transferler').find(t => t.tersId === TS1);
   T('V6 ters transfer AYRI kayıt (asıl transfere bağlı), teslim edildi; asıl transfer değişmedi', !!ters && ters.fromLok === 'D-sevk' && ters.toLok === 'D-mamul' && ters.durum === 'teslim' && (sk('transferler', TS1) || {}).durum === 'teslim', ters); }
+
+
+// ---------- 20 v190 ÇOKLU PARA BİRİMLİ CARİ (sunucu denetimli; bağımsız defter): USD / EUR kasalar, aynı ve farklı para biriminden tahsilat,
+//            yetkisiz mahsup reddi + yeniden gönderim, çevrimdışı ve eşzamanlı tahsilat, eşzamanlı tahsilat iptali ----------
+const CKE = (id) => `c|${id}|bakiyeEUR`;
+const tah = (C, cid, o) => C.p.evaluate(([cid, o]) => { formOdeme(cid); const set = (id, v) => { const el = $(id); if (el && v !== undefined) { el.value = String(v); el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); } };
+  set('o-tur', o.tur || 'Nakit'); set('o-hesap', o.hesap); set('o-borcpb', o.borcPB); set('o-t', o.tutar); if (o.kur !== undefined) set('o-kur', o.kur); kaydetOdeme(cid);
+  return (db.hareketler.filter(h => h.cariId === cid).slice(-1)[0] || {}).id; }, [cid, o]);
+r1 = await adim('20a Bölge: Sim Müşteri USD\'ye 2 seri Gömlek USD VERESİYE (2 × 200 TL ÷ 40 = 10 USD) → USD borç +10 (TL bakiyesi değişmez)', async () => {
+  await satis(M2, { mid: C2, pb: 'USD', kalemler: [{ uid: P1, renk: 'Siyah', adet: 2 }], odemeler: [] }); await onayla(M2); },
+  () => [[SK(P1, RS1, 'L-m2'), -ADET(2)], [CKU(C2), MONEY(10)]]);
+r1 = await adim('20b Bölge mağaza: 6 USD nakit → Bölge USD kasası (+6 USD); USD borç −6 (aynı para birimi: kural mağazaya açık)', async () => { await tah(M2, C2, { hesap: HU2, borcPB: 'USD', tutar: 6 }); await onayla(M2); },
+  () => [[HK(HU2), MONEY(6)], [CKU(C2), -MONEY(6)]]);
+const red0 = OPS.filter(o => o.r.sonuc === 'red').length;
+r1 = await adim('20c Bölge mağaza USD borca TL kasadan 168 TL (1 USD = 42) mahsup etmek ister → sunucu REDDEDER (farklı para birimi mahsubu yalnız yönetici), iz kalmaz', async () => {
+  await tah(M2, C2, { hesap: H2, borcPB: 'USD', tutar: 168, kur: 42 }); await onayla(M2); await sakin(); await bekle(300); }, () => []);
+const red20c = OPS.filter(o => o.r.sonuc === 'red').slice(red0);
+T('V7 yetkisiz farklı para birimi mahsubu sunucuda reddedildi (para kuralı); mağaza cihazında bakiye geri döndü', red20c.length === 1 && /para kuralı|anahtar yetkisi/.test(red20c[0].r.mesaj || '') && await M2.p.evaluate((C2) => Math.round(cari(C2).bakiyeUSD * 100), C2) === so(CKU(C2)), red20c.map(o => o.r.mesaj));
+{ const once = JSON.stringify([...sunucu.ozet.entries()].filter(([k]) => ilgili(k)).sort()); const r = await sunucu.istemci().uygula(JSON.parse(JSON.stringify(red20c[0].op)));
+  T('V8 reddedilen işlem AYNEN yeniden gönderildi → yine RED; sunucuda hiçbir bakiye değişmedi (çift / yarım kayıt yok)', r.sonuc === 'red' && JSON.stringify([...sunucu.ozet.entries()].filter(([k]) => ilgili(k)).sort()) === once, r); }
+let HR20;
+r1 = await adim('20d yönetici aynı mahsubu yapar: TL bankaya 168 TL, 1 USD = 42 → USD borç −4 (K14 sunucu denetimi: kur yönü, mahsup tutarı)', async () => { HR20 = await tah(A, C2, { tur: 'Havale', hesap: HB, borcPB: 'USD', tutar: 168, kur: 42 }); await onayla(A); },
+  () => [[HK(HB), MONEY(168)], [CKU(C2), -MONEY(4)]]);
+{ const d = sunucu.denetimler.filter(x => x.kontrol && x.kontrol.includes('K14 döviz mahsubu')).slice(-1)[0];
+  T('V9 sunucu denetimi K14 mahsubu doğruladı (168 TL ÷ 42 = 4 USD) ve K1 / K2 kasa + cari anahtarları hareketle birebir', !!d && d.sonuc === 'tamam' && d.kontrol.includes('K1 kasa = kasa hareketleri'), d && { s: d.sonuc, k: d.kontrol, b: d.bulgu }); }
+r1 = await adim('20e Bölge: Sim Müşteri EUR\'ya 9 Tişört EUR (900 TL ÷ 45 = 20 EUR) veresiye; müşteri 20 EUR\'yu Merkez\'de nakit öder (Merkez EUR kasası)', async () => {
+  await satis(M2, { mid: C3, pb: 'EUR', kalemler: [{ uid: P2, renk: 'Beyaz', adet: 9 }], odemeler: [] }); await onayla(M2); await sakin(); await tah(M1, C3, { hesap: HE1, borcPB: 'EUR', tutar: 20 }); await onayla(M1); },
+  () => [[SK(P2, RB2, 'L-m2'), -ADET(9)], [HK(HE1), MONEY(20)]]);
+r1 = await adim('20f Bölge ÇEVRİMDIŞI 1,50 USD nakit tahsilat (USD kasa); bağlanınca bir kez işlenir', async () => { await agKes(M2); await tah(M2, C2, { hesap: HU2, borcPB: 'USD', tutar: 1.5 }); await onayla(M2); await agAc(M2); await sakin(); },
+  () => [[HK(HU2), MONEY(1.5)], [CKU(C2), -MONEY(1.5)]]);
+r1 = await adim('20g İKİ cihaz (Merkez + Bölge, ikisi de çevrimdışı) aynı müşteriden aynı anda TL tahsilat (100 + 50) → ikisi de kendi kasasında, borç −150', async () => {
+  await agKes(M1); await agKes(M2); await tah(M1, C1, { hesap: H1, borcPB: 'TL', tutar: 100 }); await onayla(M1); await tah(M2, C1, { hesap: H2, borcPB: 'TL', tutar: 50 }); await onayla(M2);
+  await agAc(M1); await sakin(M1); await agAc(M2); await sakin(); },
+  () => [[HK(H1), MONEY(100)], [HK(H2), MONEY(50)], [CK(C1), -MONEY(150)]]);
+r1 = await adim('20h yönetici VE ortak (ikisi çevrimdışı) 20d mahsubunu AYNI ANDA iptal eder → bir kez uygulanır: USD borç +4, banka −168 (ikinci "zaten")', async () => {
+  await agKes(A); await agKes(O); for (const C of [A, O]) { await C.p.evaluate((id) => hareketIptal(id), HR20); await onayla(C); } await agAc(A); await sakin(A); await agAc(O); await sakin(); await bekle(300); },
+  () => [[HK(HB), -MONEY(168)], [CKU(C2), MONEY(4)]]);
+{ const asil = sk('hareketler', HR20), ters = skHepsi('hareketler').filter(h => h.iptalEdilen === HR20);
+  T('V10 eşzamanlı iptal: asıl hareket "iptal" işaretli duruyor (silinmedi), sunucuda TEK ters kayıt', !!asil && asil.iptal === true && ters.length === 1, { asil: asil && asil.iptal, ters: ters.length }); }
+T('V11 para birimi bazlı kasa mutabakatı (sunucu): Bölge USD kasası 10 + 6 + 1,50 = 17,50 USD, Merkez EUR kasası 20 EUR — TL toplamlarına KATILMADI', so(HK(HU2)) === MONEY(17.5) && so(HK(HE1)) === MONEY(20) && BEK.get(HK(HU2)) === MONEY(17.5), { u: so(HK(HU2)), e: so(HK(HE1)) });
 
 // ================= BAĞIMSIZ MUTABAKAT =================
 await sakin(); await bekle(800);
@@ -372,7 +413,7 @@ T('M6 MÜŞTERİ AVANSI: özel üretim kaporası 2 000, mahsup 1 000 → kalan a
 const sp1 = sk('musSiparis', SP1);
 T('M7 REZERVE / KULLANILABİLİR: ön siparişte 40 Tişört ayrılı (Merkez rezerve 40), teslim 60/100', sp1.satirlar[0].rezerve === 40 && sp1.satirlar[0].teslim === 60 && so(SK(P2, RB2, 'L-m1~R')) === ADET(40));
 const pbTop = {}; for (const s of skHepsi('satislar').filter(s => s.tip !== 'iade' && !s.iptal)) pbTop[s.pb || 'TL'] = Math.round(((pbTop[s.pb || 'TL'] || 0) + +s.tutar) * 100) / 100;
-T('M8 PARA BİRİMİ BAZLI satış toplamları: USD 20 (Bölge Gömlek); EUR 0 (iptal edildi); TL satışlar ayrı', pbTop.USD === 20 && !pbTop.EUR, pbTop);
+T('M8 PARA BİRİMİ BAZLI satış toplamları: USD 20 (11b) + 10 (20a) = 30; EUR yalnız 20e (20 EUR; 11c iptal edildi); TL satışlar ayrı', pbTop.USD === 30 && pbTop.EUR === 20, pbTop);
 const mus1 = musteriBelgesi({ cari: sk('cariler', C1), bakiyeKurus: so(CK(C1)), satislar: skHepsi('satislar'), siparisler: skHepsi('musSiparis') }), mus2 = musteriBelgesi({ cari: sk('cariler', C2), bakiyeKurus: so(CK(C2)), satislar: skHepsi('satislar'), siparisler: skHepsi('musSiparis') });
 T('M9 PORTAL (sunucu belgesi): Sim Müşteri TL bakiyesi defterle aynı, açık siparişleri görünür; Sim Müşteri USD belgesinde TL müşterinin hiçbir kaydı yok', Math.round(mus1.bakiye * 100) === BEK.get(CK(C1)) && mus1.siparisler.some(o => o.id === SP1)
   && !mus2.siparisler.some(o => o.id === SP1) && !JSON.stringify(mus2).includes('Sim Müşteri TL'), { b1: mus1.bakiye, bek: (BEK.get(CK(C1)) || 0) / 100 });
@@ -380,7 +421,7 @@ T('M9 PORTAL (sunucu belgesi): Sim Müşteri TL bakiyesi defterle aynı, açık 
 const gor = await Promise.all(H.map(C => C.p.evaluate(([P1, P2]) => { const n = (o) => Object.keys(o || {}).sort().filter(k => +o[k]).map(k => k + '=' + o[k]).join(',');
   const stok = [P1, P2].map(id => { const u = urun(id); if (!u) return 'yok'; const r = u.renkler[0]; return n({ ...r.loklar, [aktifLok]: r.stok }) + '|' + n(Object.fromEntries(Object.entries(r.kirikLok || {}).map(([l, m]) => [l, Object.values(m || {}).reduce((a, v) => a + v, 0)]))); }).join(' ; ');
   return { stok, cari: JSON.stringify(db.cariler.map(c => [c.id, Math.round((+c.bakiye || 0) * 100)]).sort()), kasa: JSON.stringify(db.hesaplar.map(h => [h.id, Math.round((+h.bakiye || 0) * 100)]).sort()) }; }, [P1, P2])));
-const sunucuCari = JSON.stringify([C1, C2, C3, T1, T2, F1, F2, F3].map(id => [id, so(CK(id))]).sort()), sunucuKasa = JSON.stringify([H1, H2, HB, HB2].map(id => [id, so(HK(id))]).sort());
+const sunucuCari = JSON.stringify([C1, C2, C3, T1, T2, F1, F2, F3].map(id => [id, so(CK(id))]).sort()), sunucuKasa = JSON.stringify([H1, H2, HB, HB2, HU2, HE1].map(id => [id, so(HK(id))]).sort());
 const ad = H.map(C => C.ad), g = (x) => gor[ad.indexOf(x)];
 T('M10 yerel görünüm = sunucu: stok (5 personel cihazı), müşteri/tedarikçi/fason carileri (yönetici, ortak, iki mağaza), kasa ve banka (yönetici, ortak)',
   ['O', 'M1', 'M2', 'D'].every(x => g(x).stok === g('A').stok) && ['A', 'O', 'M1', 'M2'].every(x => g(x).cari === sunucuCari) && ['A', 'O'].every(x => g(x).kasa === sunucuKasa),
@@ -391,7 +432,7 @@ T('M10 yerel görünüm = sunucu: stok (5 personel cihazı), müşteri/tedarikç
   ADIMLAR.pop(); BEK.set(SK(P2, RB2, 'D-ana'), (BEK.get(SK(P2, RB2, 'D-ana')) || 0) + ADET(1));   /* defteri gerçeğe çek: sonraki denetimler etkilenmesin */
   T('M12 fark raporu kendini sınadı: bilinçli sapmayı ADIM ve ANAHTAR düzeyinde buldu (beklenen +2, gerçek +3) — toplam zorla eşitlenmiyor', r.sapma.length === 1 && r.sapma[0].k === SK(P2, RB2, 'D-ana') && r.sapma[0].beklenen === 2000 && r.sapma[0].gercek === 3000, r.sapma); }
 const redler = OPS.filter(o => o.r.sonuc === 'red');
-T('M11 sunucu reddi yalnız BEKLENEN iki yerde: yetkisiz hesaba havale (11c0) ve aynı stoğa eşzamanlı satış (16)', redler.length === 2 && redler.some(o => /anahtar yetkisi/.test(o.r.mesaj || '')) && redler.some(o => /stok eksiye/.test(o.r.mesaj || '')), redler.map(o => o.cihaz + ':' + (o.r.mesaj || '').slice(0, 80)));
+T('M11 sunucu reddi yalnız BEKLENEN üç yerde: yetkisiz hesaba havale (11c0), aynı stoğa eşzamanlı satış (16), mağazanın farklı para birimi mahsubu (20c)', redler.length === 3 && redler.some(o => /anahtar yetkisi/.test(o.r.mesaj || '')) && redler.some(o => /stok eksiye/.test(o.r.mesaj || '')), redler.map(o => o.cihaz + ':' + (o.r.mesaj || '').slice(0, 80)));
 console.log(`BİLGİ ${OPS.length} işlem gönderildi; ${redler.length} red: ` + redler.map(o => o.cihaz + ':' + (o.op.aciklama || '').slice(0, 40) + ':' + (o.r.mesaj || '').slice(0, 80)).join(' | '));
 const maliyet = OPS.filter(o => o.r.sonuc === 'tamam').map(o => 1 + o.op.anahtarlar.length + o.op.kayitlar.length + o.op.skalerler.length + 1);
 console.log(`BİLGİ Firestore yazımı (işlem + özet + kayıt + ayar + denetim): toplam ${maliyet.reduce((a, v) => a + v, 0)}, işlem başına ortalama ${(maliyet.reduce((a, v) => a + v, 0) / maliyet.length).toFixed(1)}, en çok ${Math.max(...maliyet)}`);

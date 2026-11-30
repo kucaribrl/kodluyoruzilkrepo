@@ -276,8 +276,10 @@ await senaryo({ kod: 'K3b', ad: 'tahsilatla alınan çekin carisi B → A', hazi
   adimlar: (A, c) => A.page.evaluate((id) => { cekForm(id); ckCariId = 9001; kaydetCek(id); }, c.id), beklenen: { ...cariB(9002, 200, ACIKLANAN), ...cariB(9001, -200, ACIKLANAN) } });
 await senaryo({ kod: 'K4a', ad: 'portföydeki elle çeki silme', hazirla: async (A, c) => { c.id = await islem.cekEkle(A, 9002, 200); },
   adimlar: async (A, c) => { await A.page.evaluate((id) => cekSil(id), c.id); await sayfa.kritik(A); }, beklenen: cariB(9002, 200, ACIKLANAN) });
-await senaryo({ kod: 'K4b', ad: 'tahsilatla alınan çeki silme', hazirla: async (A, c) => { await sayfa.tahsilat(A, 9001, 150, 'Çek'); c.id = await sayfa.sonCek(A); },
-  adimlar: async (A, c) => { await A.page.evaluate((id) => cekSil(id), c.id); await sayfa.kritik(A); }, beklenen: cariB(9001, 150, ACIKLANAN) });
+/* v190: tahsilatla alınan çekin "silinmesi" artık tahsilat İPTALİDİR — asıl hareket işaretlenir, AYRI ters hareket defterde (ekstrede) görünür → kayıt dışı
+   kayma YOK (eskiden çek silinip cari sessizce düzeliyordu: kayma 150, ACIKLANAN). Bilinçli davranış değişikliği (kullanıcı isteği: finansal geçmiş silinmez). */
+await senaryo({ kod: 'K4b', ad: 'tahsilatla alınan çeki silme (v190: tahsilat iptali, ters kayıt)', hazirla: async (A, c) => { await sayfa.tahsilat(A, 9001, 150, 'Çek'); c.id = await sayfa.sonCek(A); },
+  adimlar: async (A, c) => { await A.page.evaluate((id) => cekSil(id), c.id); await sayfa.kritik(A); }, beklenen: cariB(9001, 0, KAYMA_YOK) });
 await senaryo({ kod: 'K5a', ad: 'portföydeki çek karşılıksız', hazirla: async (A, c) => { c.id = await islem.cekEkle(A, 9002, 200); },
   adimlar: async (A, c) => { await A.page.evaluate((id) => cekKarsiliksiz(id), c.id); await sayfa.onayEvet(A); }, beklenen: cariB(9002, 200, ACIKLANAN) });
 await senaryo({ kod: 'K5b', ad: 'tahsil edilmiş çek karşılıksız (kasa hareketi yazılır)', hazirla: async (A, c) => { c.id = await islem.cekEkle(A, 9002, 200); await islem.cekTahsil(A, c.id); },
@@ -417,7 +419,7 @@ T('E [kapsam] çaprazlaşan yazımda en az bir gerçek kayıp oluştu ve hiçbir
 
 // ===================================================================== ÖZET =====================================================================
 const uyariVar = (k) => uyarilar(SONUC[k] || []);
-for (const k of ['K2', 'K3a', 'K3b', 'K4a', 'K4b', 'K5a', 'K5b', 'K6', 'K7', 'K9', 'K10', 'K12', 'I1', 'I2'])
+for (const k of ['K2', 'K3a', 'K3b', 'K4a', 'K5a', 'K5b', 'K6', 'K7', 'K9', 'K10', 'K12', 'I1', 'I2'])   /* v190: K4b artık kayıtlı ters işlem (kayıt dışı değil) */
   T(`ÖZET ${k}: bilinen kayıt dışı değişiklik ACIKLANAN, uyarı yok`, uyariVar(k).length === 0 && (SONUC[k] || []).some(r => r.sinif === ACIKLANAN), uyariVar(k));
 for (const k of ['K1', 'K8']) T(`ÖZET ${k}: kanıtsız değişiklik ACIKLANAMAYAN (tek uyarı, "kayıp" denmez)`, uyariVar(k).length === 1 && uyariVar(k)[0].sinif === ACIKLANAMAYAN, uyariVar(k));
 T('ÖZET K11: USD cari IZLENMIYOR, hiçbir uyarı yok', uyariVar('K11').length === 0 && bul(SONUC.K11 || [], 'cari', 9005).sinif === IZLENMIYOR);

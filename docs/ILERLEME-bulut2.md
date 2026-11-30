@@ -1,6 +1,6 @@
 # BULUT 2 — yeniden yapılandırma ilerleme kaydı
 
-Son güncelleme: 2026-11-29 · dal `claude/busy-einstein-wxx9a9` · uygulama v189
+Son güncelleme: 2026-11-30 · dal `claude/busy-einstein-wxx9a9` · uygulama v190
 
 ## Amaç
 Eski senkron (8 büyük Firestore belgesi `isletme/{iid}/veri/{domen}`, bütün belge `set()`) yerine çok cihazlı,
@@ -25,15 +25,16 @@ Hiçbir koleksiyon büyüyen tek belge değildir (1 MiB sınırı mimari olarak 
 - `js/bulut2/bellek-sunucu.mjs` — testler için kuralların değişmezlerini uygulayan bellek sunucusu.
 - `firestore.v2.rules` — `firestore.rules`'un TAMAMI + BULUT 2 kuralları (YAYINLANMADI). `firestore.v2.indexes.json` — gereken bileşik dizinler.
 
-## Testler (son sonuç, v189)
-- CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 ·
-  44 performans 6/6 · 45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 60/60 ·
-  49 onay/kırık/portal/teknik kimlik 39/39 · 50 stres 16/16 · 51 kimlik stresi 16/16 · **52 işletme simülasyonu 34/34** (v189 19. bölüm) ·
-  53 portal saf mantık + kırık kararı 10/10 · **54 finans / stok bütünlüğü 20/20** (yeni; düzeltmeden önce 13 FAIL).
+## Testler (son sonuç, v190)
+- CI (bellek sunucusu / gerçek index.html): 40 çekirdek 54/54 · 41 uygulama 20/20 · 42 denetim 20/20 · 43 çok lokasyon 10/10 · 44 performans 6/6 ·
+  45 ekranlar 8/8 · 46 üretim 22/22 · 47 satış bütünlüğü 62/62 · 48 sipariş/stok/numara/beden 60/60 · 49 onay/kırık/portal 39/39 · 50 stres 16/16 ·
+  51 kimlik stresi 16/16 · **52 işletme simülasyonu 39/39** (v190 20. bölüm) · 53 portal saf mantık 10/10 · 54 finans / stok bütünlüğü 20/20 ·
+  **55 çoklu para birimli cari 34/34** (yeni; düzeltmeden önce kırmızı) · **56 döviz sunucu denetimi 13/13** (yeni).
 - Emülatör (yerel, gerçek SDK; gerçek Firebase'e 0 istek): 40e kurallar 81/81 · 40f gerçek uygulama 25/25 · 40g Cloud Functions 43/43 ·
-  40h portal iki müşteri cihazı 20/20 · 40i kırık stok geçiş provası 20/20 · 40j portal sunucuda 22/22 · 40k veri geçiş provası 20/20.
-- Eski paket 01–39: hepsi geçti (32: 74/74, dört kontrol v189 davranışına göre güncellendi); 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi),
-  31 T40 geçti.
+  40h portal iki müşteri cihazı 20/20 · 40i kırık stok geçiş 20/20 · 40j portal sunucuda 22/22 · 40k veri geçiş 20/20 · **40l döviz cari eski kayıt + kurallar 19/19** (yeni).
+- Eski paket 01–39: hepsi geçti (01, 32, 36 v190 davranışına göre güncellendi); 29 bilinen 37/9 (T6 T7 T8 T9 T10 T11 T15 T30 T38, değişmedi), 31 T40 geçti.
+- Ölçüm: test 52 işletme günü 86 işlem (3'ü bilinçli red), 421 belge yazımı (ort. 5,1, en çok 43); tahsilat 4, satış 4 belge yazımı (44);
+  save() Bulut 2 açık ortanca 96 ms (kapalı 65 ms, 2,9 MB veri).
 - Önceki sürüm sonuçları (v186): 50 stres 16/16 — 8 cihaz aynı cihaz numarasıyla 1 200 000 teknik kimlik → 0 tekrar; portal dürüst / zorla /
   eşzamanlı onay → eksi stok yok; 60 rastgele kırık işlemde korunum.
 - Ölçüm (49 P1): onay / geri al ≤ 6 belge yazımı, stok geldi bildirimi ≤ 3, seri dönüşümü ≤ 7, beden transferi ≤ 5, portal → sipariş ≤ 6.
@@ -233,6 +234,39 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Çoklu para birimli cari muhasebe ve finansal bütünlük (v190)
+Politika ve veri modeli: **`docs/DOVIZ-CARI.md`** (kur yönü, yuvarlama, kur farkı, eski kayıt uyumluluğu). Yeni ticari özellik yok.
+
+1. **Bağımsız TL / USD / EUR bakiyeleri** — cari: `bakiye` (TL), `bakiyeUSD`, `bakiyeEUR` (EUR yeni; `KUMULATIF`, Bulut 2 `OZET_ALAN`, kurallar).
+   Birbirine otomatik çevrilmez. v190'da oluşan satış `cariPB` (= satışın para birimi) ile işaretlenir ve cari etkisi o para biriminde, çevrimsiz
+   yazılır (`applySatis` / `revertSatis` parmak izli ve DEĞİŞMEDİ — çalışma anında sarılır; güvenli iptal yolu, iade, iade geri alma, K9 aynı kural).
+   Alım (tedarikçi) borcu alımın para biriminde (eskiden EUR alım kurla TL'ye çevriliyordu; formda EUR yoktu) — cari kartı alımı, mal siparişi teslimi,
+   malzeme alımı. İSTİSNA: ürün kartındaki "alım borcu yaz" (kaydetUrun, parmak izli) eski davranışta kalır (EUR → TL kurla).
+2. **Kasa / banka para birimi** — hesapta `pb` (yoksa TL). Ödeme para birimi = seçilen kasa / banka / POS hesabı / çekin para birimi. TL
+   toplamlarına (elimizdeki para, mağaza kasası, günlük / aylık giriş-çıkış, bekleyen çek) yalnız TL hesaplar girer; döviz kasaları ayrı gösterilir.
+   Virman yalnız aynı para biriminde. Satışta USD / EUR nakit ödeme, satış mağazasındaki o para birimindeki kasaya kendi tutarıyla girer.
+3. **Farklı para biriminden tahsilat ve mahsup** — formda "Kapatılan borç" para birimi + kur ("1 B = ? A", yön tek tanım). Hareket (`sema: 2`):
+   ödenen + pb, mahsup + cariPB, kur, kurYon, kurKaynak (otomatik yalnız 7 günden taze kurdan; yoksa alan boş, kullanıcı girer), kul, açıklama.
+   Ters kur / sıfır / eksi kur / geçersiz para birimi reddedilir; tamsayı alt birim + BigInt yuvarlama. Ekranda örnek hesap.
+4. **Kur farkı** (yalnız bilgi, kaydedilmez): gerçekleşen (FIFO, TL ile kapatılan döviz × (tahsilat kuru − ilk kur)) ve değerleme (açık bakiye ×
+   (güncel − ilk kur)) ayrı; ilk kuru bilinmeyen "bilinmeyen". Cari kartında gösterilir; anaparayı değiştirmez.
+5. **Silinmeyen finansal kayıtlar** — elle girilen çek de dahil çek "iptal" olur (numara, tutar, para birimi, vade, cari, tarih, neden, iptal eden);
+   tahsilat / ödeme iptali asıl hareketi işaretler ve AYRI ters hareket ekler, cari + kasa (+ bağlı çek) tek işlemde geri döner; kimlik hareketten
+   türetilir (iki cihaz → bir kez).
+6. **İade geri alma** — kabul lokasyonunda yeterli stok yoksa yapılmaz; işlem kimliği iadeden türetilir (iki cihaz aynı anda → bir kez).
+7. **Ekstre ve kart** — ekstre para birimi sekmeli (tarih, tür, borç / alacak, orijinal tutar, mahsup, kur, o para biriminin bakiyesi); kartta üç bakiye
+   ayrı + TL karşılığı yalnız bilgi. Portal müşteri belgesinde `dovizBakiye` (uygulama ↔ sunucu birebir).
+8. **Eski kayıtlar** — `cariPB`'siz satış tarihsel TL'dir (dövize çevrilmez, iptali TL); v189 hareketi TL kasa olarak okunur; "💱 Döviz geçiş
+   incelemesi" ekranı TL bakiyesinde eski dövizli satış karşılığı olan carileri listeler (otomatik düzeltme yok). Geçiş veri yazmaz.
+9. **Sunucu** — kurallar / `yetki.mjs`: cari bakiyesi her para biriminde aynı kuralla; mağaza aynı para biriminde tahsilat yapabilir, farklı para
+   biriminde mahsup yalnız yönetici / ortak. Denetim K14 (`doviz.mjs`): para birimi, kur yönü / sınırı, mahsup tutarı; K2 v190 hareketini kendi para
+   birimi anahtarıyla, K1 / K2 yalnız YENİ hareket kayıtlarını sayar (iptal işareti konan eski kayıt etki saymaz — bulunup düzeltilen hata).
+
+Testler: **55** (yeni, düzeltmeden önce kırmızı), **56** (yeni), **52** 20. bölüm, emülatör **40l** (yeni). Güncellenen eski testler (davranış bilerek değişti):
+01 (USD satış USD borca, iade USD'den, USD ekstresi), 36 K4b (tahsilat çekinin silinmesi artık kayıtlı ters işlem → kayıt dışı kayma yok), 47 E2 (USD
+veresiye satış USD'ye), 52 11b / 19c / 19f / 19g / 19h, 54 D1–D4 (v190 form alanları). Defter izleme motoru (`js/defter-izleme.mjs`) v190 TL ekstre kuralını
+yansıtır (dövizli kayıt TL defterine girmez, iptal çek = silinmiş çek, iptal ters kaydı yön çevirir).
+
 ## Finans ve stok bütünlüğü: çek iptal kaydı, iade lokasyonu, dövizli cari, POS lokasyonu, transfer iptali (v189)
 Yeni ticari özellik YOK; v188 raporunda belirlenen beş bütünlük sorunu giderildi. Her biri önce hatayı gösteren testle (test 54: 13 kırmızı) yakalandı,
 sonra düzeltildi. Parmak izli fonksiyonlar (revertSatis, silSatis, applySatis, stokUygula, kasaHareket, transferStokUygula…) DEĞİŞMEDİ.
@@ -402,10 +436,9 @@ kırık anahtar lokasyonlu, düğme adları), **47** Ç2, **40e** V32 (mağaza k
 V36 eklendi; **40g** G12 eklendi (gerçek işlevde kimlik çakışması kodu, sahte K11/K12).
 
 ## Bilinen sınırlar (bilerek)
-- (v189) Müşteri cari bakiyesi TL tutulur (USD / EUR satış satış kuruyla TL'ye çevrilir — eski model); ayrı EUR cari hesabı YOK. USD cari tedarikçi /
-  fason (ve eski kayıtlarda müşteri) için. USD müşteriden tahsilat Bulut 2'de genel işlemdir → yalnız yönetici / ortak (sunucu kuralı bakiyeUSD azalışını
-  mağazaya açmaz). Satış formundaki dövizli ödeme satırı kasaya o anki kurla girer (applySatis, parmak izli; değişmedi).
-- (v189) Satışa bağlı OLMAYAN portföydeki çek "Sil" ile hâlâ fiziksel silinir (elle girilmiş yanlış kayıt için; satış çekleri artık silinmez).
+- (v190) Kapora / özel üretim avansı ve taksit TL'dir (dövizli siparişte de); portal siparişinden doğan satış TL. Satış formundaki dövizli ödeme
+  satırı TL kasaya girerse (o para biriminde kasa yoksa) o anki kurla girer (applySatis, parmak izli). Farklı para biriminde mahsubu mağaza rolü
+  yapamaz (kural doğrulayamaz) → yönetici / ortak; güvenilir sunucu kipinde K14 denetler. Kur farkı yalnız bilgi; resmî muhasebe fişi üretilmez.
 - (v189) Kırık seri parçası iadesinde başka lokasyona otomatik transfer yok (kırık stok ekranından beden transferi). İade geri alınırken iade edilen
   malın hâlâ kabul lokasyonunda olup olmadığına bakılmaz (Bulut 2 sunucusu eksi stoğu reddeder; yerel kipte uyarı yok).
 - Satış satırı ↔ cari/kasa/stok eşleşmesi kural dilinde denetlenemez; K9 bunu SUNUCU İŞLEVİNDE yapar. İşlevler yayınlanıp `sunucuZorunlu`

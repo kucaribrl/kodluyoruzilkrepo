@@ -28,10 +28,11 @@ export function stokIstegiKaydi(belgeId, o, zaman) { const n = siparisNormalize(
   return { id: portalKayitKimligi(belgeId), uid: n.istekUid || 0, mus: n.mus || '', tel: n.tel || '', tarih: n.tarih || zaman || 0, bulutId: String(belgeId) }; }
 
 // Müşterinin özel belgesi (musteri_veri/{uid}) — uygulamadaki musVeriBelge ile AYNI alanlar. bakiye TL (özet kuruş / 100).
-export function musteriBelgesi({ cari, bakiyeKurus = 0, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
+export function musteriBelgesi({ cari, bakiyeKurus = 0, dovizKurus = {}, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
   const gecmis = satislar.filter(s => s && String(s.mid) === String(id) && s.tip !== 'iade' && !s.iptal).sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, GECMIS_LIMIT)
     .map(s => ({ tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })) }));
   const acik = siparisler.filter(o => o && String(o.mid) === String(id) && !o.iptal && spDurum(o) !== 'tamamlandi').sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, SIPARIS_LIMIT)
     .map(o => ({ id: o.id, tarih: o.tarih, tur: o.tur || 'on', durum: spDurum(o), tahmini: o.tahmini || null, ...(o.tur === 'ozel' ? { kapora: +o.kapora || 0 } : {}),
       satirlar: (o.satirlar || []).map(x => ({ urun: x.urun, renk: x.renk || null, beden: x.beden || null, birim: x.birim || '', istenen: +x.istenen || 0, teslim: +x.teslim || 0, ayrildi: +x.rezerve || 0 })) }));
-  return { ad: (cari && cari.ad) || '', bakiye: Math.round(+bakiyeKurus || 0) / 100, limit: +(cari && cari.limit) || 0, gecmis, siparisler: acik, guncelleme: zaman }; }
+  return { ad: (cari && cari.ad) || '', bakiye: Math.round(+bakiyeKurus || 0) / 100, dovizBakiye: { USD: Math.round(+dovizKurus.USD || 0) / 100, EUR: Math.round(+dovizKurus.EUR || 0) / 100 },   /* v190: para birimleri ayrı */
+    limit: +(cari && cari.limit) || 0, gecmis, siparisler: acik, guncelleme: zaman }; }

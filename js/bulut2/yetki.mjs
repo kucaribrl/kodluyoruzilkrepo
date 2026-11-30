@@ -37,10 +37,9 @@ export function islemYetkisi(op, k, bilgi = {}) {
     // para kuralı (kurallar: paraKurali)
     let pk = false;
     if (p[0] === 'h') pk = ['tahsilat', 'satis'].includes(tur) && d > 0 && (tur !== 'tahsilat' || (op.kasaAnahtar === key && etki[op.cariAnahtar] === -(d + (op.kesik || 0))));
-    else if (p[0] === 'c' && p[2] === 'bakiye') pk = (k.rol === 'fasontakip' && ['uretim', 'fasonIade'].includes(tur)) || d > 0 || (tur === 'tahsilat' && op.cariAnahtar === key && op.kasaAnahtar != null && etki[op.kasaAnahtar] === -d - (op.kesik || 0))
+    else if (p[0] === 'c' && ['bakiye', 'bakiyeUSD', 'bakiyeEUR'].includes(p[2])) pk = (p[2] === 'bakiye' && k.rol === 'fasontakip' && ['uretim', 'fasonIade'].includes(tur)) || d > 0 || (tur === 'tahsilat' && op.cariAnahtar === key && op.kasaAnahtar != null && etki[op.kasaAnahtar] === -d - (op.kesik || 0))   /* v190: her para biriminde aynı kural */
       || (tur === 'tahsilatCek' && op.cariAnahtar === key && op.kasaAnahtar == null);
     else if (p[0] === 'c' && p[2] === 'kesikToplam') pk = (['tahsilat', 'tahsilatCek'].includes(tur) && d === (op.kesik || 0)) || (tur === 'satis' && d > 0);
-    else if (p[0] === 'c' && p[2] === 'bakiyeUSD') pk = d > 0;
     else pk = p[0] === 'u' || p[0] === 'm';
     if (!pk) h.push('para kuralı: ' + key + ' (' + tur + ', ' + d + ')'); }
   // fiziksel stok eksiye düşmez (kurallarla aynı): bilgi.ozet(k) → işlemden önceki değer

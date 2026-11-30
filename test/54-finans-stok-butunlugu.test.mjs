@@ -4,6 +4,7 @@
 //  İ  iade ürünün DOĞRU lokasyonuna: varsayılan satışın lokasyonu (cihazın aktif lokasyonu DEĞİL); başka yerde kabul edilirse satış / kabul lokasyonu ayrı
 //     kaydedilir, istenirse satış lokasyonuna AYRI bir transfer oluşur
 //  D  dövizli tahsilat / ödeme cari hesabın KENDİ para biriminde: USD cari USD bakiyeden düşer (TL bakiyeye dokunmaz), kur dönüşümü harekete açıkça yazılır
+//     (v190: alanlar v190 tahsilat formuna göre — ödeme para birimi = kasanın para birimi, kapatılan borç ayrı, kur yönü "1 B = ? A")
 //  P  cari kartından POS tahsilatı: POS'un banka hesabı, komisyonu, valörü ve mağazası (cihazın aktif lokasyonu DEĞİL); tahsilde komisyon düşülür
 //  T  teslim edilmiş transferin iptali hedef stoğu denetler: tüketilmişse iptal YAPILMAZ (hiçbir şey değişmez); kontrollü ters transfer oluşturulabilir
 import { chromium } from 'playwright';
@@ -37,7 +38,7 @@ async function sayfa() {
       renkler: [{ ad: 'Siyah', rid: RS, hex: '#111', barkod: '954101', stok: 0, loklar: { 'L-m1': 10, 'L-m2': 10, 'D-1': 20 } }, { ad: 'Beyaz', rid: RB, hex: '#fff', barkod: '954102', stok: 0, loklar: { 'L-m1': 5 } }] }],
     cariler: [{ id: C1, ad: 'Merkez Müşteri', tip: 'musteri', bakiye: 0, lokId: 'L-m1' }, { id: C2, ad: 'Bölge Müşteri', tip: 'musteri', bakiye: 2000, lokId: 'L-m2' },
       { id: CU, ad: 'Dolar Müşteri', tip: 'musteri', bakiye: 0, bakiyeUSD: 500, doviz: 'USD', lokId: 'L-m1' }, { id: TU, ad: 'Dolar Tedarikçi', tip: 'tedarikci', bakiye: 0, bakiyeUSD: 1000, doviz: 'USD' }],
-    hesaplar: [{ id: H1, ad: 'Merkez Nakit Kasa', tur: 'nakit', bakiye: 10000, lokId: 'L-m1' }, { id: H2, ad: 'Bölge Nakit Kasa', tur: 'nakit', bakiye: 1000, lokId: 'L-m2' }, { id: HB2, ad: 'Bölge Banka', tur: 'banka', bakiye: 0, lokId: 'L-m2' }],
+    hesaplar: [{ id: H1, ad: 'Merkez Nakit Kasa', tur: 'nakit', bakiye: 10000, lokId: 'L-m1' }, { id: H2, ad: 'Bölge Nakit Kasa', tur: 'nakit', bakiye: 1000, lokId: 'L-m2' }, { id: HB2, ad: 'Bölge Banka', tur: 'banka', bakiye: 0, lokId: 'L-m2' }, { id: 9104, ad: 'Bölge Kasa EUR', tur: 'nakit', pb: 'EUR', bakiye: 0, lokId: 'L-m2' }],
     poslar: [{ id: 'P-b', ad: 'Bölge POS', hesapId: HB2, komisyon: 2, valorGun: 10 }],
     seq: { s: 1000, hr: 1000, c: 9600, u: 9600, cek: 1000, ms: 1000, h: 7000 } });
   await p.evaluate(([KEY, v]) => { localStorage.setItem(KEY, v); localStorage.setItem('iq_aktifLok', 'L-m1'); }, [KEY, JSON.stringify(d)]);
@@ -96,19 +97,23 @@ const satisYap = (p, { id, lokId, mid, pb = 'TL', kur = 1, adet, odemeler = [] }
 
 // ================= D dövizli cari =================
 { const { c, p, HATA } = await sayfa();
-  const d1 = await p.evaluate(() => { formOdeme(9504); $('o-t').value = '100'; if ($('o-pb')) { $('o-pb').value = 'USD'; try { odemePbDegis(); } catch (e) {} } if ($('o-kur')) $('o-kur').value = '41'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(9504);
-    const c = cari(9504), h = db.hareketler.filter(x => x.cariId === 9504).slice(-1)[0]; return { usd: c.bakiyeUSD, tl: c.bakiye, kasa: hesap(9101).bakiye, h: h && { tutar: h.tutar, pb: h.pb, tutarPB: h.tutarPB, kur: h.kur, cariPB: h.cariPB, cariTutar: h.cariTutar } }; });
-  T('D1 USD tedarikçiye 100 USD ödeme (kur 41): USD borç 1 000 → 900 (TL bakiye değişmez), kasa −4 100 TL; hareket para birimi + kur + cari tutarıyla kayıtlı',
-    Math.abs(d1.usd - 900) < 1e-9 && d1.tl === 0 && Math.abs(d1.kasa - 5900) < 1e-9 && d1.h && d1.h.pb === 'USD' && d1.h.tutarPB === 100 && d1.h.kur === 41 && d1.h.cariPB === 'USD' && d1.h.cariTutar === 100 && Math.abs(d1.h.tutar - 4100) < 1e-9, d1);
-  const d2 = await p.evaluate(() => { formOdeme(9503); $('o-t').value = '100'; if ($('o-pb')) { $('o-pb').value = 'USD'; try { odemePbDegis(); } catch (e) {} } if ($('o-kur')) $('o-kur').value = '40'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(9503);
-    const c = cari(9503); return { usd: c.bakiyeUSD, tl: c.bakiye, kasa: hesap(9101).bakiye }; });
-  T('D2 USD müşteriden 100 USD tahsilat: USD borç 500 → 400; TL bakiye YANLIŞLIKLA azalmadı (0); kasa +4 000 TL', Math.abs(d2.usd - 400) < 1e-9 && d2.tl === 0 && Math.abs(d2.kasa - 9900) < 1e-9, d2);
-  const d3 = await p.evaluate(() => { formOdeme(9502); $('o-t').value = '10'; if ($('o-pb')) { $('o-pb').value = 'EUR'; try { odemePbDegis(); } catch (e) {} } if ($('o-kur')) $('o-kur').value = '45'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9102'; kaydetOdeme(9502);
-    const c = cari(9502), h = db.hareketler.filter(x => x.cariId === 9502).slice(-1)[0]; return { tl: c.bakiye, kasa: hesap(9102).bakiye, h: h && { tutar: h.tutar, pb: h.pb, tutarPB: h.tutarPB, kur: h.kur, cariPB: h.cariPB, cariTutar: h.cariTutar } }; });
-  T('D3 TL müşteriden 10 EUR tahsilat (kur 45): TL borç 2 000 → 1 550, kasa +450 TL; dönüşüm harekette açık (EUR 10 × 45 = 450 TL)',
-    Math.abs(d3.tl - 1550) < 1e-9 && Math.abs(d3.kasa - 1450) < 1e-9 && d3.h && d3.h.pb === 'EUR' && d3.h.tutarPB === 10 && d3.h.kur === 45 && d3.h.cariPB === 'TL' && d3.h.cariTutar === 450, d3);
+  /* v190: ödeme para birimi = seçilen kasanın para birimi; KAPATILAN BORÇ ayrı seçilir; kur "1 B = ? A" (v189'daki "o-pb" alanının yerini aldı) */
+  const odeme = (cid, o) => p.evaluate(([cid, o]) => { formOdeme(cid); const set = (id, v) => { const el = $(id); if (el && v !== undefined) { el.value = String(v); el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); } };
+    set('o-tur', 'Nakit'); set('o-hesap', o.hesap); set('o-borcpb', o.borcPB); set('o-t', o.tutar); if (o.kur !== undefined) set('o-kur', o.kur); kaydetOdeme(cid);
+    const h = db.hareketler.filter(x => x.cariId === cid).slice(-1)[0]; return h && { tutar: h.tutar, pb: h.pb, kur: h.kur, kurYon: h.kurYon, cariPB: h.cariPB, cariTutar: h.cariTutar }; }, [cid, o]);
+  const d1h = await odeme(9504, { hesap: 9101, borcPB: 'USD', tutar: 4100, kur: 41 });
+  const d1 = await p.evaluate(() => { const c = cari(9504); return { usd: c.bakiyeUSD, tl: c.bakiye, kasa: hesap(9101).bakiye }; });
+  T('D1 USD tedarikçiye TL kasadan 4 100 TL (1 USD = 41): USD borç 1 000 → 900 (TL bakiye değişmez), kasa −4 100 TL; hareket ödenen / mahsup / kur / yön açık',
+    Math.abs(d1.usd - 900) < 1e-9 && d1.tl === 0 && Math.abs(d1.kasa - 5900) < 1e-9 && d1h && d1h.pb === 'TL' && d1h.tutar === 4100 && d1h.kur === 41 && d1h.kurYon === 'TL/USD' && d1h.cariPB === 'USD' && d1h.cariTutar === 100, { d1, d1h });
+  await odeme(9503, { hesap: 9101, borcPB: 'USD', tutar: 4000, kur: 40 });
+  const d2 = await p.evaluate(() => { const c = cari(9503); return { usd: c.bakiyeUSD, tl: c.bakiye, kasa: hesap(9101).bakiye }; });
+  T('D2 USD müşteriden 4 000 TL (1 USD = 40) → USD borç 500 → 400; TL bakiye YANLIŞLIKLA azalmadı (0); kasa +4 000 TL', Math.abs(d2.usd - 400) < 1e-9 && d2.tl === 0 && Math.abs(d2.kasa - 9900) < 1e-9, d2);
+  const d3h = await odeme(9502, { hesap: 9104, borcPB: 'TL', tutar: 10, kur: 45 });
+  const d3 = await p.evaluate(() => ({ tl: cari(9502).bakiye, kasa: hesap(9104).bakiye }));
+  T('D3 TL müşteriden 10 EUR (EUR kasaya, 1 EUR = 45 TL): TL borç 2 000 → 1 550, EUR kasa +10 EUR; dönüşüm harekette açık',
+    Math.abs(d3.tl - 1550) < 1e-9 && Math.abs(d3.kasa - 10) < 1e-9 && d3h && d3h.pb === 'EUR' && d3h.tutar === 10 && d3h.kur === 45 && d3h.cariPB === 'TL' && d3h.cariTutar === 450, { d3, d3h });
   const d4 = await p.evaluate(() => { formOdeme(9502); $('o-t').value = '50'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9102'; kaydetOdeme(9502); return { tl: cari(9502).bakiye, kasa: hesap(9102).bakiye }; });
-  T('D4 para birimi seçilmeden (varsayılan TL) tahsilat eskisi gibi: 1 550 → 1 500, kasa +50', Math.abs(d4.tl - 1500) < 1e-9 && Math.abs(d4.kasa - 1500) < 1e-9, d4);
+  T('D4 yalnız tutar / tür / kasa girilen (varsayılan) TL tahsilat eskisi gibi: 1 550 → 1 500, kasa +50', Math.abs(d4.tl - 1500) < 1e-9 && Math.abs(d4.kasa - 1050) < 1e-9, d4);
   T('D sayfa hatası yok', HATA.length === 0, HATA);
   await c.close(); }
 

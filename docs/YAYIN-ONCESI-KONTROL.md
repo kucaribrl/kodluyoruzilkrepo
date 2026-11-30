@@ -107,8 +107,17 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   azalır. Kart tahsilatında POS seçin (banka, komisyon, valör POS'tan gelir).
 - ☐ Teslim alınmış transferin malı satılmışsa transfer iptal edilemez; ekrandaki "Kalan mal için ters transfer" kullanılır.
 
+## 6h. Çoklu para birimi (v190)
+- ☐ Döviz kasası / bankası varsa Kasa → "+ Hesap" ile **para birimi seçilerek** açıldı (USD / EUR; sonradan değişmez). Eski hesaplar TL.
+- ☐ Kur Ayarlar'dan güncel (son 7 gün). Güncel değilse tahsilat formu kuru boş getirir — personel kuru açıkça girer ("1 USD = ? TL").
+- ☐ Yönetici "💱 Döviz geçiş incelemesi" listesini gözden geçirdi: TL bakiyesinde eski dövizli satış karşılığı olan cariler (otomatik düzeltme
+  yok; gerekirse kurla açık mahsup kaydı).
+- ☐ Personele anlatıldı: tahsilatta "Kapatılan borç" para birimi; farklıysa kur; mağaza farklı para biriminde mahsup yapamaz (yöneticiye kalır);
+  çek / tahsilat silinmez, iptal edilir (ters kayıt); cari kartında TL / USD / EUR ayrı.
+- ☐ `firestore.v2.rules` yeniden yayınlandı (v190: `bakiyeUSD` / `bakiyeEUR` tahsilat kuralı) ve işlevler (`node functions/hazirla.mjs` — `doviz.mjs` dahil).
+
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-189` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-190` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)

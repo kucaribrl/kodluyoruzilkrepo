@@ -149,18 +149,21 @@ function etkiHesapla(s, yon, urunBul, ek = {}) {
     if (Array.isArray(k.renkler) && k.renkler.length && renkler(u).length) for (const rr of k.renkler) { const c = renkCoz(u, rr); ekle(`u|${parca(u.id)}|${parca(varyant(c.ro, rr.ad))}`, isaret * binde(rr.mik)); }
     else ekle(`u|${parca(u.id)}|-`, isaret * binde(k.mik)); } };
   const cari = s.mid != null ? `c|${parca(s.mid)}|` : null;
+  /* v190: cariPB'li satış / iade cari etkisini KENDİ para biriminde (çevrimsiz) yazar; cariPB'siz eski kayıt tarihsel TL (× kur) */
+  const cpb = ['USD', 'EUR'].includes(s.cariPB) ? s.cariPB : 'TL', calan = cpb === 'USD' ? 'bakiyeUSD' : cpb === 'EUR' ? 'bakiyeEUR' : 'bakiye', cdiv = cpb === 'TL' ? div : 1;
   if (iadeMi(s)) {   // iadeKaydet (+1) / iadeSil (−1)
     if (!s.defolu) stok(+yon);
     const tl = (+s.tutar || 0) * div;
-    if (s.nakit) { if (s.hesapId != null) { ekle(`h|${parca(s.hesapId)}|bakiye`, -yon * kurus(tl)); e.hareket.push({ hesapId: s.hesapId, yon: yon > 0 ? 'out' : 'in', tl }); } }
-    else if (cari) ekle(cari + 'bakiye', -yon * kurus(tl));
+    if (s.nakit) { if (s.hesapId != null) { const kt = s.hesapTutar != null ? +s.hesapTutar : tl; ekle(`h|${parca(s.hesapId)}|bakiye`, -yon * kurus(kt)); e.hareket.push({ hesapId: s.hesapId, yon: yon > 0 ? 'out' : 'in', tl: kt }); } }
+    else if (cari) ekle(cari + calan, -yon * kurus((+s.tutar || 0) * cdiv));
     return e; }
   stok(-yon);
-  if (cari) { ekle(cari + 'bakiye', yon * kurus(((+s.tutar || 0) - (+s.odenen || 0) - (+s.kesik || 0)) * div)); if (+s.kesik) ekle(cari + 'kesikToplam', yon * kurus((+s.kesik || 0) * div)); }
-  if (ek.taksit && cari) { const tak = (s.taksitler || []).filter(t => t && t.odendi).reduce((a, t) => a + (+t.tutar || 0), 0); if (tak) ekle(cari + 'bakiye', yon * kurus(tak * div)); }
+  if (cari) { ekle(cari + calan, yon * kurus(((+s.tutar || 0) - (+s.odenen || 0) - (+s.kesik || 0)) * cdiv)); if (+s.kesik) ekle(cari + 'kesikToplam', yon * kurus((+s.kesik || 0) * div)); }
+  if (ek.taksit && cari) { const tak = (s.taksitler || []).filter(t => t && t.odendi).reduce((a, t) => a + (+t.tutar || 0), 0); if (tak) ekle(cari + calan, yon * kurus(tak * cdiv)); }
   if (Array.isArray(s.odemeler) && s.odemeler.length) for (const l of s.odemeler) { if (!l) continue; const tl = l._tl != null ? +l._tl : null; if (!sayi(tl) || tl <= 0) continue;
     if (l._cekId != null) (yon > 0 ? e.cek.ekle : e.cek.sil).push({ id: l._cekId, tl, tur: l.tur });
-    else if (l._hesapId != null) { ekle(`h|${parca(l._hesapId)}|bakiye`, yon * kurus(tl)); e.hareket.push({ hesapId: l._hesapId, yon: yon > 0 ? 'in' : 'out', tl }); } }
+    else if (l._hesapId != null) { const kt = (l._hesapPB && l._hesapPB !== 'TL' && l._hesapTutar != null) ? +l._hesapTutar : tl;   /* v190: döviz kasasına kendi tutarıyla */
+      ekle(`h|${parca(l._hesapId)}|bakiye`, yon * kurus(kt)); e.hareket.push({ hesapId: l._hesapId, yon: yon > 0 ? 'in' : 'out', tl: kt }); } }
   else if (yon < 0 && +s.odenen > 0) {   // eski kayıt uyumu (revertSatis): ödeme satırı olmayan eski satış
     if (s.odemeCekId != null) e.cek.sil.push({ id: s.odemeCekId, tl: null });
     else if (s.odemeHesapId != null) { const k = `h|${parca(s.odemeHesapId)}|bakiye`; ekle(k, -kurus(s.odenen * div)); e.kasaHareketsiz[k] = (e.kasaHareketsiz[k] || 0) - kurus(s.odenen * div); } }

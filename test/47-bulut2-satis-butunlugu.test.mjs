@@ -241,8 +241,9 @@ async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'atta
   T('E1 bulut: cari A +150, kasa +50, Siyah L-ana 5 → 3; B cihazı aynı değerleri gördü', so('c|9001|bakiye') === 15000 && so('h|9101|bakiye') === 105000 && so(SK('L-ana')) === 3000 && await B.p.evaluate(() => db.cariler.find(c => c.id === 9001).bakiye === 150 && db.urunler[0].renkler[0].loklar['L-ana'] === 3));
   // E2 dövizli veresiye satış + iskonto + KDV + taşıma + kesik
   const e2 = await ekrandanSatis(A, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Kumaş Top', adet: 4, renkli: false, pb: 'USD', isk: 10, kdv: 20, tasima: 5, kesik: 1 }); await sakin(A, B);
-  const d2 = sonDenetim()[0]; const borc2 = (e2.s.tutar - e2.s.odenen - e2.s.kesik) * 40;
-  T(`E2 ekrandan dövizli (USD) veresiye satış + iskonto + KDV + taşıma + kesik (tutar ${e2.s && e2.s.tutar.toFixed(2)} $) → kabul; cari +${borc2.toFixed(2)} TL`, d2.sonuc === 'tamam' && Math.abs(so('c|9002|bakiye') - Math.round(borc2 * 100)) <= 1 && so('c|9002|kesikToplam') === 4000, { d2, c: so('c|9002|bakiye') });
+  /* v190: v190'da oluşan dövizli satış cariye KENDİ para biriminde yazılır (USD bakiye, çevrimsiz); kesik toplamı TL istatistik. Eskiden cari TL'ye (× kur) yazılıyordu. */
+  const d2 = sonDenetim()[0]; const borc2 = e2.s.tutar - e2.s.odenen - e2.s.kesik;
+  T(`E2 ekrandan dövizli (USD) veresiye satış + iskonto + KDV + taşıma + kesik (tutar ${e2.s && e2.s.tutar.toFixed(2)} $) → kabul; cari USD +${borc2.toFixed(2)} $ (TL bakiye değişmez)`, d2.sonuc === 'tamam' && e2.s.cariPB === 'USD' && Math.abs(so('c|9002|bakiyeUSD') - Math.round(borc2 * 100)) <= 1 && so('c|9002|bakiye') === 0 && so('c|9002|kesikToplam') === 4000, { d2, c: so('c|9002|bakiye'), u: so('c|9002|bakiyeUSD') });
   // E3 düzeltme (2 → 3 adet, ödeme aynı)
   const e3 = await ekrandanSatis(A, { urun: 'Sentetik Polo', adet: 3, odeme: [{ tutar: 50 }], duzenle: e1.s.id }); await sakin(A, B);
   const d3 = sonDenetim()[0];

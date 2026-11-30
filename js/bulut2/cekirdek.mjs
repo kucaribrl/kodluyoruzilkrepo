@@ -19,7 +19,7 @@ export const OLCEK = { para: 100, miktar: 1000 };            // kuruş · 1/1000
 export const PARCA_SINIRI = 400;                              // bir toplu yazımdaki en çok belge (Firestore sınırı 500; pay bırakıldı)
 export const KAYIT_SINIRI = 900000;                           // bir kaydın JSON'u bundan büyükse gönderilmez (Firestore belge sınırı 1 MiB)
 // Sayaç (özet) alanları — eski KUMULATIF listesinin aynısı; bu alanlar kayıt belgesine YAZILMAZ
-export const OZET_ALAN = { cariler: { bakiye: 'para', bakiyeUSD: 'para', kesikToplam: 'para' }, hesaplar: { bakiye: 'para' } };
+export const OZET_ALAN = { cariler: { bakiye: 'para', bakiyeUSD: 'para', bakiyeEUR: 'para', kesikToplam: 'para' }, hesaplar: { bakiye: 'para' } };
 export const STOK_LISTE = { urunler: 'u', hammadde: 'm' };
 const KOD = { cariler: 'c', hesaplar: 'h', urunler: 'u', hammadde: 'm' };
 const LISTE_KOD = { c: 'cariler', h: 'hesaplar', u: 'urunler', m: 'hammadde' };

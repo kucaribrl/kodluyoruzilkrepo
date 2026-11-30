@@ -39,7 +39,7 @@ fs.copyFileSync(path.join(ROOT, 'firestore.v2.rules'), path.join(GECICI, 'test.r
 // functions: depodaki kod + ortak saf mantığın kopyası (hazirla.mjs ile aynı) + geçici klasördeki bağımlılıklar (bağlantı)
 fs.mkdirSync(path.join(GECICI, 'functions/bulut2'), { recursive: true });
 for (const f of ['index.js', 'package.json']) fs.copyFileSync(path.join(ROOT, 'functions', f), path.join(GECICI, 'functions', f));
-for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs', 'siparis.mjs', 'numara.mjs', 'portal.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
+for (const f of ['cekirdek.mjs', 'denetim.mjs', 'yetki.mjs', 'satis.mjs', 'siparis.mjs', 'numara.mjs', 'portal.mjs', 'doviz.mjs']) fs.copyFileSync(path.join(ROOT, 'js/bulut2', f), path.join(GECICI, 'functions/bulut2', f));
 fs.symlinkSync(path.join(FN, 'node_modules'), path.join(GECICI, 'functions/node_modules'));
 fs.writeFileSync(path.join(GECICI, 'firebase.json'), JSON.stringify({ firestore: { rules: 'test.rules' }, functions: { source: 'functions' },
   emulators: { firestore: { host: '127.0.0.1', port: P.firestore, websocketPort: P.ws }, auth: { host: '127.0.0.1', port: P.auth }, functions: { host: '127.0.0.1', port: P.functions }, eventarc: { host: '127.0.0.1', port: P.eventarc }, tasks: { host: '127.0.0.1', port: P.tasks }, hub: { host: '127.0.0.1', port: P.hub }, logging: { host: '127.0.0.1', port: P.logging }, ui: { enabled: false }, singleProjectMode: true } }));

@@ -138,12 +138,14 @@ async function musteriBelgesiYaz(kok, cariId, opId, okumaBas) {
   const q = await vt.collection('kullanicilar').where('cariId', '==', isNaN(+cariId) ? cariId : +cariId).get();
   const uidler = q.docs.filter(d => d.data().rol === 'musteri' && d.data().onay === true).map(d => d.id); if (!uidler.length) return 0;
   const idv = isNaN(+cariId) ? cariId : +cariId;
-  const [cs, oz, sq, mq] = await Promise.all([kok.collection('k_cariler').doc(String(cariId)).get(), kok.collection('ozet').doc('c|' + encodeURIComponent(String(cariId)) + '|bakiye').get(),
+  const ozRef = (a) => kok.collection('ozet').doc('c|' + encodeURIComponent(String(cariId)) + '|' + a);   /* v190: TL / USD / EUR ayrı özetler */
+  const [cs, oz, ozU, ozE, sq, mq] = await Promise.all([kok.collection('k_cariler').doc(String(cariId)).get(), ozRef('bakiye').get(), ozRef('bakiyeUSD').get(), ozRef('bakiyeEUR').get(),
     kok.collection('k_satislar').where('q_mid', '==', idv).orderBy('q_tarih', 'desc').limit(60).get(),
     kok.collection('k_musSiparis').where('q_mid', '==', idv).orderBy('q_tarih', 'desc').limit(200).get()]);   /* dizin: firestore.v2.indexes.json (q_mid, q_tarih desc) */
   const coz = (d) => { const x = d.data(); if (!x || !x.j) return null; try { return JSON.parse(x.j); } catch (e) { return null; } };
   const cari = cs.exists ? coz(cs) : null; if (!cari) return 0;
-  const belge = { ...musteriBelgesi({ cari, bakiyeKurus: oz.exists ? +oz.data().deger || 0 : 0, satislar: sq.docs.map(coz).filter(Boolean), siparisler: mq.docs.map(coz).filter(Boolean), zaman: Date.now() }),
+  const dg = (d) => (d.exists ? +d.data().deger || 0 : 0);
+  const belge = { ...musteriBelgesi({ cari, bakiyeKurus: dg(oz), dovizKurus: { USD: dg(ozU), EUR: dg(ozE) }, satislar: sq.docs.map(coz).filter(Boolean), siparisler: mq.docs.map(coz).filter(Boolean), zaman: Date.now() }),
     kaynak: 'sunucu', islem: opId, okuma: okumaBas };
   await Promise.all(uidler.map(uid => vt.runTransaction(async (tx) => { const r = vt.collection('musteri_veri').doc(uid); const e = await tx.get(r);
     if (e.exists && +e.data().okuma > okumaBas) return;   /* daha YENİ bir okumanın sonucu zaten yazılmış — eski okuma onu ezmez */

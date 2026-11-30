@@ -94,6 +94,7 @@ export function goruntu(d) {
     if (s.tip !== 'iade' && !liste(s.odemeler).length && s.odenen > 0 && !s.odemeCekId && s.odemeHesapId != null) {
       const h = H.get(anahtar(s.odemeHesapId)); if (h) { const t = s.odenen * dvSay; h.E.eski += t; h.eski[anahtar(s.id)] = r2(t); } }
     if (!c) continue;
+    if (s.cariPB === 'USD' || s.cariPB === 'EUR') continue;   /* v190: satışın kendi para birimindeki (USD / EUR) cari — TL defterine (ekstreye) girmez */
     const sid = anahtar(s.id), z = s.tarih;
     if (!sonlu(dvSay) || dvSay <= 0) c.gecersiz = true;
     if (s.tip === 'iade') { if (!s.nakit) { const a = (+s.tutar || 0) * dvSay; ekleNet(c, 0, a); ekle(`S|${sid}|${ck}|${z}|iade|${kurus(a)}`, { c: ck, alacak: r2(a), tur: 'iade', anahtar: 'S' + sid + ':iade' }); } }
@@ -110,23 +111,27 @@ export function goruntu(d) {
 
   for (const h of liste(d.hareketler)) {
     if (!nesne(h)) continue;
-    const ck = anahtar(h.cariId), c = h.cariId != null ? C.get(ck) : null, hid = anahtar(h.id), z = h.tarih, t = +h.tutar || 0;
+    const ck = anahtar(h.cariId), hid = anahtar(h.id), z = h.tarih;
+    /* v190 (uygulamanın cariEkstre TL kuralı): cari etkisi USD / EUR olan hareket (v190 mahsubu, v189 dövizli ödeme, dövizli alım) TL defterine girmez;
+       v190 hareketinde cari tutarı = mahsup (cariTutar). Kasa tarafı her zaman hareketin tutarıdır (hesabın kendi para biriminde). */
+    const cpb = h.sema === 2 ? h.cariPB : (h.tip === 'alim' ? (h.cariPB || (h.pb === 'USD' ? 'USD' : 'TL')) : ((h.cariPB && h.cariPB !== 'TL' && h.cariTutar != null) ? h.cariPB : 'TL'));
+    const c = h.cariId != null && cpb === 'TL' ? C.get(ck) : null, t = (h.sema === 2 || (h.tip === 'alim' && h.cariPB)) ? +h.cariTutar || 0 : +h.tutar || 0, tk = +h.tutar || 0;
     if (c) {
       const isMus = c.tip === 'musteri';
       if (h.tip === 'alim') { if (h.tutar > 0) { ekleNet(c, t, 0); ekle(`H|${hid}|${ck}|${z}|alim|${kurus(t)}`, { c: ck, borc: r2(t), tur: 'alim', anahtar: 'H' + hid }); } }
       else if (h.tip === 'alim-iptal') { if (h.tutar > 0) { ekleNet(c, 0, t); ekle(`H|${hid}|${ck}|${z}|alim-iptal|${kurus(t)}`, { c: ck, alacak: r2(t), tur: 'alim-iptal', anahtar: 'H' + hid }); } }
       else {
-        const isTah = h.tip === 'tahsilat', tur = isTah ? 'tahsilat' : 'odeme';
-        if (h.tutar > 0) { const al = isMus === isTah; ekleNet(c, al ? 0 : t, al ? t : 0);
+        const iptal = h.tip === 'iptal', isTah = (iptal ? h.asilTip : h.tip) === 'tahsilat', tur = iptal ? 'iptal' : isTah ? 'tahsilat' : 'odeme';   /* v190 iptal: asıl hareketin tersi */
+        if (t > 0) { const al = (isMus === isTah) !== iptal; ekleNet(c, al ? 0 : t, al ? t : 0);
           ekle(`H|${hid}|${ck}|${z}|${tur}|${kurus(t)}`, { c: ck, [al ? 'alacak' : 'borc']: r2(t), tur, anahtar: 'H' + hid }); }
-        if (h.kesik > 0) { const k = +h.kesik; ekleNet(c, 0, k); ekle(`H|${hid}|${ck}|${z}|kesik|${kurus(k)}`, { c: ck, alacak: r2(k), tur: 'kesik', anahtar: 'H' + hid + ':kesik' }); }
-        if ((h.tip === 'tahsilat' || h.tip === 'odeme') && (h.tur === 'Çek' || h.tur === 'Kredi Kartı') && h.hesapId == null && h.tutar > 0) { // kaydetOdeme çekinin kayıtlı karşılığı
+        if (h.kesik > 0 && !iptal) { const k = +h.kesik; ekleNet(c, 0, k); ekle(`H|${hid}|${ck}|${z}|kesik|${kurus(k)}`, { c: ck, alacak: r2(k), tur: 'kesik', anahtar: 'H' + hid + ':kesik' }); }
+        if ((h.tip === 'tahsilat' || h.tip === 'odeme') && !h.iptal && (h.tur === 'Çek' || h.tur === 'Kredi Kartı') && h.hesapId == null && t > 0) { // kaydetOdeme çekinin kayıtlı karşılığı (v190: iptal edilen tahsilatın çeki de iptal — karşılık kalmaz)
           c.E.cek += t; c.karsilik.push({ imza: `${hid}|${z}|${h.tur}|${kurus(t)}`, tutar: r2(t) }); }
         if (!h.tip && (h.tur === 'İade' || h.tur === 'İade iptali') && h.tutar > 0) c.E.iade -= (isMus === isTah ? -t : t); // nakit iade: ekstre etkisi var, bakiye etkisi yok
       }
     }
     if (h.hesapId != null && h.yon) { const k = anahtar(h.hesapId), x = H.get(k);
-      if (x) { const v = (h.yon === 'in' ? 1 : -1) * t; x.net += v; ekle(`K|${hid}|${k}|${z}|${h.yon}|${kurus(t)}`, { h: k, yon: h.yon, tutar: r2(t), tur: String(h.tur || h.tip || 'hareket'), anahtar: 'H' + hid }); } }
+      if (x) { const v = (h.yon === 'in' ? 1 : -1) * tk; x.net += v; ekle(`K|${hid}|${k}|${z}|${h.yon}|${kurus(tk)}`, { h: k, yon: h.yon, tutar: r2(tk), tur: String(h.tur || h.tip || 'hareket'), anahtar: 'H' + hid }); } }
   }
 
   const cekSay = new Map();
@@ -136,7 +141,7 @@ export function goruntu(d) {
     if (!nesne(ck)) continue;
     const k = anahtar(ck.id), c = C.get(anahtar(ck.cariId)); if (!c) continue;
     const t = +ck.tutar || 0, bagli = cekBagi.get(k) === anahtar(ck.cariId);
-    let e = 0; if (ck.cariIsle) { if (ck.durum !== 'karsiliksiz') e -= t; if (bagli) e += t; }
+    let e = 0; if (ck.cariIsle && ck.durum !== 'iptal') { if (ck.durum !== 'karsiliksiz') e -= t; if (bagli) e += t; }   /* v190: iptal çek = silinmiş çek (cari etkisi geri alındı); kayıt geçmişte kalır */
     if (ck.kurFarki) e += +ck.kurFarki || 0;
     c.E.cek += e; if (cekSay.get(k) > 1) c.cekCift = true;
     // elle: yalnız Çek formu (kaydetCek) kurTakip alanını yazar; tahsilat/ödeme (kaydetOdeme) ve satış çekleri yazmaz

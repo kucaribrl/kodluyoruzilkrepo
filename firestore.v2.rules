@@ -253,18 +253,19 @@ service cloud.firestore {
         // hesapladığı değere değil, aynı işlemdeki ÖTEKİ anahtarın farkına göre sunucuda denetlenir.
         //  • kasa (h) yalnız tahsilat / satışta ARTAR; tahsilatta kasa artışı = cari düşüşü − kesik
         //  • cari bakiye yalnız tahsilatla AZALIR (kasa artışıyla eşleşmeli) ya da çek/POS tahsilatında (çek kaydıyla, kasa yok)
-        //  • kesikToplam yalnız tahsilattaki kesik kadar (ya da satışta) artar · bakiyeUSD yalnız artar (satış)
+        //  • kesikToplam yalnız tahsilattaki kesik kadar (ya da satışta) artar
+        //  • v190: cari bakiyesi her para biriminde (bakiye = TL, bakiyeUSD, bakiyeEUR) AYNI kuralla — tahsilatta kasa artışı = aynı işlemdeki cari
+        //    düşüşü − kesik (aynı para birimi). Para birimleri farklı mahsup kuralla doğrulanamaz → yalnız yönetici / ortak (ya da sunucu kipinde K14).
         //  • iade / satış düzeltmesi / ödeme gibi cariyi AZALTAN diğer işlemler yalnız yönetici + ortak rolündedir
         function paraKurali() {
           return yonetici()
             || (p()[0] == 'h' && op().tur in ['tahsilat','satis'] && fark() > 0
                 && (op().tur != 'tahsilat' || (op().kasaAnahtar == k && op().etki[op().cariAnahtar] == -(fark() + op().kesik))))
             || (p()[0] == 'c' && p()[2] == 'bakiye' && rolAd() == 'fasontakip' && op().tur in ['uretim','fasonIade'])
-            || (p()[0] == 'c' && p()[2] == 'bakiye' && (fark() > 0
+            || (p()[0] == 'c' && p()[2] in ['bakiye', 'bakiyeUSD', 'bakiyeEUR'] && (fark() > 0
                 || (op().tur == 'tahsilat' && op().cariAnahtar == k && op().kasaAnahtar != null && op().etki[op().kasaAnahtar] == -fark() - op().kesik)
                 || (op().tur == 'tahsilatCek' && op().cariAnahtar == k && op().kasaAnahtar == null)))
             || (p()[0] == 'c' && p()[2] == 'kesikToplam' && ((op().tur in ['tahsilat','tahsilatCek'] && fark() == op().kesik) || (op().tur == 'satis' && fark() > 0)))
-            || (p()[0] == 'c' && p()[2] == 'bakiyeUSD' && fark() > 0)
             || p()[0] in ['u','m'];
         }
         // okuma belgedeki t alanına göre (sorgular where('t','in',[…]) ile rolün türlerine sınırlanır)

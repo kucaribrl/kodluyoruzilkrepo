@@ -488,7 +488,7 @@ function urunTumStok(u){if(!u)return 0;
     return u.renkler.reduce((a,r)=>a+Object.values(r.loklar||{}).reduce((x,v)=>x+(+v||0),0),0);}
   if(!u.loklar)return +u.stok||0;return Object.values(u.loklar).reduce((x,v)=>x+(+v||0),0);}
 // Bir lokasyona ait kasa/hesap toplamı (hesap.lokId); lokId null ise "Ortak"
-function lokKasaTop(id){return (db.hesaplar||[]).filter(h=>(h.lokId||ANA_LOK)===id).reduce((a,h)=>a+(+h.bakiye||0),0);}
+function lokKasaTop(id){return (db.hesaplar||[]).filter(h=>(h.lokId||ANA_LOK)===id&&hesapPB(h)==='TL').reduce((a,h)=>a+(+h.bakiye||0),0);} /* TL; döviz kasaları ayrı */
 function setAktifLok(id){if(!id||id===aktifLok)return;try{stokProjKaydet()}catch(e){}aktifLok=id;db.aktifLok=id;(db._ayarM=db._ayarM||{}).aktifLok=Date.now();try{localStorage.setItem('iq_aktifLok',id);sessionStorage.setItem('iq_lokSecildi','1')}catch(e){}try{stokProjYukle()}catch(e){}try{save()}catch(e){}try{canliYazHemen(['ayar'])}catch(e){}try{render()}catch(e){}}
 // Migrasyon: lokasyon listesi yoksa oluştur, ürün stoklarını loklar'a (Ana Mağaza) taşı — seed & yüklenen veri için tek yer
 function lokMig(d){if(!d)return;
@@ -1468,7 +1468,7 @@ const FB_CONFIG = {
   appId: "1:432547902086:web:0ad08ac8e04df637951707"
 };
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-189'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-190'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase)}
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1844,8 +1844,8 @@ function bosBaslat(){
 /* =================== YARDIMCI =================== */
 const $=id=>document.getElementById(id);
 const TL=n=>'₺'+Math.round(Number(n||0)).toLocaleString('tr-TR');
-const USD=n=>'$'+Math.round(Number(n||0)).toLocaleString('tr-TR');
-const money=(n,pb)=>pb==='USD'?USD(n):pb==='EUR'?'€'+Math.round(Number(n||0)).toLocaleString('tr-TR'):TL(n);
+const USD=n=>'$'+(Math.round(Number(n||0)*100)/100).toLocaleString('tr-TR',{maximumFractionDigits:2}); /* v190: döviz sent hassasiyetinde (tam sayılar aynı görünür) */
+const money=(n,pb)=>pb==='USD'?USD(n):pb==='EUR'?'€'+(Math.round(Number(n||0)*100)/100).toLocaleString('tr-TR',{maximumFractionDigits:2}):TL(n);
 // Birim fiyat için kuruşlu gösterim: döviz 2 haneye kadar ($9,67), TL eskisi gibi tam sayı
 const paraD=(n,pb)=>(pb==='USD'||pb==='EUR')?(pb==='USD'?'$':'€')+(+n||0).toLocaleString('tr-TR',{maximumFractionDigits:2}):TL(n);
 // Kırık seri beden dökümü: {S:1,L:1,XL:2} → "S · L · XL×2"
@@ -1893,13 +1893,45 @@ function renkObjs(u){return (u&&u.renkler||[]).filter(r=>r&&typeof r==='object')
 function hasRenkStok(u){return renkObjs(u).length>0}
 function syncStok(u){if(hasRenkStok(u))u.stok=renkObjs(u).reduce((a,r)=>a+(+r.stok||0),0)}
 function dots(r){return '<div class="chips">'+(r||[]).slice(0,6).map(c=>`<span class="chip" style="background:${renkHex(c)}"></span>`).join('')+'</div>'}
-function toplamElimizde(){return db.hesaplar.reduce((a,h)=>a+h.bakiye,0)}
+function toplamElimizde(){return db.hesaplar.filter(h=>hesapPB(h)==='TL').reduce((a,h)=>a+h.bakiye,0)} /* v190: yalnız TL hesaplar; döviz kasaları ayrı (hesapPBToplam) */
+function hesapPBToplam(pb){return yuv2(db.hesaplar.filter(h=>hesapPB(h)===pb).reduce((a,h)=>a+(+h.bakiye||0),0));}
 function kasaHareket(hesapId,yon,tutar,tur,aciklama,cariId,lokId){const h=hesap(hesapId);
   if(yon==='out'&&h&&h.bakiye<tutar-0.001){toast('⚠️ '+h.ad+' bakiyesi yetersiz ('+TL(h.bakiye)+'). Hesap eksiye düşemez.');return false}
   if(h)h.bakiye+=(yon==='in'?tutar:-tutar);
   const hid=nid('hr');db.hareketler.push({id:hid,tarih:Date.now(),hesapId,yon,tutar,tur:tur||'',aciklama:aciklama||'',cariId:cariId||null,lokId:lokId||null});return hid;} // truthy: hareket id
 function hesapYeter(hesapId,tutar){const h=hesap(hesapId);return !h||h.bakiye>=tutar-0.001}
-function hesapTurToplam(t){return db.hesaplar.filter(h=>h.tur===t).reduce((a,h)=>a+h.bakiye,0)}
+/* ===== v190 ÇOKLU PARA BİRİMİ (politika: docs/DOVIZ-CARI.md) =====
+   Cari: bakiye (TL) · bakiyeUSD · bakiyeEUR — BAĞIMSIZ, birbirine otomatik çevrilmez. Kasa / banka / çek: kendi pb'si (yoksa TL).
+   Kur yönü TEK tanım: kurYon "A/B" → 1 B = kur × A (TL içeren çiftte A = TL; USD↔EUR'da A = USD, B = EUR).
+   Hesap tamsayı alt birimde (kuruş / sent), kur 6 ondalık (kurMikro); mahsup BigInt ile yarım yukarı. */
+function pbGecerli(pb){return pb==='TL'||pb==='USD'||pb==='EUR';}
+/* EUR bakiyesi de iki cihaz arası (eski senkron) FARK olarak birleşir: KUMULATIF satırı parmak izli bölgede → çalışma anında eklenir */
+try{if(KUMULATIF.cariler.indexOf('bakiyeEUR')<0)KUMULATIF.cariler.push('bakiyeEUR');}catch(e){}
+function pbAlan(pb){return pb==='USD'?'bakiyeUSD':pb==='EUR'?'bakiyeEUR':'bakiye';}
+function cariBak(c,pb){return +((c||{})[pbAlan(pb)])||0;}
+function cariBakEkle(c,pb,d){if(!c||!d)return;const a=pbAlan(pb);c[a]=yuv2(cariBak(c,pb)+d);}
+function hesapPB(h){return h&&pbGecerli(h.pb)?h.pb:'TL';}
+function cekPB(c){return c&&pbGecerli(c.pb)?c.pb:'TL';}
+function yuv2(x){return Math.round((+x||0)*100)/100;}
+function kurCifti(odemePB,borcPB){if(odemePB===borcPB)return null;if(odemePB==='TL'||borcPB==='TL')return {A:'TL',B:odemePB==='TL'?borcPB:odemePB};return {A:'USD',B:'EUR'};}
+function mahsupHesapla(odemePB,borcPB,odenen,kur){
+  if(!pbGecerli(odemePB)||!pbGecerli(borcPB))return {hata:'Geçersiz para birimi'};
+  const oK=Math.round((+odenen||0)*100);if(!isFinite(+odenen)||oK<0)return {hata:'Geçersiz tutar'};
+  if(odemePB===borcPB)return {mahsupK:oK,mahsup:oK/100,kur:1,kurMikro:1000000,kurYon:null};
+  const km=Math.round((+kur||0)*1e6);if(!isFinite(+kur)||!(km>0))return {hata:'Kur sıfırdan büyük olmalı'};
+  const c=kurCifti(odemePB,borcPB),O=BigInt(oK),Km=BigInt(km),M=1000000n;const [num,den]=borcPB===c.B?[O*M,Km]:[O*Km,M];
+  const q=Number((2n*num+den)/(2n*den));return {mahsupK:q,mahsup:q/100,kur:km/1e6,kurMikro:km,kurYon:c.A+'/'+c.B};}
+/* ters kur koruması: TL çiftinde güncel kurun ½–2 katı (güncel kur yoksa ≥ 1), USD/EUR 0,5–2 */
+function kurMakul(c,kur){if(!c)return true;if(!(kur>0)||!isFinite(kur))return false;if(c.A==='TL'){const ref=c.B==='USD'?+db.kurUSD:+db.kurEUR;return ref>0?(kur>=ref/2&&kur<=ref*2):kur>=1;}return kur>=0.5&&kur<=2;}
+/* otomatik kur YALNIZ son 7 günde güncellenmiş kurdan; yoksa null → kullanıcı açıkça girer (sessiz varsayılan YOK) */
+function kurOtomatik(c){if(!c)return 1;if(!(db.kurTarih&&(Date.now()-db.kurTarih)<7*864e5))return null;const u=+db.kurUSD,e=+db.kurEUR;
+  if(c.A==='TL')return c.B==='USD'?(u>0?u:null):(e>0?e:null);return (u>0&&e>0)?Math.round(e/u*1e6)/1e6:null;}
+/* geçmiş finansal kaydı (tahsilat / çek) iptal yetkisi: bulutta yönetici / ortak; yerel tek kullanıcıda personel kipi dışında */
+function _finansYonetici(){try{if(typeof bulutKul!=='undefined'&&bulutKul&&bulutKul.rol)return ['admin','ortak'].includes(bulutKul.rol);}catch(e){}return !db.personelMod;}
+function _kulAdi(){try{if(typeof bulutKul!=='undefined'&&bulutKul)return bulutKul.ad||bulutKul.email||'';}catch(e){}return db.rol||'';}
+function _bakiyeOzet(c){const p=['TL','USD','EUR'].filter(pb=>Math.abs(cariBak(c,pb))>=0.005);if(!p.length)return 'Kapalı';
+  return p.map(pb=>{const v=cariBak(c,pb);return `<b class="${v>0?'neg':'pos'}">${money(Math.abs(v),pb)}</b> ${v>0?'borç':'alacak'}`;}).join(' · ');}
+function hesapTurToplam(t){return db.hesaplar.filter(h=>h.tur===t&&hesapPB(h)==='TL').reduce((a,h)=>a+h.bakiye,0)}
 function toplamAlacak(){return db.cariler.filter(c=>c.tip==='musteri').reduce((a,c)=>a+Math.max(0,c.bakiye),0)}
 function stokDegeri(){return db.urunler.reduce((a,u)=>a+(+u.stok||0)*urunAlisTL(u)*(u.birim==='seri'?(+u.seri||1):1),0)} // döviz alışlı ürün kura çevrilir
 // 1 satış biriminde kaç parça var (seri ürünlerde parça fiyatı × seri = seri fiyatı)
@@ -2923,9 +2955,9 @@ function kaydetMalSipTeslim(id){
   let ted=s.tedId?cari(s.tedId):null;
   if(!ted&&s.ted)ted=db.cariler.find(c=>c.tip==='tedarikci'&&(c.ad||'').toLowerCase()===(s.ted||'').toLowerCase());
   if(ted)s.tedId=ted.id;
-  if(ted&&s.fiyat>0&&buParti>0){const tutar=buParti*(+s.fiyat||0),pb=s.pb||'TL';const kur=+db.kurUSD||1;
-    if(pb==='USD'){ted.doviz='USD';ted.bakiyeUSD=(+ted.bakiyeUSD||0)+tutar}else{ted.bakiye=(+ted.bakiye||0)+tutar}
-    db.hareketler.push({id:nid('hr'),cariId:ted.id,tip:'alim',tutar:pb==='USD'?tutar*kur:tutar,pb,tutarPB:tutar,kur,tarih:gelenTarih||Date.now(),hesapId:null,yon:null,aciklama:'Sipariş: '+(s.ad||''),sipId:s.id});
+  if(ted&&s.fiyat>0&&buParti>0){const tutar=buParti*(+s.fiyat||0),pb=s.pb||'TL';
+    const _ap=_alimBorc(ted,tutar,pb);
+    db.hareketler.push({id:nid('hr'),cariId:ted.id,tip:'alim',tutar:_ap==='TL'?tutar:yuv2(tutar*pbKur(_ap)),pb:_ap,tutarPB:tutar,kur:_ap==='TL'?1:pbKur(_ap),cariPB:_ap,cariTutar:yuv2(tutar),tarih:gelenTarih||Date.now(),hesapId:null,yon:null,aciklama:'Sipariş: '+(s.ad||''),sipId:s.id});
     s.borclandi=true;s.borcTutar=(+s.borcTutar||0)+tutar;s.borcPB=pb;borcMsj=' · '+esc(ted.ad)+' +'+money(tutar,pb)+' borç';}
   else if(!ted&&s.ted&&s.fiyat>0&&buParti>0)borcMsj=' · ⚠️ "'+esc(s.ted)+'" carilerde kayıtlı değil — borç YAZILMADI (tedarikçiyi Cari\'ye ekle)';
   save();closeM();envView='siparis';rEnvanter();
@@ -3869,9 +3901,8 @@ function hamBorcSor(hid,tedId,delta){const h=db.hammadde.find(x=>x.id===hid);con
   if(!h||!ted||!(delta>0)||!(+h.alis>0)){toast('Kaydedildi ✓');return;}
   const tutar=delta*(+h.alis||0),pb=h.pb||'TL';
   askConfirm(`${delta.toLocaleString('tr-TR')} ${h.birim} × ${money(h.alis,pb)} = ${money(tutar,pb)}\n${ted.ad} firmasına borç yazılsın mı?`,()=>{
-    const kur=+db.kurUSD||1;
-    if(pb==='USD'){ted.doviz='USD';ted.bakiyeUSD=(+ted.bakiyeUSD||0)+tutar}else{ted.bakiye=(+ted.bakiye||0)+tutar}
-    db.hareketler.push({id:nid('hr'),cariId:ted.id,tip:'alim',tutar:pb==='USD'?tutar*kur:tutar,pb,tutarPB:tutar,kur,tarih:Date.now(),hesapId:null,yon:null,aciklama:'Malzeme: '+(h.ad||''),hid:h.id});
+    const _ap=_alimBorc(ted,tutar,pb);
+    db.hareketler.push({id:nid('hr'),cariId:ted.id,tip:'alim',tutar:_ap==='TL'?tutar:yuv2(tutar*pbKur(_ap)),pb:_ap,tutarPB:tutar,kur:_ap==='TL'?1:pbKur(_ap),cariPB:_ap,cariTutar:yuv2(tutar),tarih:Date.now(),hesapId:null,yon:null,aciklama:'Malzeme: '+(h.ad||''),hid:h.id});
     save();toast(`${ted.ad} firmasına ${money(tutar,pb)} borç yazıldı`);
   },'Borç Yaz');
 }
@@ -3884,7 +3915,7 @@ function silHammadde(id){
     return toast('Silinemez: '+nrd+' bu malzemeye bağlı. Önce onları kapat/iptal et.');}
   askKritik('"'+((h&&h.ad)||'Malzeme')+'" silinsin mi? Bu işlem geri alınamaz.',()=>{
     let iptalVar=false;
-    (db.hareketler||[]).filter(x=>x.tip==='alim'&&x.hid===id).forEach(x=>{const ted=cari(x.cariId);if(!ted)return;const pb=x.pb||'TL',amt=+x.tutarPB||+x.tutar||0;if(pb==='USD')ted.bakiyeUSD=(+ted.bakiyeUSD||0)-amt;else ted.bakiye=(+ted.bakiye||0)-amt;db.hareketler.push({id:nid('hr'),cariId:ted.id,tip:'alim-iptal',tutar:+x.tutar||0,pb,tutarPB:amt,kur:x.kur||1,tarih:Date.now(),hesapId:null,yon:null,aciklama:'Malzeme silindi — alım iptali: '+((h&&h.ad)||'')});iptalVar=true;});
+    (db.hareketler||[]).filter(x=>x.tip==='alim'&&x.hid===id).forEach(x=>{const ted=cari(x.cariId);if(!ted)return;const pb=x.pb||'TL',amt=+x.tutarPB||+x.tutar||0;cariBakEkle(ted,pbGecerli(x.cariPB)?x.cariPB:(pb==='USD'?'USD':'TL'),-amt); /* v190: alımın yazıldığı para biriminden geri alınır */db.hareketler.push({id:nid('hr'),cariId:ted.id,tip:'alim-iptal',tutar:+x.tutar||0,pb,tutarPB:amt,kur:x.kur||1,tarih:Date.now(),hesapId:null,yon:null,aciklama:'Malzeme silindi — alım iptali: '+((h&&h.ad)||'')});iptalVar=true;});
     db.hammadde=db.hammadde.filter(x=>x.id!==id);save();closeM();envStokTazele();toast('Silindi'+(iptalVar?' · tedarikçi borcu geri alındı':''))},'Sil','Malzeme Sil')}
 // Malzeme kaydı sonrası: hangi ekrandan geldiyse oraya dön (Envanter ya da Stok)
 function envStokTazele(){if(cur==='envanter')rEnvanter();else rStok();}
@@ -4421,8 +4452,8 @@ function kaydetSatis(){
   const commit=()=>{
     if(old&&satisKilitliCek(old))return toast('⚠️ Bu satışın çeki tahsil/ciro edilmiş — düzenlemek için önce Çekler ekranından işlemi geri al');
     if(old)revertSatis(old);
-    if(sEdit&&old){data.id=old.id;data.tarih=old.tarih;Object.assign(old,data);applySatis(old);if(bulut2Aktif())b2Etiket({tur:'satisDuzelt',aciklama:'Satış düzeltme #'+old.id});save();try{musVeriGuncelle(old.mid)}catch(e){}closeM();go('satis');toast('Satış güncellendi ✓')}
-    else{data.id=nid('s');data.tarih=Date.now();db.satislar.push(data);applySatis(data);if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış #'+data.id+' · '+(data.mus||'')});save();try{satisTaslakSil()}catch(e){}try{musVeriGuncelle(data.mid)}catch(e){}closeM();go('satis');toast('Satış kaydedildi ✓ '+money(tutar,sPB));
+    if(sEdit&&old){data.id=old.id;data.tarih=old.tarih;if(old.cariPB!==undefined)data.cariPB=pbGecerli(data.pb)?data.pb:'TL'; /* v190: v190 satışı düzeltmede yeni para birimini izler; eski satış tarihsel TL kalır */Object.assign(old,data);applySatis(old);if(bulut2Aktif())b2Etiket({tur:'satisDuzelt',aciklama:'Satış düzeltme #'+old.id});save();try{musVeriGuncelle(old.mid)}catch(e){}closeM();go('satis');toast('Satış güncellendi ✓')}
+    else{data.id=nid('s');data.tarih=Date.now();_satisCariPBIsaretle(data);db.satislar.push(data);applySatis(data);if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış #'+data.id+' · '+(data.mus||'')});save();try{satisTaslakSil()}catch(e){}try{musVeriGuncelle(data.mid)}catch(e){}closeM();go('satis');toast('Satış kaydedildi ✓ '+money(tutar,sPB));
       if(db.otoYazdir)try{yaziciyaGonder(data.id,true)}catch(e){}
       if(db.otoSipTakip!==false){const _m=cari(data.mid);if(_m&&_m.tel)setTimeout(()=>{try{sipTakipBaslat(data.id,{sessiz:true})}catch(e){}},400);}} // telefonu olan müşteri → aşama takibi + ilk WhatsApp
   };
@@ -4570,12 +4601,13 @@ function iadeKaydet(){const s=db.satislar.find(x=>x.id===_iadeSid);if(!s)return;
   if(lokListe().length>1&&!lokListe().some(l=>l.id===kabul))return toast('⛔ İade kabul lokasyonu geçersiz');
   const trIste=!defolu&&kabul!==satisLok&&!!$('iade-transfer')?.checked&&!$('iade-transfer')?.disabled;
   if(nakit){const hs=hesap(hid)||db.hesaplar[0];if(!hs)return toast('Kasa/hesap tanımlı değil');hid=hs.id;
-    if(!kasaHareket(hs.id,'out',h.netTL,'İade',(s.mus||'')+' · iade',s.mid,kabul))return;} // yetersizse uyarır ve durur; hiçbir şey değişmez
+    if(hesapPB(hs)!=='TL'&&hesapPB(hs)!==(s.pb||'TL'))return toast('⛔ '+hs.ad+' '+hesapPB(hs)+' kasası — bu iade '+(s.pb||'TL')+'; aynı para biriminde ya da TL kasa seçin');
+    if(!kasaHareket(hs.id,'out',hesapPB(hs)!=='TL'?yuv2(h.netPB):h.netTL,'İade',(s.mus||'')+' · iade',s.mid,kabul))return;} // yetersizse uyarır ve durur; hiçbir şey değişmez
   if(!defolu)h.kal.forEach(k=>stokUygula(k,1,kabul)); // defolu DEĞİLSE mal KABUL lokasyonunda satılabilir stoğa döner (v189: cihazın aktif lokasyonu değil)
   else h.kal.forEach(k=>defoUygula(k,1)); // defoluysa ayrı 'defolu stok'a eklenir (satılabilir stoğa girmez)
-  const m=cari(s.mid);
-  if(!nakit){if(m)m.bakiye-=h.netTL}
-  const iade={id:nid('s'),tip:'iade',lokId:kabul,satisLokId:satisLok,kabulLokId:kabul,mid:s.mid,mus:s.mus,tarih:Date.now(),kaynakId:s.id,pb:s.pb,satisKur:h.div,kalemler:h.kal,araToplam:h.araPB,iskonto:s.iskonto||0,kdv:s.kdv||0,kdvTutar:h.kdvPB,tutar:h.netPB,nakit:!!nakit,hesapId:hid,defolu:!!defolu};
+  const m=cari(s.mid),kpb=_cariPBSatis(s),hsN=nakit?hesap(hid):null;
+  if(!nakit){if(m){if(kpb==='TL')m.bakiye-=h.netTL;else cariBakEkle(m,kpb,-yuv2(h.netPB));}} /* v190: kaynak satışın para birimindeki bakiyeden */
+  const iade={id:nid('s'),tip:'iade',...(s.cariPB!==undefined?{cariPB:kpb}:{}),...(hsN&&hesapPB(hsN)!=='TL'?{hesapPB:hesapPB(hsN),hesapTutar:yuv2(h.netPB)}:{}),lokId:kabul,satisLokId:satisLok,kabulLokId:kabul,mid:s.mid,mus:s.mus,tarih:Date.now(),kaynakId:s.id,pb:s.pb,satisKur:h.div,kalemler:h.kal,araToplam:h.araPB,iskonto:s.iskonto||0,kdv:s.kdv||0,kdvTutar:h.kdvPB,tutar:h.netPB,nakit:!!nakit,hesapId:hid,defolu:!!defolu};
   db.satislar.push(iade);
   if(bulut2Aktif())b2Etiket({tur:'iade',aciklama:'İade · '+(s.mus||'')});
   save();
@@ -4602,15 +4634,25 @@ function _iadeTransfer(iade,from,to){const kal=[];(iade.kalemler||[]).forEach(k=
   transferStokUygula(tk,from,-1);
   const t={id:'T'+(bulut2Aktif()?teknikId():Date.now()).toString(36)+(bulut2Aktif()?'':Math.floor(Math.random()*90+10)),fromLok:from,toLok:to,kalemler:tk.map(k=>({...k})),tarih:Date.now(),durum:'yolda',iadeId:iade.id,not:'İade #'+iade.id+' malı'};
   (db.transferler=db.transferler||[]).push(t);iade.transferId=t.id;stokProjYukle();save();try{canliYazHemen(['stok'])}catch(e){}return t;}
+/* v190: iade geri alınırken iade edilen mal kabul lokasyonunda hâlâ var mı (defolu iade stoğa girmemişti → denetlenmez). Bulut 2 sunucusu da eksi stoğu reddeder. */
+function _iadeStokEksik(s){if(!s||s.defolu)return [];const L=s.lokId||aktifLok,e=[];try{stokProjKaydet()}catch(x){}
+  (s.kalemler||[]).forEach(k=>{const u=urun(k.uid);if(!u)return;
+    if(k.kirik){(k.renkler||[]).forEach(r=>{const ro=renkObjs(u).find(x=>x.ad===r.ad);const kov=ro?(L===aktifLok?(ro.kirik||{}):((ro.kirikLok||{})[L]||{})):{};Object.entries(r.beden||{}).forEach(([b,q])=>{if((+kov[b]||0)<(+q||0))e.push(k.urun+' · '+r.ad+' '+b+' ('+(+kov[b]||0)+'/'+q+')');});});return;}
+    if(k.renkler&&k.renkler.length)k.renkler.forEach(r=>{const v=lokStokRenk(u,r.ad,L);if(trStokMili(v)<trMili(r.mik))e.push(k.urun+' · '+r.ad+' ('+v+'/'+r.mik+')');});
+    else{const v=lokStokRenk(u,null,L);if(trStokMili(v)<trMili(k.mik))e.push(k.urun+' ('+v+'/'+k.mik+')');}});
+  return e;}
 function iadeSil(id){const s=db.satislar.find(x=>x.id===id);if(!s||s.tip!=='iade')return;
   if(s.iptal)return toast('Bu iade zaten geri alınmış');
   {const t=s.transferId?(db.transferler||[]).find(x=>x.id===s.transferId):null;if(t&&!t.iptal)return toast('⛔ Bu iadenin malı '+lokAd(t.toLok)+'\'e transferle gönderildi — önce transferi iptal edin (teslim edildiyse ters transfer), sonra iadeyi geri alın');}
+  {const e=_iadeStokEksik(s);if(e.length)return toast('⛔ İade geri alınamaz — '+lokAd(s.lokId)+' stoğu yetersiz (iade edilen mal satılmış / taşınmış): '+e.join(', '),7000);}
   askKritik('Bu iade geri alınsın mı? Mal tekrar stoktan düşülür, tutar cari/kasaya iade edilir.\n\nKayıt SİLİNMEZ — "İPTAL" olarak üzeri çizili durur.',()=>{
+    if(s.iptal)return toast('Bu iade zaten geri alınmış');
+    {const e=_iadeStokEksik(s);if(e.length)return toast('⛔ İade geri alınamaz — '+lokAd(s.lokId)+' stoğu yetersiz (iade edilen mal satılmış / taşınmış): '+e.join(', '),7000);} /* onay beklerken değişmiş olabilir: yeniden denetlenir */
     if(!s.defolu)s.kalemler.forEach(k=>stokUygula(k,-1,s.lokId)); // defolu iade stoğa hiç girmemişti → tekrar düşme
     else s.kalemler.forEach(k=>defoUygula(k,-1)); // defolu stoktan da geri çıkar
-    const netTL=(+s.tutar||0)*(s.satisKur||1);const m=cari(s.mid);
-    if(s.nakit){const hs=hesap(s.hesapId)||db.hesaplar[0];if(hs)kasaHareket(hs.id,'in',netTL,'İade iptali',(s.mus||'')+' · iade geri',s.mid)}else{if(m)m.bakiye+=netTL}
-    s.iptal=true;s.iptalTarih=Date.now();save();closeM();go('satis');toast('İade geri alındı ✓ (çizili olarak duruyor)');
+    const netTL=(+s.tutar||0)*(s.satisKur||1);const m=cari(s.mid),kpb=_cariPBSatis(s);
+    if(s.nakit){const hs=hesap(s.hesapId)||db.hesaplar[0];if(hs)kasaHareket(hs.id,'in',s.hesapTutar!=null?+s.hesapTutar:netTL,'İade iptali',(s.mus||'')+' · iade geri',s.mid)}else{if(m){if(kpb==='TL')m.bakiye+=netTL;else cariBakEkle(m,kpb,+s.tutar||0);}}
+    s.iptal=true;s.iptalTarih=Date.now();if(bulut2Aktif())b2Etiket({tur:'iadeIptal',id:'iip-'+_b2Parca(id),aciklama:'İade geri alma #'+id}); /* kimlik iadeden türetilir → iki cihaz aynı anda geri alırsa ikincisi "zaten" (stok / cari iki kez değişmez) */save();closeM();go('satis');toast('İade geri alındı ✓ (çizili olarak duruyor)');
   },'Geri Al','İade Geri Al');
 }
 /* ---------- 🕒 ÖN SİPARİŞ · ÖZEL ÜRETİM · YÖNETİCİ ONAYI (v183 → v184) ----------
@@ -4682,7 +4724,7 @@ function _spSatisBolKaydet(data,bol,m,odemeler){const div=+data.satisKur||1;
   const o=_spYeni({tur:'on',mid:m.id,mus:m.ad,lokId:data.lokId,pb:data.pb,satisKur:div,iskonto:data.iskonto,vadeFarki:data.vadeFarki,kdv:data.kdv,kaynak:'satis',satirlar:bol.bekleyen});
   if(bol.teslim.length){const t=_spToplam(bol.teslim,data);const paidTL=odemeler.reduce((a,l)=>a+l.tutar*pbKur(l.pb),0);
     Object.assign(data,{kalemler:bol.teslim,araToplam:t.ara,kdvTutar:t.kdvPB,tutar:t.tutar,odenen:paidTL/div,kesik:Math.min(+data.kesik||0,Math.max(0,t.tutar-paidTL/div)),eksikStok:false,eksik:[],siparisRef:o.id});
-    data.id=nid('s');data.tarih=Date.now();o.kaynakSatisId=data.id;db.satislar.push(data);applySatis(data);
+    data.id=nid('s');data.tarih=Date.now();o.kaynakSatisId=data.id;_satisCariPBIsaretle(data);db.satislar.push(data);applySatis(data);
     if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış #'+data.id+' + ön sipariş #'+o.id});save();try{satisTaslakSil()}catch(e){}closeM();go('satis');
     toast('Satış kaydedildi ✓ '+money(t.tutar,data.pb)+' · 🕒 '+bol.bekleyen.length+' satır ön siparişe alındı');return o;}
   if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:'Ön sipariş #'+o.id+' · '+m.ad});
@@ -4744,7 +4786,7 @@ function spTeslimKaydet(id,adetler){const o=_spBul(id);if(!o||o.iptal)return;mus
   const s={id:nid('s'),tip:'satis',lokId:L,mid:o.mid,mus:o.mus,tarih:Date.now(),kalemler,araToplam:t.ara,iskonto:+o.iskonto||0,vadeFarki:+o.vadeFarki||0,kdv:+o.kdv||0,kdvTutar:t.kdvPB,tasima:0,tutar:t.tutar,odenen:0,kesik:0,
     pb:o.pb||'TL',satisKur:+o.satisKur||1,durum:'tamam',teslimDurum:'teslim',ekstralar:[],odemeler:[],siparisId:o.id,kaynak:'siparis'};
   if(o.tur==='ozel'){const mah=+Math.min(Math.max(0,(+o.kapora||0)-(+o.kaporaMahsup||0)),t.tutar*(+o.satisKur||1)).toFixed(2);if(mah>0){s.kaporaMahsup=mah;o.kaporaMahsup=+((+o.kaporaMahsup||0)+mah).toFixed(2);}}
-  db.satislar.push(s);applySatis(s);(o.teslimler=o.teslimler||[]).push({t:Date.now(),satisId:s.id,adet:q.reduce((a,v)=>a+v,0)});o.durum=spDurum(o);
+  _satisCariPBIsaretle(s);db.satislar.push(s);applySatis(s);(o.teslimler=o.teslimler||[]).push({t:Date.now(),satisId:s.id,adet:q.reduce((a,v)=>a+v,0)});o.durum=spDurum(o);
   if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Sipariş teslimi #'+o.id+' · '+o.mus});save();try{spDetay(id)}catch(e){}toast('🚚 Teslim edildi ✓ satış #'+s.id+' · '+money(t.tutar,s.pb)+(s.kaporaMahsup?' · kapora mahsubu '+TL(s.kaporaMahsup):''));return s;}
 /* Yeni ön sipariş / özel üretim (beden bazlı): müşteri + ürün + renk + beden/adet + tahmini geliş + (planlanan üretim) */
 var _spYeniSatir=[];
@@ -4886,11 +4928,37 @@ function _b2YoneticiIsi(ne){if(!bulut2Aktif()||spYonetici())return false;toast('
    anında sarılır: çağrıdan önce bağlı kayıtlar alınır, revertSatis onları listeden çıkarınca iptal KOPYASI geri konur (asıl nesne değişmez). */
 function _cekIptalMi(c){return !!(c&&(c.iptal||c.durum==='iptal'));}
 function _cekIptalKopya(c,neden,satisId){return {...c,durum:'iptal',iptal:true,iptalTarih:Date.now(),iptalNedeni:neden,iptalOnceDurum:c.durum||'portfoyde',...(satisId!=null?{satisId}:{})};}
+/* v190 — SATIŞIN CARİ ETKİSİ SATIŞIN PARA BİRİMİNDE. applySatis / revertSatis TL'ye çevirerek yazar (parmak izli, DEĞİŞMEZ); sarmalayıcı, cariPB'si
+   olan (v190'da oluşan) satışta TL etkisini geri alıp aynı tutarı (tutar − ödenen − kesik, satış para biriminde) o para biriminin bakiyesine yazar.
+   cariPB'siz ESKİ satış = tarihsel TL (hiç dokunulmaz). Nakit / havale ödeme satırı kendi para birimindeki kasaya (satış mağazası) kendi tutarıyla
+   girer (_hesapPB / _hesapTutar); o para biriminde kasa yoksa eski davranış (TL kasaya kurla). */
+function _cariPBSatis(s){return s&&pbGecerli(s.cariPB)?s.cariPB:'TL';}
+function _satisCariPBIsaretle(s){if(s&&s.cariPB===undefined)s.cariPB=pbGecerli(s.pb)?s.pb:'TL';return s;}
+function _satisNet(s){return (+s.tutar||0)-(+s.odenen||0)-(+s.kesik||0);}
+function _applySatisSarmala(){const f=window.applySatis;if(typeof f!=='function'||f.__pb)return;
+  const s=function(sat){const m=sat?cari(sat.mid):null,pb=_cariPBSatis(sat),b0=m?m.bakiye:0,hr0=(db.hareketler||[]).length;
+    const r=f.apply(this,arguments);
+    if(m&&pb!=='TL'){m.bakiye=b0;const once=cariBak(m,pb);cariBakEkle(m,pb,_satisNet(sat));sat.bakiyeOnce=once;sat.bakiyeSonra=cariBak(m,pb);sat.bakiyePB=pb;}
+    /* ödeme satırı ↔ kasa para birimi: applySatis'in yazdığı hareketler sırayla bu satırlara aittir */
+    const yeni=(db.hareketler||[]).slice(hr0);let k=0;
+    (sat&&sat.odemeler||[]).forEach(l=>{if(!l||l._hesapId==null)return;const hr=yeni[k++];const h=hesap(l._hesapId),rowPB=pbGecerli(l.pb)?l.pb:(pbGecerli(sat.pb)?sat.pb:'TL'),tl=+l._tl||0;if(!h||rowPB==='TL')return;
+      let hed=hesapPB(h)===rowPB?h:null;
+      if(!hed&&hesapPB(h)==='TL'&&l.tur!=='Havale'){const L=sat.lokId||aktifLok;hed=db.hesaplar.find(x=>hesapPB(x)===rowPB&&x.tur==='nakit'&&(x.lokId||ANA_LOK)===L)||db.hesaplar.find(x=>hesapPB(x)===rowPB&&(x.lokId||ANA_LOK)===L)||null;}
+      if(!hed)return; /* o para biriminde kasa yok → eski davranış: TL kasaya kurla (_tl) */
+      h.bakiye=yuv2((+h.bakiye||0)-tl);hed.bakiye=yuv2((+hed.bakiye||0)+(+l.tutar||0));
+      if(hr){hr.hesapId=hed.id;hr.tutar=yuv2(+l.tutar||0);hr.pb=rowPB;}
+      l._hesapId=hed.id;l._hesapPB=rowPB;l._hesapTutar=yuv2(+l.tutar||0);});
+    return r;};
+  s.__pb=1;window.applySatis=s;}
+try{_applySatisSarmala()}catch(e){}
 function _revertSatisSarmala(){const f=window.revertSatis;if(typeof f!=='function'||f.__cekIz)return;
-  const s=function(sat){const bag=[];
+  const s=function(sat){const bag=[],m=sat?cari(sat.mid):null,pb=_cariPBSatis(sat),b0=m?m.bakiye:0,hr0=(db.hareketler||[]).length;
+    const kasaSat=(sat&&sat.odemeler||[]).filter(l=>l&&l._hesapId!=null).map(l=>({h:hesap(l._hesapId),pb:l._hesapPB,tut:+l._hesapTutar||0,tl:l._tl!=null?+l._tl:(+l.tutar||0)*pbKur(l.pb)}));
     if(sat){const ids=(sat.odemeler&&sat.odemeler.length)?sat.odemeler.filter(l=>l&&l._cekId!=null).map(l=>l._cekId):(sat.odemeCekId!=null?[sat.odemeCekId]:[]);
       ids.forEach(id=>{const c=(db.cekler||[]).find(x=>x&&x.id===id);if(c)bag.push(c);});}
     const r=f.apply(this,arguments);
+    if(m&&pb!=='TL'){m.bakiye=b0;cariBakEkle(m,pb,-_satisNet(sat));}
+    const yeni=(db.hareketler||[]).slice(hr0);kasaSat.forEach((x,i)=>{const hr=yeni[i];if(!x.h||!x.pb||x.pb==='TL')return;x.h.bakiye=yuv2((+x.h.bakiye||0)+x.tl-x.tut);if(hr){hr.tutar=x.tut;hr.pb=x.pb;}});
     bag.forEach(c=>{if(!(db.cekler||[]).includes(c))(db.cekler=db.cekler||[]).push(_cekIptalKopya(c,'Satış #'+sat.id+' geri alındı (iptal / düzeltme)',sat.id));});
     return r;};
   s.__cekIz=1;window.revertSatis=s;}
@@ -6214,14 +6282,15 @@ function _satisIptalHazirla(id){
   const m=s.mid?cari(s.mid):null;if(s.mid&&!m)return {hata:'Satışın carisi bulunamadı — finans kaydı uydurulmaz'};
   const dm=m?kopya(m):null,dh={},cekSil=[],hrk=[];
   const hTaslak=hid=>{const h=hesap(hid);if(!h)return null;return dh[h.id]||(dh[h.id]=kopya(h));};
-  if(dm){dm.bakiye-=(s.tutar-s.odenen-(s.kesik||0))*div;if(s.kesik)dm.kesikToplam=(dm.kesikToplam||0)-s.kesik*div;}
+  const _cpb=_cariPBSatis(s); /* v190: cariPB'li satış kendi para biriminde geri alınır; eski satış TL */
+  if(dm){if(_cpb==='TL')dm.bakiye-=(s.tutar-s.odenen-(s.kesik||0))*div;else cariBakEkle(dm,_cpb,-(s.tutar-s.odenen-(s.kesik||0)));if(s.kesik)dm.kesikToplam=(dm.kesikToplam||0)-s.kesik*div;}
   if(s.odemeler&&s.odemeler.length){for(let i=0;i<s.odemeler.length;i++){const l=s.odemeler[i],dl=T.s.odemeler[i];if(!l||typeof l!=='object')return {hata:'Ödeme satırı okunamadı'};
       const lTL=l._tl!=null?l._tl:(+l.tutar||0)*pbKur(l.pb);
       if(l._cekId){if(!(db.cekler||[]).some(c=>c&&c.id===l._cekId))return {hata:'Satışın çek/POS kaydı bulunamadı — finans kaydı uydurulmaz'};cekSil.push(l._cekId);dl._cekId=null;}
-      else if(l._hesapId){if(!sayi(lTL))return {hata:'Ödeme tutarı geçersiz'};const h=hTaslak(l._hesapId);if(!h)return {hata:'Satışın kasa/banka hesabı bulunamadı — finans kaydı uydurulmaz'};h.bakiye-=lTL;hrk.push({hesapId:h.id,tutar:lTL});dl._hesapId=null;}}}
+      else if(l._hesapId){if(!sayi(lTL))return {hata:'Ödeme tutarı geçersiz'};const h=hTaslak(l._hesapId);if(!h)return {hata:'Satışın kasa/banka hesabı bulunamadı — finans kaydı uydurulmaz'};const _kt=(l._hesapPB&&l._hesapPB!=='TL')?(+l._hesapTutar||0):lTL;h.bakiye=yuv2(h.bakiye-_kt);hrk.push({hesapId:h.id,tutar:_kt});dl._hesapId=null;}}}
   else if(s.odenen>0){if(s.odemeCekId){if(!(db.cekler||[]).some(c=>c&&c.id===s.odemeCekId))return {hata:'Satışın çek kaydı bulunamadı — finans kaydı uydurulmaz'};cekSil.push(s.odemeCekId);T.s.odemeCekId=null;}
     else if(s.odemeHesapId){const h=hTaslak(s.odemeHesapId);if(!h)return {hata:'Satışın kasa hesabı bulunamadı — finans kaydı uydurulmaz'};h.bakiye-=s.odenen*div;}}
-  const tak=(s.taksitler||[]).filter(t=>t&&t.odendi).reduce((a,t)=>a+(+t.tutar||0),0);if(tak>0&&dm)dm.bakiye-=tak*div;
+  const tak=(s.taksitler||[]).filter(t=>t&&t.odendi).reduce((a,t)=>a+(+t.tutar||0),0);if(tak>0&&dm){if(_cpb==='TL')dm.bakiye-=tak*div;else cariBakEkle(dm,_cpb,-tak);}
   if(dm&&(!sayi(dm.bakiye)||(dm.kesikToplam!=null&&!sayi(dm.kesikToplam))))return {hata:'Cari bakiyesi hesaplanamadı'};
   if(Object.values(dh).some(h=>!sayi(h.bakiye)))return {hata:'Kasa bakiyesi hesaplanamadı'};
   T.s.iptal=true;T.s.iptalTarih=Date.now();
@@ -6288,6 +6357,7 @@ function rCari(){
   if(cariTab==='musteri'){
     const borclu=db.cariler.filter(c=>c.tip==='musteri'&&c.bakiye>0).length;
     const cuma=new Date().getDay()===5;
+    if(adminMi()){const n=dovizIncelemeListesi().length;if(n)html+=`<button class="btn ghost sm" style="margin-bottom:10px;margin-right:6px" onclick="dovizIncelemeGoster()">💱 Döviz geçiş incelemesi (${n})</button>`;}
     html+=`<button class="btn ${cuma?'g':'ghost'} sm" style="margin-bottom:10px" onclick="tahsilatHatirlat()">🔔 Tahsilat Hatırlatma${borclu?' ('+borclu+')':''}${cuma?' · Bugün Cuma!':''}</button>`;
     const tk=db.cariler.filter(c=>c.tip==='musteri').reduce((a,c)=>a+(c.kesikToplam||0),0);if(tk>0)html+=`<div class="warnbox" style="margin-bottom:10px">✂️ Tüm müşterilerin toplam kesiği (zararın): <b>${TL(tk)}</b></div>`;
     if(cokLokGor()){
@@ -6397,7 +6467,7 @@ function silCari(id){
 function musLokDegistir(id){const c=cari(id);if(!c||lokListe().length<2)return;
   open_('🏬 Müşterinin mağazası',`<div class="mini">"${esc(c.ad)}" hangi mağazanın müşterisi?</div><label>Mağaza</label><select id="ml-lok">${magazaListe().map(l=>`<option value="${l.id}" ${(c.lokId||ANA_LOK)===l.id?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select><button class="btn" style="margin-top:12px" onclick="(function(){const c=cari(${id});if(c){c.lokId=$('ml-lok').value;save()}closeM();cariKart(${id});toast('Mağaza güncellendi ✓')})()">Kaydet</button>`);}
 function cariKart(id){
-  const c=cari(id);const isMus=c.tip==='musteri';const usd=c.doviz==='USD';
+  const c=cari(id);const isMus=c.tip==='musteri';
   const sat=db.satislar.filter(s=>s.mid===id).sort((a,b)=>b.tarih-a.tarih);
   const b=c.bakiye,cls=b>0?'neg':b<0?'pos':'',lbl=isMus?(b>0?'Borçlu':b<0?'Alacaklı':'Kapalı'):(b>0?'Ona borcun':b<0?'Senden alacağı':'Kapalı');
   let extra='';
@@ -6428,7 +6498,8 @@ function cariKart(id){
   if(c.tip==='fason'){const k=fasonKarne(id);if(k.is||k.acikIs){const iyi=k.firePct<=3&&k.ortGun!=null&&k.ortGun<=12;
     extra+=`<div class="sec" style="margin-top:12px">📊 Fason Karnesi${iyi?' ⭐':''}</div><div style="display:flex;gap:8px"><div style="flex:1;text-align:center;background:${k.firePct>5?'var(--bad-s)':'var(--good-s)'};border-radius:9px;padding:9px"><div style="font-weight:800;font-size:16px;color:${k.firePct>5?'var(--bad)':'var(--good)'}">%${k.firePct}</div><div style="font-size:9px;color:var(--sub)">FİRE</div></div><div style="flex:1;text-align:center;background:var(--ln2);border-radius:9px;padding:9px"><div style="font-weight:800;font-size:16px">${k.ortGun!=null?k.ortGun:'—'}</div><div style="font-size:9px;color:var(--sub)">ORT. GÜN</div></div><div style="flex:1;text-align:center;background:var(--ln2);border-radius:9px;padding:9px"><div style="font-weight:800;font-size:16px">${k.is}</div><div style="font-size:9px;color:var(--sub)">İŞ</div></div></div>${k.acikIs?`<div class="mini" style="margin-top:6px">🧵 Şu an <b>${k.acikAdet}</b> adet bu fasonda</div>`:''}`;}}
   open_(c.ad,`
-    <div class="total"><div><div class="l">${lbl}</div><div class="v ${cls}">${usd?USD(c.bakiyeUSD||0)+(Math.abs(+c.bakiye||0)>=1?' + '+TL(c.bakiye):''):TL(Math.abs(b))}</div></div><div style="text-align:right;overflow:hidden">${c.foto?`<img src="${guvenliSrc(c.foto)}" style="width:44px;height:44px;border-radius:11px;object-fit:cover;margin-bottom:4px">`:''}<div class="mini">${esc(c.sehir||c.durak||'')}</div><div class="mini">${esc(c.tel||'')}</div></div></div>
+    <div class="total"><div><div class="l">${lbl}</div><div class="v ${cls}">${TL(Math.abs(b))}</div><div class="mini">TL bakiyesi</div></div><div style="text-align:right;overflow:hidden">${c.foto?`<img src="${guvenliSrc(c.foto)}" style="width:44px;height:44px;border-radius:11px;object-fit:cover;margin-bottom:4px">`:''}<div class="mini">${esc(c.sehir||c.durak||'')}</div><div class="mini">${esc(c.tel||'')}</div></div></div>
+    <div class="card" style="padding:6px 12px;margin-top:8px"><div class="mini" style="font-weight:700">Para birimi bazında bakiye (birbirine çevrilmez)</div>${_cariBakiyeHtml(c)}</div>
     ${extra}
     <div class="g3" style="margin-top:14px">
       <button class="btn ${isMus?'g':''} sm" onclick="formOdeme(${id})">${isMus?'💰 Tahsilat':'💵 Ödeme'}</button>
@@ -6439,32 +6510,69 @@ function cariKart(id){
     ${isMus?musKartAlt(id):''}
   `);
 }
-function cariEkstre(id){
+/* v190 — EKSTRE PARA BİRİMİ BAZINDA: her olay doğduğu para biriminin ekstresinde (eski kayıt = tarihsel TL). Satır: tarih, tür, borç / alacak,
+   para birimi, orijinal (ödenen) tutar, mahsup edilen tutar, kur ve o para biriminin işlem sonrası bakiyesi. Devir = bakiye − olaylar. */
+function _hrCariPB(h){if(h.sema===2)return pbGecerli(h.cariPB)?h.cariPB:'TL';if(h.tip==='alim')return pbGecerli(h.cariPB)?h.cariPB:(h.pb==='USD'?'USD':'TL');if(h.cariPB&&h.cariPB!=='TL'&&h.cariTutar!=null)return h.cariPB;return 'TL';}
+function _hrCariTutar(h){if(h.sema===2||(h.cariPB&&h.cariPB!=='TL'&&h.cariTutar!=null)||(h.tip==='alim'&&h.cariPB))return +h.cariTutar||0;if(h.tip==='alim'&&h.pb==='USD')return +h.tutarPB||0;return +h.tutar||0;}
+function cariEkstre(id,pb){pb=pbGecerli(pb)?pb:'TL';
   const c=cari(id);const evs=[];const isMus=c.tip==='musteri';
-  db.satislar.filter(s=>s.mid===id&&!s.iptal).forEach(s=>{const div=satisDiv(s);
-    if(s.tip==='iade'){if(!s.nakit)evs.push({t:s.tarih,ad:'İade',det:s.kalemler.map(k=>k.urun).join(', ').slice(0,40),alacak:(+s.tutar||0)*div,sid:s.id});return;}
-    evs.push({t:s.tarih,ad:'Satış',det:s.kalemler.map(k=>k.urun).join(', ').slice(0,40),borc:s.tutar*div,sid:s.id});
+  db.satislar.filter(s=>s.mid===id&&!s.iptal&&_cariPBSatis(s)===pb).forEach(s=>{const div=pb==='TL'?satisDiv(s):1,orj=s.pb&&s.pb!==pb?money(s.tutar,s.pb)+' × '+s.satisKur:'';
+    if(s.tip==='iade'){if(!s.nakit)evs.push({t:s.tarih,ad:'İade',det:s.kalemler.map(k=>k.urun).join(', ').slice(0,40),alacak:(+s.tutar||0)*div,sid:s.id,orj});return;}
+    evs.push({t:s.tarih,ad:'Satış',det:s.kalemler.map(k=>k.urun).join(', ').slice(0,40),borc:s.tutar*div,sid:s.id,orj});
     const takOd=(s.taksitler||[]).filter(tk=>tk.odendi).reduce((a,tk)=>a+(+tk.tutar||0),0);
     const pesin=(+s.odenen||0)-takOd; // taksitler hareketlerde ayrıca (kendi tarihiyle) listelenir — çift sayma
     if(pesin>0)evs.push({t:s.tarih+1,ad:'Ödeme (satışta)',det:s.odemeTur||'',alacak:pesin*div});
     if(s.kesik>0)evs.push({t:s.tarih+2,ad:'Kesik',det:'müşteri kırdı',alacak:s.kesik*div});
   });
-  (db.hareketler||[]).filter(h=>h.cariId===id).forEach(h=>{
-    if(h.tip==='alim'){if(h.tutar>0)evs.push({t:h.tarih,ad:'Alım',det:h.aciklama||'',borc:h.tutar});return;}
-    if(h.tip==='alim-iptal'){if(h.tutar>0)evs.push({t:h.tarih,ad:'Alım İptali',det:h.aciklama||'',alacak:h.tutar});return;}
-    const isTah=h.tip==='tahsilat';
-    if(h.tutar>0)evs.push({t:h.tarih,ad:isTah?'Tahsilat':'Ödeme',det:(h.tur||'')+_hrDovizBilgi(h),[isMus===isTah?'alacak':'borc']:h.tutar});
-    if(h.kesik>0)evs.push({t:h.tarih+1,ad:'Kesik',det:'müşteri kırdı',alacak:h.kesik});
+  (db.hareketler||[]).filter(h=>h.cariId===id&&_hrCariPB(h)===pb).forEach(h=>{const tu=_hrCariTutar(h);
+    if(h.tip==='alim'){if(tu>0)evs.push({t:h.tarih,ad:'Alım',det:h.aciklama||'',borc:tu});return;}
+    if(h.tip==='alim-iptal'){if(tu>0)evs.push({t:h.tarih,ad:'Alım İptali',det:h.aciklama||'',alacak:tu});return;}
+    const iptal=h.tip==='iptal',asil=iptal?(db.hareketler||[]).find(x=>x.id===h.iptalEdilen):h,isTah=(asil&&asil.tip)==='tahsilat';
+    const yonA=(isMus===isTah)!==iptal,orj=h.sema===2&&h.pb&&h.pb!==pb?money(h.tutar,h.pb):'',kur=h.sema===2&&h.kurYon?h.kur+' ('+h.kurYon+')':'';
+    if(tu>0)evs.push({t:h.tarih,ad:iptal?'İptal ('+(isTah?'tahsilat':'ödeme')+')':isTah?'Tahsilat':'Ödeme',det:(h.tur||'')+_hrDovizBilgi(h)+(h.iptal?' · 🚫 iptal edildi':''),[yonA?'alacak':'borc']:tu,orj,kur,hid:h.id});
+    if(+h.kesik>0)evs.push({t:h.tarih+1,ad:iptal?'Kesik iptali':'Kesik',det:'müşteri kırdı',[iptal?'borc':'alacak']:+h.kesik});
   });
   evs.sort((a,b)=>a.t-b.t);
   const net=evs.reduce((a,e)=>a+(e.borc||0)-(e.alacak||0),0);
-  const devir=(c.bakiye||0)-net;
-  return {evs,devir};
+  const devir=cariBak(c,pb)-net;
+  return {evs,devir,pb};
 }
-/* v189: dövizli tahsilat / ödemenin kur dönüşümü ekstrede ve ödeme geçmişinde görünür (ör. "· 100 USD × 41 · cari $100") */
-function _hrDovizBilgi(h){return h&&(h.pb&&h.pb!=='TL'||h.cariPB==='USD')?' · '+money(+h.tutarPB||0,h.pb||'TL')+(h.pb&&h.pb!=='TL'?' × '+h.kur:'')+(h.cariPB==='USD'?' · cari '+USD(+h.cariTutar||0):''):'';}
+/* v190: kur dönüşümü ekstrede ve ödeme geçmişinde görünür ("₺17.600 ÷ 44 → $400"); v189 kaydı ("· 100 USD × 41 · cari $100") */
+function _hrDovizBilgi(h){if(!h)return '';
+  if(h.sema===2){if(!h.cariPB||h.cariPB===h.pb)return '';const c=kurCifti(h.pb,h.cariPB);return ' · '+money(+h.tutar||0,h.pb)+' '+(c&&h.cariPB===c.B?'÷':'×')+' '+h.kur+' → '+money(+h.cariTutar||0,h.cariPB);}
+  return (h.pb&&h.pb!=='TL'||h.cariPB==='USD')?' · '+money(+h.tutarPB||0,h.pb||'TL')+(h.pb&&h.pb!=='TL'?' × '+h.kur:'')+(h.cariPB==='USD'?' · cari '+USD(+h.cariTutar||0):''):'';}
+/* v190 — KUR FARKI (yalnız BİLGİ; bakiye / kasa değiştirmez, kaydedilmez). FIFO: o para birimindeki borç kalemleri (satış, kuru satisKur) oluş sırasıyla
+   kapatılır. Gerçekleşen = TL ile kapatılan döviz × (tahsilat kuru − kalemin ilk kuru). Değerleme = açık kalemler × (güncel kur − ilk kur).
+   İlk kuru bilinmeyen (devir / eski kayıt) ya da USD↔EUR mahsubunda fark hesaplanmaz → "bilinmeyen". Politika: docs/DOVIZ-CARI.md §4. */
+function kurFarkiRaporu(id,pb){const c=cari(id);if(!c||!pbGecerli(pb)||pb==='TL')return null;
+  const {evs,devir}=cariEkstre(id,pb),lots=[],sonuc={pb,gerceklesenTL:0,degerlemeTL:0,bilinmeyen:0,acik:0,kaydedilmez:true};
+  if(devir>0.004)lots.push({q:devir,kur:null});
+  const olay=[];db.satislar.filter(s=>s.mid===id&&!s.iptal&&s.tip!=='iade'&&_cariPBSatis(s)===pb).forEach(s=>olay.push({t:s.tarih,borc:_satisNet(s),kur:+s.satisKur||null}));
+  db.satislar.filter(s=>s.mid===id&&!s.iptal&&s.tip==='iade'&&!s.nakit&&_cariPBSatis(s)===pb).forEach(s=>olay.push({t:s.tarih,alacak:+s.tutar||0,kur:'ayni'}));
+  (db.hareketler||[]).filter(h=>h.cariId===id&&h.sema===2&&!h.iptal&&h.tip==='tahsilat'&&h.cariPB===pb).forEach(h=>olay.push({t:h.tarih,alacak:(+h.cariTutar||0)+(+h.kesik||0),kur:h.pb==='TL'?+h.kur:(h.pb===pb?'ayni':null)}));
+  olay.sort((a,b)=>a.t-b.t);
+  for(const o of olay){if(o.borc){lots.push({q:o.borc,kur:o.kur});continue;}let kal=o.alacak;
+    while(kal>0.004&&lots.length){const l=lots[0],al=Math.min(l.q,kal);if(typeof o.kur==='number'){if(l.kur)sonuc.gerceklesenTL+=al*(o.kur-l.kur);else sonuc.bilinmeyen+=al;}else if(o.kur===null)sonuc.bilinmeyen+=al;
+      l.q-=al;kal-=al;if(l.q<=0.004)lots.shift();}}
+  const gk=kurOtomatik({A:'TL',B:pb})||(pb==='USD'?+db.kurUSD:+db.kurEUR)||null;
+  for(const l of lots){sonuc.acik+=l.q;if(l.kur&&gk)sonuc.degerlemeTL+=l.q*(gk-l.kur);else if(!l.kur)sonuc.bilinmeyen+=l.q;}
+  sonuc.gerceklesenTL=yuv2(sonuc.gerceklesenTL);sonuc.degerlemeTL=yuv2(sonuc.degerlemeTL);sonuc.acik=yuv2(sonuc.acik);sonuc.bilinmeyen=yuv2(sonuc.bilinmeyen);sonuc.guncelKur=gk;return sonuc;}
+/* v190 — DÖVİZ GEÇİŞ İNCELEMESİ (salt okunur): TL bakiyesinde v190 öncesi dövizli satışların TL karşılığı bulunan cariler. Otomatik çevirme YOK. */
+function dovizIncelemeListesi(){const m=new Map();(db.satislar||[]).forEach(s=>{if(s.iptal||s.tip==='iade'||s.cariPB!==undefined||!s.pb||s.pb==='TL'||s.mid==null)return;const c=cari(s.mid);if(!c)return;
+    const x=m.get(c.id)||{id:c.id,ad:c.ad,dovizliSatis:0,tutarlar:{},bakiyeTL:+c.bakiye||0};x.dovizliSatis++;x.tutarlar[s.pb]=yuv2((x.tutarlar[s.pb]||0)+(+s.tutar||0));m.set(c.id,x);});
+  return [...m.values()];}
+function dovizIncelemeGoster(){const l=dovizIncelemeListesi();
+  open_('💱 Döviz geçiş incelemesi',`<div class="infobox">Bu carilerin <b>TL</b> bakiyesinde, v190 öncesi dövizli satışların o günkü kurla TL karşılığı var (tarihsel TL muhasebesi). Sistem bunları dövize ÇEVİRMEZ (çift borç olurdu). Gerekiyorsa yönetici, kuru açıkça girerek mahsup kaydı yapar.</div>`+
+    (l.length?l.map(x=>`<div class="row" onclick="closeM();cariKart(${x.id})"><div class="mid"><div class="t">${esc(x.ad)}</div><div class="s">${x.dovizliSatis} dövizli eski satış · ${Object.entries(x.tutarlar).map(([pb,v])=>money(v,pb)).join(' · ')}</div></div><div class="end"><div class="n">${TL(x.bakiyeTL)}</div><span class="pill n">inceleme</span></div></div>`).join(''):emp('✅','İnceleme gerektiren kayıt yok')));}
+function _cariBakiyeHtml(c){const pbs=['TL','USD','EUR'].filter(pb=>Math.abs(cariBak(c,pb))>=0.005);const isMus=c.tip==='musteri';
+  const sat=pb=>{const v=cariBak(c,pb);return `<div class="kv"><span class="k">${pb}</span><span class="v ${v>0?'neg':v<0?'pos':''}">${money(Math.abs(v),pb)} ${v>0.004?(isMus?'borç':'borcun'):v<-0.004?(isMus?'alacak':'alacak'):''}</span> <a class="mini" onclick="ekstreGoster(${c.id},'${pb}')">ekstre ›</a></div>`;};
+  if(!pbs.length)return '<div class="mini">Kapalı (TL / USD / EUR bakiye yok)</div>';
+  const kur={TL:1,USD:+db.kurUSD||0,EUR:+db.kurEUR||0},tl=pbs.reduce((a,pb)=>a+cariBak(c,pb)*(kur[pb]||0),0),dov=pbs.filter(pb=>pb!=='TL');
+  const kf=dov.map(pb=>kurFarkiRaporu(c.id,pb)).filter(Boolean);
+  return pbs.map(sat).join('')+(dov.length?`<div class="mini" style="margin-top:4px">≈ ${TL(tl)} TL karşılığı — yalnız <b>bilgi</b> amaçlı değerleme (güncel kurla); gerçek borçlar yukarıda ayrı para birimlerinde.</div>`+
+    (kf.length?`<div class="mini">Kur farkı (bilgi, kaydedilmez): ${kf.map(k=>k.pb+' gerçekleşen '+TL(k.gerceklesenTL)+' · değerleme '+TL(k.degerlemeTL)+(k.bilinmeyen?' · ilk kuru bilinmeyen '+money(k.bilinmeyen,k.pb):'')).join(' | ')}</div>`:''):'');}
 function musOdemeler(id){const arr=[];
-  (db.hareketler||[]).filter(h=>h.cariId===id&&h.tip==='tahsilat'&&h.tutar>0).forEach(h=>arr.push({tarih:h.tarih,tur:(h.tur||'Nakit')+_hrDovizBilgi(h),tutar:h.tutar}));
+  (db.hareketler||[]).filter(h=>h.cariId===id&&h.tip==='tahsilat'&&h.tutar>0).forEach(h=>arr.push({tarih:h.tarih,tur:(h.tur||'Nakit')+_hrDovizBilgi(h)+(h.iptal?' · 🚫 iptal':''),tutar:h.tutar,pb:h.sema===2?(h.pb||'TL'):'TL',hid:h.id,iptal:!!h.iptal}));
   db.satislar.filter(s=>s.mid===id&&s.odenen>0&&!s.iptal).forEach(s=>{(s.odemeler&&s.odemeler.length?s.odemeler:[{tur:s.odemeTur||'Nakit',tutar:s.odenen,pb:s.pb}]).forEach(l=>{if(+l.tutar>0)arr.push({tarih:s.tarih,tur:l.tur,tutar:(+l.tutar||0)*pbKur(l.pb||s.pb),satis:true})})});
   return arr.sort((a,b)=>b.tarih-a.tarih);
 }
@@ -6478,7 +6586,7 @@ function musKartAlt(id){
   h+=`<div class="sec" style="margin-top:16px">📄 İrsaliyeler (${irs.length})</div>`;
   h+=irs.length?irs.slice(0,12).map(s=>{const odendi=s.odenen>=s.tutar;return `<div class="li" style="cursor:pointer" onclick="satisFis(${s.id})"><div class="lt">İrsaliye #${s.id}${s.teslimDurum==='ayrildi'?' 🔖':''}<small>${dstr(s.tarih)} · ${s.kalemler.map(k=>esc(k.urun)+(k.renkler&&k.renkler.length?' ('+k.renkler.map(r=>esc(r.ad)+'×'+(+r.mik||0)).join(',')+')':' ×'+k.mik)).join(', ').slice(0,50)}</small></div><div style="text-align:right"><b>${money(s.tutar,s.pb)}</b><div class="mini">${odendi?'✓ ödendi':'açık'}</div></div></div>`}).join(''):'<div class="mini">İrsaliye yok</div>';
   h+=`<div class="sec" style="margin-top:16px">💳 Ödeme Geçmişi (${odemeGec.length})</div>`;
-  h+=odemeGec.length?odemeGec.slice(0,10).map(o=>`<div class="li"><div class="lt">${esc(o.tur)}${o.satis?' <small style="display:inline;color:var(--sub)">(satışta)</small>':''}<small>${tstr(o.tarih)}</small></div><b class="pos">${TL(o.tutar)}</b></div>`).join(''):'<div class="mini">Ödeme yok</div>';
+  h+=odemeGec.length?odemeGec.slice(0,10).map(o=>`<div class="li"><div class="lt">${esc(o.tur)}${o.satis?' <small style="display:inline;color:var(--sub)">(satışta)</small>':''}<small>${tstr(o.tarih)}</small></div><b class="pos">${o.iptal?'<s>':''}${money(o.tutar,o.pb||'TL')}${o.iptal?'</s>':''}</b>${o.hid&&!o.iptal&&_finansYonetici()?` <a class="mini" onclick="hareketIptal(${o.hid})">iptal</a>`:''}</div>`).join(''):'<div class="mini">Ödeme yok</div>';
   if(cekGec.length){h+=`<div class="sec" style="margin-top:16px">🏷️ Verdiği Çek / Kart (${cekGec.length})</div>`;
     h+=cekGec.map(k=>{const gecti=gunFark(k.vade)<0&&k.durum==='portfoyde';return `<div class="li"><div class="lt">${esc(k.banka||'Çek')}${k.tur==='kk'?' (Kredi Kartı)':''}<small>vade ${dstr(k.vade)} · ${k.durum==='portfoyde'?(gecti?'⏰ vadesi geçti':'portföyde'):esc(k.durum)}</small></div><div style="display:flex;align-items:center;gap:8px"><b>${TL(k.tutar)}</b>${k.foto?`<button class="btn ghost sm" style="width:auto;padding:6px 9px;margin:0" onclick="cekFotoGoster(${k.id})">📷</button>`:''}</div></div>`}).join('');}
   return h;
@@ -6577,86 +6685,132 @@ function tahsilatHatirlat(){
     <div style="margin-top:10px">${list.length?list.map(({c,g})=>`<div class="li"><div class="lt">${esc(c.ad)}<small class="${g>=15?'':''}" style="${g>=15?'color:var(--bad);font-weight:700':''}">${g?g+' gündür ödeme yok':'ödeme yok'} · ${TL(c.bakiye)} borç</small></div><button class="btn g sm" style="width:auto;padding:8px 12px;margin:0" onclick="waHatirlat(${c.id})">📱</button></div>`).join(''):'<div class="mini">Borçlu müşteri yok 🎉</div>'}</div>
   `);
 }
-function ekstreGoster(id){
-  const c=cari(id);const {evs,devir}=cariEkstre(id);let run=devir;
-  const rows=evs.map(e=>{run+=(e.borc||0)-(e.alacak||0);return `<div class="exrow"><div class="exl"><b>${e.ad}</b><small>${tstr(e.t)}${e.det?' · '+esc(e.det):''}</small></div><div class="exb ${e.borc?'neg':'pos'}">${e.borc?'+'+TL(e.borc):'−'+TL(e.alacak)}</div><div class="exr ${run>0?'neg':run<0?'pos':''}">${TL(Math.abs(run))}${run<0?' A':''}</div></div>`}).join('');
-  open_('Ekstre · '+c.ad,`
-    <div class="exhead"><span>Hareket</span><span>Tutar</span><span>Bakiye</span></div>
-    <div class="exrow"><div class="exl"><b>Devir (önceki bakiye)</b></div><div class="exb"></div><div class="exr ${devir>0?'neg':devir<0?'pos':''}">${TL(Math.abs(devir))}${devir<0?' A':''}</div></div>
+function ekstreGoster(id,pb){
+  const c=cari(id);if(!c)return;pb=pbGecerli(pb)?pb:(['TL','USD','EUR'].find(x=>Math.abs(cariBak(c,x))>=0.005)||'TL');
+  const {evs,devir}=cariEkstre(id,pb);let run=devir;const f=v=>money(Math.abs(v),pb);
+  const pbs=['TL','USD','EUR'].filter(x=>x===pb||Math.abs(cariBak(c,x))>=0.005||cariEkstre(id,x).evs.length);
+  const rows=evs.map(e=>{run+=(e.borc||0)-(e.alacak||0);return `<div class="exrow"><div class="exl"><b>${e.ad}</b><small>${tstr(e.t)}${e.det?' · '+esc(e.det):''}${e.orj?' · orijinal '+esc(e.orj):''}${e.kur?' · kur '+esc(e.kur):''}</small></div><div class="exb ${e.borc?'neg':'pos'}">${e.borc?'+'+f(e.borc):'−'+f(e.alacak)}</div><div class="exr ${run>0?'neg':run<0?'pos':''}">${f(run)}${run<0?' A':''}</div></div>`}).join('');
+  const b=cariBak(c,pb);
+  open_('Ekstre · '+c.ad+' · '+pb,`
+    ${pbs.length>1?`<div class="tabs">${pbs.map(x=>`<div class="tb ${x===pb?'on':''}" onclick="ekstreGoster(${id},'${x}')">${x}</div>`).join('')}</div>`:''}
+    <div class="exhead"><span>Hareket</span><span>Tutar (${pb})</span><span>Bakiye</span></div>
+    <div class="exrow"><div class="exl"><b>Devir (önceki bakiye)</b></div><div class="exb"></div><div class="exr ${devir>0?'neg':devir<0?'pos':''}">${f(devir)}${devir<0?' A':''}</div></div>
     ${rows||'<div class="mini" style="padding:10px">Hareket yok</div>'}
-    <div class="total" style="margin-top:12px"><div class="l">GÜNCEL BAKİYE</div><div class="v ${c.bakiye>0?'neg':c.bakiye<0?'pos':''}">${TL(Math.abs(c.bakiye||0))}${c.bakiye<0?' (alacaklı)':c.bakiye>0?' (borçlu)':''}</div></div>
+    <div class="total" style="margin-top:12px"><div class="l">GÜNCEL ${pb} BAKİYE</div><div class="v ${b>0?'neg':b<0?'pos':''}">${f(b)}${b<0?' (alacaklı)':b>0?' (borçlu)':''}</div></div>
     <div class="g2" style="margin-top:12px"><button class="btn g sm" onclick="ekstreWa(${id})">📱 WhatsApp'tan Gönder</button><button class="btn ghost sm" onclick="ekstreKopya(${id})">📋 Kopyala</button></div>
-    <div class="mini" style="margin-top:8px">Borç kırmızı (+), tahsilat/ödeme yeşil (−). "A" = müşteri alacaklı.</div>
+    <div class="mini" style="margin-top:8px">Borç kırmızı (+), tahsilat/ödeme yeşil (−). "A" = alacaklı. Her para birimi AYRI; tutarlar birbirine çevrilmez.</div>
   `);
 }
 function formOdeme(id){
-  const c=cari(id);const isMus=c.tip==='musteri';const usd=c.doviz==='USD';
+  const c=cari(id);if(!c)return;const isMus=c.tip==='musteri';_odemeCari=id;_odemeKurElle=false;
+  const pbSec=(sid,on)=>`<select id="${sid}" onchange="${on}">${['TL','USD','EUR'].map(pb=>`<option>${pb}</option>`).join('')}</select>`;
   open_((isMus?'Tahsilat · ':'Ödeme · ')+c.ad,`
-    <div class="mini">${isMus?'Güncel borç':'Ona borcun'}: <b>${usd?USD(c.bakiyeUSD||0):TL(Math.max(0,c.bakiye))}</b>${usd?' <span class="tag">cari USD</span>':''}</div>
-    <div class="g2"><div><label>Tutar</label><input id="o-t" type="number" inputmode="decimal" placeholder="0" oninput="odemePbDegis()"></div>
-      <div><label>Para birimi</label><select id="o-pb" onchange="odemePbDegis(1)"><option>TL</option><option>USD</option><option>EUR</option></select></div></div>
-    <div id="o-kur-w" style="display:none"><label id="o-kur-l">Kur</label><input id="o-kur" type="number" inputmode="decimal" step="0.0001" oninput="odemePbDegis()"></div>
-    <div id="o-cevir" class="mini"></div>
-    <label>Tür</label><select id="o-tur" onchange="odemeTurDegis()"><option>Nakit</option><option>Havale</option><option>Kredi Kartı</option><option>Çek</option></select>
-    ${isMus&&posListe().length?`<div id="o-pos-w" style="display:none"><label>POS <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— banka hesabı, komisyon ve valör POS'tan; kayıt POS'un mağazasında</span></label><select id="o-pos">${posListe().map(x=>{const hh=hesap(x.hesapId);return `<option value="${esc(x.id)}">${esc(x.ad)} · %${+x.komisyon||0} · ${+x.valorGun||0} gün${hh?' · '+esc(hh.ad):''}</option>`;}).join('')}</select></div>`:''}
-    <label>${isMus?'Hangi hesaba geldi':'Hangi hesaptan'}</label><select id="o-hesap">${db.hesaplar.map(h=>`<option value="${h.id}">${esc(h.ad)}</option>`).join('')}</select>
-    ${isMus?`<label>Kesik <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— müşteri kırdı, borçtan düşülür (zarar; tutarla aynı para biriminde)</span></label><input id="o-kesik" type="number" inputmode="numeric" min="0" placeholder="0">`:''}
+    <div class="mini">${isMus?'Cari durumu':'Borcun'} (para birimleri ayrı): ${_bakiyeOzet(c)}</div>
+    <label>Tür</label><select id="o-tur" onchange="odemeGuncelle()"><option>Nakit</option><option>Havale</option><option>Kredi Kartı</option><option>Çek</option></select>
+    <div id="o-hesap-w"><label>${isMus?'Hangi kasa / banka (paranın para birimi)':'Hangi kasa / bankadan'}</label><select id="o-hesap" onchange="odemeGuncelle()">${db.hesaplar.map(h=>`<option value="${h.id}">${esc(h.ad)} · ${hesapPB(h)}</option>`).join('')}</select></div>
+    ${isMus&&posListe().length?`<div id="o-pos-w" style="display:none"><label>POS <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— banka hesabı, komisyon, valör POS'tan; kayıt POS'un mağazasında</span></label><select id="o-pos" onchange="odemeGuncelle()">${posListe().map(x=>{const hh=hesap(x.hesapId);return `<option value="${esc(x.id)}">${esc(x.ad)} · %${+x.komisyon||0} · ${+x.valorGun||0} gün${hh?' · '+esc(hh.ad)+' ('+hesapPB(hh)+')':''}</option>`;}).join('')}</select></div>`:''}
+    <div id="o-cekpb-w" style="display:none"><label>Çekin para birimi</label>${pbSec('o-cekpb','odemeGuncelle()')}</div>
+    <div class="g2"><div><label id="o-t-l">Ödenen tutar</label><input id="o-t" type="number" inputmode="decimal" step="0.01" placeholder="0" oninput="odemeGuncelle()"></div>
+      <div><label>Kapatılan borç</label>${pbSec('o-borcpb','odemeGuncelle(1)')}</div></div>
+    <div id="o-kur-w" style="display:none"><label id="o-kur-l">Kur</label><input id="o-kur" type="number" inputmode="decimal" step="0.000001" oninput="_odemeKurElle=true;odemeGuncelle()"><div id="o-kur-k" class="mini"></div></div>
+    <div id="o-cevir" class="infobox" style="display:none;margin-top:8px"></div>
+    ${isMus?`<label>Kesik <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— müşteri kırdı, borçtan düşülür (zarar; kapatılan borcun para biriminde)</span></label><input id="o-kesik" type="number" inputmode="decimal" min="0" placeholder="0" oninput="odemeGuncelle()">`:''}
+    <label>Açıklama</label><input id="o-acik" placeholder="isteğe bağlı">
     <button class="btn ${isMus?'g':''}" onclick="kaydetOdeme(${id})">${isMus?'Tahsilatı Kaydet':'Ödemeyi Kaydet'}</button>
   `);
-  _odemeCari=id;
+  _odemeBorcVarsayilan(c);odemeGuncelle();
 }
-/* v189 — DÖVİZLİ TAHSİLAT / ÖDEME: tutar seçilen para biriminde girilir (varsayılan TL — eski kullanım aynı). Kasa / banka TL'dir: kasaya tutar × kur.
-   Cari KENDİ para biriminde azalır: TL cari TL'den; USD cari USD bakiyeden (USD ödemede kur dönüşümü YOK, başka para biriminde TL → USD o günün kuruyla).
-   Dönüşüm harekete açıkça yazılır: pb, tutarPB, kur, cariPB, cariTutar, cariKur. USD cari asla TL bakiyeden düşmez. */
-let _odemeCari=null;
-function _odemeCariPB(c){return c&&c.doviz==='USD'?'USD':'TL';}
-function _odemeHesapla(c){const t=Math.max(0,+($('o-t')?.value||0)),pb=($('o-pb')&&$('o-pb').value)||'TL',kur=pb==='TL'?1:(+($('o-kur')?.value||0));
-  const cariPB=_odemeCariPB(c),cariKur=cariPB==='USD'?(pb==='USD'?kur:(+db.kurUSD||1)):1;let tl=t*kur;if(bulut2Aktif())tl=Math.round(tl*100)/100;
-  const cariTutar=cariPB==='TL'?tl:(pb==='USD'?t:tl/(cariKur||1));return {t,pb,kur,tl,cariPB,cariKur,cariTutar};}
-function odemePbDegis(degisti){const c=cari(_odemeCari);const pb=($('o-pb')&&$('o-pb').value)||'TL',w=$('o-kur-w');if(!w)return;
-  w.style.display=pb==='TL'?'none':'';if($('o-kur-l'))$('o-kur-l').textContent='Kur (1 '+pb+' = ? ₺)';
-  if(pb!=='TL'&&(degisti||!+$('o-kur').value))$('o-kur').value=pbKur(pb);
-  const x=_odemeHesapla(c),el=$('o-cevir');if(!el)return;
-  el.innerHTML=(x.pb==='TL'&&x.cariPB==='TL')||!x.t?'':`💱 ${money(x.t,x.pb)}${x.pb!=='TL'?' × '+x.kur+' = '+TL(x.tl)+' kasaya':''} · cari ${x.cariPB==='USD'?USD(x.cariTutar):TL(x.cariTutar)} azalır${x.cariPB==='USD'&&x.pb!=='USD'?' (1 USD = '+x.cariKur+' ₺)':''}`;}
-function odemeTurDegis(){const w=$('o-pos-w');if(w)w.style.display=$('o-tur')&&$('o-tur').value==='Kredi Kartı'?'':'none';}
-/* v189 — finansal işlemin GERÇEK lokasyonu: POS → POS'un banka hesabının mağazası; çek / nakit / havale → paranın girdiği hesabın mağazası;
+/* v190 — TAHSİLAT / ÖDEME VE MAHSUP: ödeme para birimi = seçilen kasa / banka / POS hesabı / çekin para birimi; KAPATILAN BORÇ para birimi ayrı seçilir.
+   Farklıysa kur zorunlu ("1 B = ? A", yön docs/DOVIZ-CARI.md); otomatik kur yalnız taze kurdan, yoksa boş → kullanıcı girer. Cari kendi para biriminde
+   mahsup kadar azalır; kasa kendi para biriminde ödenen kadar değişir. Hareket: tutar + pb (ödenen), cariPB + cariTutar (mahsup), kur, kurYon,
+   kurKaynak, kul, aciklama (sema 2). Tek save() = tek işlem (Bulut 2'de atomik). */
+let _odemeCari=null,_odemeKurElle=false,_odemeKurOneri=null;
+function _odemeBorcVarsayilan(c){const sel=$('o-borcpb');if(!sel)return;const op=_odemeOkuPB(c);const isMus=c.tip==='musteri';
+  const acik=['TL','USD','EUR'].filter(pb=>cariBak(c,pb)>0.004);sel.value=acik.includes(op)?op:(acik.length===1?acik[0]:op);if(!isMus&&!acik.length&&c.doviz==='USD')sel.value='USD';}
+function _odemeOkuPB(c){const tur=$('o-tur')?$('o-tur').value:'Nakit';if(tur==='Çek')return ($('o-cekpb')&&$('o-cekpb').value)||'TL';
+  if(tur==='Kredi Kartı'&&c&&c.tip==='musteri'&&$('o-pos')){const p=pos($('o-pos').value);return p?hesapPB(hesap(p.hesapId)):'TL';}
+  const h=hesap(+($('o-hesap')?.value||0));return hesapPB(h);}
+function _odemeOku(c){const tur=$('o-tur').value,h=hesap(+($('o-hesap')?.value||0)),p=c.tip==='musteri'&&tur==='Kredi Kartı'&&$('o-pos')?pos($('o-pos').value):null;
+  const odemePB=_odemeOkuPB(c),borcPB=$('o-borcpb')?$('o-borcpb').value:odemePB,kc=pbGecerli(borcPB)&&pbGecerli(odemePB)?kurCifti(odemePB,borcPB):null; /* geçersiz / boş seçim → reddedilir (sessizce ödeme para birimine düşülmez) */
+  const kurStr=($('o-kur')&&$('o-kur').value||'').trim(),kur=kc?(kurStr===''?NaN:+kurStr):1;
+  const kaynak=!kc?null:(_odemeKurOneri!=null&&!_odemeKurElle&&Math.abs(kur-_odemeKurOneri)<1e-9?'otomatik':'manuel');
+  return {tur,h,p,odemePB,borcPB,kc,kur,kaynak,tutar:+($('o-t')?.value||0),kesik:Math.max(0,+($('o-kesik')?.value||0)),acik:(($('o-acik')||{}).value||'').trim()};}
+function odemeGuncelle(borcDegisti){const c=cari(_odemeCari);if(!c||!$('o-tur'))return;const tur=$('o-tur').value,isMus=c.tip==='musteri';
+  const goster=(id,v)=>{const el=$(id);if(el)el.style.display=v?'':'none';};
+  goster('o-hesap-w',tur==='Nakit'||tur==='Havale'||(tur==='Kredi Kartı'&&!(isMus&&$('o-pos'))));goster('o-pos-w',tur==='Kredi Kartı');goster('o-cekpb-w',tur==='Çek');
+  const x=_odemeOku(c);if($('o-t-l'))$('o-t-l').textContent='Ödenen tutar ('+x.odemePB+')';
+  goster('o-kur-w',!!x.kc);
+  if(x.kc){const oneri=kurOtomatik(x.kc);if(borcDegisti||!_odemeKurElle||!$('o-kur').value){_odemeKurOneri=oneri;if(!_odemeKurElle||!$('o-kur').value)$('o-kur').value=oneri!=null?String(oneri):'';}
+    $('o-kur-l').textContent='Kur: 1 '+x.kc.B+' = ? '+x.kc.A;$('o-kur-k').textContent=oneri!=null?('Önerilen güncel kur '+oneri+' (değiştirirsen "manuel" kaydedilir)'):'⚠️ Güncel kur yok — kuru AÇIKÇA girin (varsayılan kur kullanılmaz)';}
+  const el=$('o-cevir');if(!el)return;const y=_odemeOku(c);if(!(y.tutar>0)){el.style.display='none';return;}
+  const m=mahsupHesapla(y.odemePB,y.borcPB,y.tutar,y.kur);el.style.display='';
+  if(m.hata){el.innerHTML='⚠️ '+esc(m.hata);return;}
+  const kalan=yuv2(cariBak(c,y.borcPB)-m.mahsup-(isMus?y.kesik:0));
+  el.innerHTML=(y.kc?`💱 ${money(y.tutar,y.odemePB)} ${y.borcPB===y.kc.B?'÷':'×'} ${m.kur} = <b>${money(m.mahsup,y.borcPB)}</b> (1 ${y.kc.B} = ${m.kur} ${y.kc.A})`:`${money(y.tutar,y.odemePB)}`)+
+    ` · ${y.borcPB} borçtan düşer → kalan ${money(Math.abs(kalan),y.borcPB)} ${kalan>0.004?(isMus?'borç':'borcun'):kalan<-0.004?(isMus?'alacak (avans)':'alacak'):''}`+(y.kc&&!kurMakul(y.kc,m.kur)?' · ⛔ kur makul aralıkta değil (yön ters olabilir)':'');}
+/* v190 — finansal işlemin GERÇEK lokasyonu: POS → POS'un banka hesabının mağazası; çek / nakit / havale → paranın girdiği hesabın mağazası;
    hesap mağazasızsa carinin mağazası. Cihazın aktif lokasyonu yalnız hiçbiri yoksa (eski veri) kullanılır. */
 function _tahsilLok(c,h,p){const ph=p?hesap(p.hesapId):null;const L=(ph&&ph.lokId)||(!p&&h&&h.lokId)||(c&&c.lokId)||null;return magazaLokId(L||aktifLok);}
 function kaydetOdeme(id){
-  const c=cari(id);if(!c)return;_odemeCari=id;const isMus=c.tip==='musteri';const tur=$('o-tur').value;const h=hesap(+$('o-hesap').value);
-  const x=_odemeHesapla(c);let kesik=Math.max(0,+($('o-kesik')?.value||0));if(+($('o-t').value||0)<0||+($('o-kesik')?.value||0)<0)return toast('Eksi tutar olmaz');
-  if(x.pb!=='TL'&&!(x.kur>0))return toast('Kur girin (1 '+x.pb+' = ? ₺)');if(x.t<=0&&kesik<=0)return toast('Tutar girin');
-  if(bulut2Aktif()){x.t=Math.round(x.t*100)/100;kesik=Math.round(kesik*100)/100;} /* Bulut 2: kuruş — sunucu kasa artışı = cari düşüşü − kesik eşitliğini KURUŞU KURUŞUNA denetler */
-  const p=isMus&&tur==='Kredi Kartı'&&$('o-pos')?pos($('o-pos').value):null;
-  const borc=x.cariPB==='USD'?(+c.bakiyeUSD||0):(+c.bakiye||0);
-  let cariKesik=x.cariPB==='TL'?kesik*x.kur:(x.pb==='USD'?kesik:kesik*x.kur/(x.cariKur||1));if(bulut2Aktif()&&x.cariPB==='TL')cariKesik=Math.round(cariKesik*100)/100;
-  if(isMus)cariKesik=Math.min(cariKesik,Math.max(0,borc-x.cariTutar)); // kesik borçtan fazla olamaz
-  const kesikTL=x.cariPB==='TL'?cariKesik:(bulut2Aktif()?Math.round(cariKesik*x.cariKur*100)/100:cariKesik*x.cariKur);
-  if(isMus&&x.cariTutar>borc+(x.cariPB==='USD'?0.01:0.5))toast('⚠️ Tahsilat borçtan fazla — fazlası '+c.ad+' alacağına yazıldı');
-  if(!isMus&&tur!=='Çek'&&h&&x.tl>0&&!hesapYeter(h.id,x.tl))return toast('⚠️ '+h.ad+' bakiyesi yetersiz. Hesap eksiye düşemez.');
-  const dv=(x.pb!=='TL'||x.cariPB!=='TL')?{pb:x.pb,tutarPB:x.t,kur:x.kur,cariPB:x.cariPB,cariTutar:x.cariTutar,cariKur:x.cariKur}:{};
-  const cariDus=v=>{if(x.cariPB==='USD')c.bakiyeUSD=(+c.bakiyeUSD||0)-v;else c.bakiye=(+c.bakiye||0)-v;};
-  const islemKur=x.cariPB==='USD'?x.cariKur:(+db.kurUSD||1); /* çek silinir / karşılıksız çıkarsa cari bu kurla geri düzeltilir (tutar TL / islemKur = cari tutarı) */
-  if(isMus){cariDus(x.cariTutar+cariKesik);if(kesikTL>0)c.kesikToplam=(c.kesikToplam||0)+kesikTL;
-    if(x.tl>0){if(tur==='Çek'){db.cekler.push({id:nid('cek'),tur:'cek',tip:'alinan',lokId:_tahsilLok(c,h),cariId:c.id,cari:c.ad,tutar:x.tl,vade:Date.now()+30*86400000,banka:'—',durum:'portfoyde',cariIsle:true,islemKur,hesapId:h?h.id:null,...dv})}
-      else if(tur==='Kredi Kartı'){const val=p?(+p.valorGun||0):34;
-        db.cekler.push({id:nid('cek'),tur:'kk',tip:'alinan',lokId:_tahsilLok(c,h,p),cariId:c.id,cari:c.ad,tutar:x.tl,vade:Date.now()+val*86400000,banka:p?'POS · '+p.ad:'Kredi Kartı POS',
-          posId:p?p.id:null,posAd:p?p.ad:'',komisyon:p?(+p.komisyon||0):0,valorGun:val,durum:'portfoyde',cariIsle:true,islemKur,
-          hesapId:p?p.hesapId:(h&&(h.tur==='pos'||h.tur==='banka')?h.id:null),...dv})} /* POS yoksa nakit kasa POS hesabı sayılmaz: tahsilde POS / banka hesabı aranır */
-      else if(h){h.bakiye+=x.tl}}}
-  else{ // tedarikçi/fason/gider ödeme
-    cariDus(x.cariTutar);
-    if(tur==='Çek'){db.cekler.push({id:nid('cek'),tur:'cek',tip:'verilen',lokId:_tahsilLok(c,h),cariId:c.id,cari:c.ad,tutar:x.tl,vade:Date.now()+90*86400000,banka:'—',durum:'portfoyde',cariIsle:true,islemKur,...dv})}else if(h){h.bakiye-=x.tl} // cariIsle: silme/düzenlemede borç geri gelsin
-  }
-  const hitHesap=(tur!=='Çek'&&(isMus?tur!=='Kredi Kartı':true))&&h&&x.tl>0;
-  db.hareketler.push({id:nid('hr'),cariId:id,tip:isMus?'tahsilat':'odeme',tutar:x.tl,kesik:kesikTL,tur,tarih:Date.now(),hesapId:hitHesap?h.id:null,yon:hitHesap?(isMus?'in':'out'):null,...dv,...(p?{posId:p.id}:{})});
-  if(bulut2Aktif()&&isMus&&x.cariPB==='TL')b2Etiket(hitHesap?{tur:'tahsilat',aciklama:'Tahsilat · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,'bakiye'),kasaAnahtar:_b2Anahtar('h',h.id,'bakiye'),kesik:Math.round(kesikTL*100)}
-    :{tur:'tahsilatCek',aciklama:tur+' tahsilatı · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,'bakiye'),kasaAnahtar:null,kesik:Math.round(kesikTL*100)});
-  else if(bulut2Aktif())b2Etiket({tur:c.tip==='fason'&&!isMus?'fasonOdeme':'genel',aciklama:(isMus?'Tahsilat · ':c.tip==='fason'?'Fason ödemesi · ':'Ödeme · ')+c.ad});
-  const t=x.tl;
-  save();try{if(isMus)musVeriGuncelle(id)}catch(e){}closeM();rCari();toast((isMus?'Tahsilat':'Ödeme')+' kaydedildi ✓ '+(x.pb!=='TL'?money(x.t,x.pb)+' ('+TL(x.tl)+')':TL(x.tl))+(x.cariPB==='USD'?' · cari −'+USD(x.cariTutar):'')+(isMus&&kesikTL>0?' + kesik '+TL(kesikTL):''));
-  kesik=kesikTL;
-  if(isMus&&t>0&&(c.tel||'').trim())setTimeout(()=>askConfirm('🧾 Tahsilat makbuzu WhatsApp ile gönderilsin mi?',()=>waAc(c.tel,makbuzText(c,t,kesik,tur)),'Gönder'),350);}
+  const c=cari(id);if(!c)return;_odemeCari=id;const isMus=c.tip==='musteri';const x=_odemeOku(c);
+  if(+($('o-t').value||0)<0||+($('o-kesik')?.value||0)<0)return toast('Eksi tutar olmaz');
+  if(!pbGecerli(x.odemePB)||!pbGecerli(x.borcPB))return toast('⛔ Geçersiz para birimi');
+  if(x.kc&&!(x.kur>0))return toast('⛔ Kur girin: 1 '+x.kc.B+' = ? '+x.kc.A+' (sıfır / eksi / boş kur kabul edilmez)');
+  if(x.kc&&!kurMakul(x.kc,x.kur))return toast('⛔ Kur makul aralıkta değil: 1 '+x.kc.B+' = '+x.kur+' '+x.kc.A+' — kur yönü ters girilmiş olabilir');
+  let odenen=yuv2(x.tutar),kesik=isMus?yuv2(x.kesik):0;if(odenen<=0&&kesik<=0)return toast('Tutar girin');
+  if((x.tur==='Nakit'||x.tur==='Havale')&&!x.h)return toast('Kasa / banka seçin');
+  const m=mahsupHesapla(x.odemePB,x.borcPB,odenen,x.kur);if(m.hata)return toast('⛔ '+m.hata);
+  const borc=cariBak(c,x.borcPB),mahsup=m.mahsup;
+  if(isMus)kesik=Math.min(kesik,Math.max(0,yuv2(borc-mahsup))); // kesik borçtan fazla olamaz
+  if(isMus&&mahsup>borc+0.004)toast('⚠️ Tahsilat borçtan fazla — fazlası '+c.ad+' '+x.borcPB+' alacağına (avans) yazıldı');
+  const hit=(x.tur==='Nakit'||x.tur==='Havale'||(x.tur==='Kredi Kartı'&&!isMus))&&x.h&&odenen>0;
+  if(!isMus&&hit&&!hesapYeter(x.h.id,odenen))return toast('⚠️ '+x.h.ad+' bakiyesi yetersiz. Hesap eksiye düşemez.');
+  const kurAl=x.kc?{kur:m.kur,kurYon:m.kurYon,kurKaynak:x.kaynak}:{kur:1,kurYon:null,kurKaynak:null};
+  const iz={sema:2,pb:x.odemePB,cariPB:x.borcPB,cariTutar:mahsup,...kurAl};
+  const hrId=nid('hr');let cekId=null;
+  if(isMus){cariBakEkle(c,x.borcPB,-(mahsup+kesik));if(kesik>0&&x.borcPB==='TL')c.kesikToplam=yuv2((c.kesikToplam||0)+kesik);
+    if(odenen>0){if(x.tur==='Çek'){cekId=nid('cek');db.cekler.push({id:cekId,tur:'cek',tip:'alinan',lokId:_tahsilLok(c,x.h),cariId:c.id,cari:c.ad,tutar:odenen,vade:Date.now()+30*86400000,banka:'—',durum:'portfoyde',cariIsle:true,hesapId:x.h?x.h.id:null,hrId,...iz})}
+      else if(x.tur==='Kredi Kartı'){const p=x.p,val=p?(+p.valorGun||0):34;cekId=nid('cek');
+        db.cekler.push({id:cekId,tur:'kk',tip:'alinan',lokId:_tahsilLok(c,x.h,p),cariId:c.id,cari:c.ad,tutar:odenen,vade:Date.now()+val*86400000,banka:p?'POS · '+p.ad:'Kredi Kartı POS',
+          posId:p?p.id:null,posAd:p?p.ad:'',komisyon:p?(+p.komisyon||0):0,valorGun:val,durum:'portfoyde',cariIsle:true,hrId,
+          hesapId:p?p.hesapId:(x.h&&(x.h.tur==='pos'||x.h.tur==='banka')&&hesapPB(x.h)===x.odemePB?x.h.id:null),...iz})} /* POS yoksa nakit kasa POS hesabı sayılmaz */
+      else x.h.bakiye=yuv2((+x.h.bakiye||0)+odenen);}}
+  else{ // tedarikçi / fason / gider ödemesi: borç kendi para biriminde azalır
+    cariBakEkle(c,x.borcPB,-mahsup);
+    if(x.tur==='Çek'){cekId=nid('cek');db.cekler.push({id:cekId,tur:'cek',tip:'verilen',lokId:_tahsilLok(c,x.h),cariId:c.id,cari:c.ad,tutar:odenen,vade:Date.now()+90*86400000,banka:'—',durum:'portfoyde',cariIsle:true,hrId,...iz})}
+    else if(x.h)x.h.bakiye=yuv2((+x.h.bakiye||0)-odenen);}
+  db.hareketler.push({id:hrId,cariId:id,tip:isMus?'tahsilat':'odeme',tutar:odenen,kesik,tur:x.tur,tarih:Date.now(),kul:_kulAdi(),hesapId:hit?x.h.id:null,yon:hit?(isMus?'in':'out'):null,...iz,...(x.acik?{aciklama:x.acik}:{}),...(x.p?{posId:x.p.id}:{}),...(cekId!=null?{cekId}:{})});
+  const alan=pbAlan(x.borcPB),ayni=x.odemePB===x.borcPB;
+  if(bulut2Aktif()&&isMus&&ayni)b2Etiket(hit?{tur:'tahsilat',aciklama:'Tahsilat · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,alan),kasaAnahtar:_b2Anahtar('h',x.h.id,'bakiye'),kesik:Math.round(kesik*100)}
+    :{tur:'tahsilatCek',aciklama:x.tur+' tahsilatı · '+c.ad,cariAnahtar:_b2Anahtar('c',c.id,alan),kasaAnahtar:null,kesik:Math.round(kesik*100)});
+  else if(bulut2Aktif())b2Etiket({tur:isMus?'tahsilat':(c.tip==='fason'?'fasonOdeme':'genel'),aciklama:(isMus?'Döviz mahsup tahsilatı · ':c.tip==='fason'?'Fason ödemesi · ':'Ödeme · ')+c.ad,...(isMus?{cariAnahtar:_b2Anahtar('c',c.id,alan),kasaAnahtar:hit?_b2Anahtar('h',x.h.id,'bakiye'):null,kesik:Math.round(kesik*100)}:{})});
+  save();try{if(isMus)musVeriGuncelle(id)}catch(e){}closeM();rCari();
+  toast((isMus?'Tahsilat':'Ödeme')+' kaydedildi ✓ '+money(odenen,x.odemePB)+(ayni?'':' → '+x.borcPB+' borçtan '+money(mahsup,x.borcPB)+' (kur '+m.kur+')')+(kesik>0?' + kesik '+money(kesik,x.borcPB):''));
+  if(isMus&&odenen>0&&(c.tel||'').trim())setTimeout(()=>askConfirm('🧾 Tahsilat makbuzu WhatsApp ile gönderilsin mi?',()=>waAc(c.tel,makbuzText(c,odenen,kesik,x.tur)),'Gönder'),350);}
+/* v190 — TAHSİLAT / ÖDEME İPTALİ: asıl hareket SİLİNMEZ (iptal:true), AYRI ters hareket eklenir; cari mahsup ve kasa hareketi TEK işlemde geri döner.
+   Kasa yetmezse iptal yapılmaz. Çekli / POS'lu tahsilatta bağlı çek (portföydeyse) "iptal" olur (cari bir kez geri döner). Eski (v190 öncesi) hareket TL'dir.
+   Bulut 2: işlem kimliği hareketten türetilir → iki cihaz aynı iptali yaparsa ikincisi "zaten" (çift ters kayıt yok). */
+function _hrMahsup(h){if(h.sema===2)return {pb:h.cariPB||'TL',tutar:+h.cariTutar||0,kesik:+h.kesik||0,kasaPB:h.pb||'TL',kasa:+h.tutar||0};
+  if(h.cariPB&&h.cariPB!=='TL'&&h.cariTutar!=null)return {pb:h.cariPB,tutar:+h.cariTutar||0,kesik:0,kasaPB:'TL',kasa:+h.tutar||0}; /* v189 kaydı: kasa TL */
+  return {pb:'TL',tutar:+h.tutar||0,kesik:+h.kesik||0,kasaPB:'TL',kasa:+h.tutar||0};}
+function hareketIptal(id){const h0=(db.hareketler||[]).find(x=>x.id===id);if(!h0)return toast('Hareket bulunamadı');
+  if(h0.iptal)return toast('Bu hareket zaten iptal edilmiş — ikinci kez iptal edilmez');if(h0.tip!=='tahsilat'&&h0.tip!=='odeme')return toast('Yalnız tahsilat / ödeme iptal edilir');
+  if(!_finansYonetici())return toast('⛔ Geçmiş finansal kaydı yalnız yönetici iptal edebilir');
+  const c=cari(h0.cariId);if(!c)return toast('Carisi bulunamadı — iptal uydurulmaz');
+  const ck=h0.cekId!=null?(db.cekler||[]).find(x=>x.id===h0.cekId):null;
+  if((h0.tur==='Çek'||h0.tur==='Kredi Kartı')&&!h0.hesapId){if(!ck)return toast('Bu tahsilatın çeki / POS kaydı bulunamadı — Çekler ekranından iptal edin');if(ck.durum!=='portfoyde')return toast('Çek / POS işlem görmüş ('+ck.durum+') — önce çek işlemini geri alın');}
+  const isMus=h0.tip==='tahsilat',mh=_hrMahsup(h0),hs=h0.hesapId?hesap(h0.hesapId):null;
+  if(isMus&&hs&&!hesapYeter(hs.id,mh.kasa))return toast('⛔ '+hs.ad+' bakiyesi yetersiz — tahsilat iptal edilemez (kasa eksiye düşmez)');
+  askKritik('Bu '+(isMus?'tahsilat':'ödeme')+' iptal edilsin mi?\n'+money(mh.kasa,mh.kasaPB)+(mh.pb!==mh.kasaPB?' → '+money(mh.tutar,mh.pb)+' mahsup':'')+'\n\nKayıt SİLİNMEZ — iptal işaretlenir, ters kayıt eklenir; cari ve kasa birlikte geri döner.',()=>{
+    if(h0.iptal)return toast('Bu hareket zaten iptal edilmiş');
+    const yon=isMus?1:-1;cariBakEkle(c,mh.pb,yon*(mh.tutar+(isMus?mh.kesik:0)));if(isMus&&mh.kesik>0&&mh.pb==='TL')c.kesikToplam=yuv2((c.kesikToplam||0)-mh.kesik);
+    if(hs)hs.bakiye=yuv2((+hs.bakiye||0)-yon*mh.kasa);
+    if(ck&&ck.durum==='portfoyde'){const i=db.cekler.indexOf(ck);db.cekler[i]={..._cekIptalKopya(ck,'Tahsilat iptali (hareket #'+id+')'),iptalEden:_kulAdi()};}
+    h0.iptal=true;h0.iptalTarih=Date.now();h0.iptalEden=_kulAdi();
+    db.hareketler.push({id:nid('hr'),sema:2,tip:'iptal',asilTip:h0.tip,iptalEdilen:id,cariId:h0.cariId,tutar:mh.kasa,pb:mh.kasaPB,cariPB:mh.pb,cariTutar:mh.tutar,kesik:isMus?mh.kesik:0,kur:h0.kur||1,kurYon:h0.kurYon||null,
+      tur:h0.tur,tarih:Date.now(),kul:_kulAdi(),hesapId:hs?hs.id:null,yon:hs?(isMus?'out':'in'):null,aciklama:'İptal: '+(isMus?'tahsilat':'ödeme')+' #'+id});
+    if(bulut2Aktif())b2Etiket({tur:'genel',id:'hip-'+_b2Parca(id),aciklama:(isMus?'Tahsilat':'Ödeme')+' iptali #'+id});
+    save();try{if(isMus)musVeriGuncelle(c.id)}catch(e){}closeM();try{rCari()}catch(e){}toast((isMus?'Tahsilat':'Ödeme')+' iptal edildi ✓ (kayıt duruyor, ters kayıt eklendi)');},'İptal Et',(isMus?'Tahsilat':'Ödeme')+' İptali');}
 function makbuzText(c,t,kesik,tur){const ciz='━━━━━━━━━━━━━━';const n=new Date();
   return `🧾 *${(db.firma||'IQ Basics').toLocaleUpperCase('tr-TR')}* — Tahsilat Makbuzu\n${ciz}\n📅 ${n.toLocaleDateString('tr-TR')} ${n.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}\n👤 ${c.ad}\n${ciz}\nAlınan: *${TL(t)}* (${tur})${kesik>0?`\nKesik: ${TL(kesik)}`:''}\nKalan bakiye: *${TL(Math.max(0,+c.bakiye||0))}*\n${ciz}\nBizi tercih ettiğiniz için teşekkürler 🙏`;}
 function formAlim(id){
@@ -6664,29 +6818,30 @@ function formAlim(id){
   open_('Alım · '+c.ad,`
     <label>Ne geldi?</label><input id="al-ad" placeholder="Fermuar / kumaş / mamül">
     <div class="g2"><div><label>Adet</label><input id="al-adet" type="number" value="1"></div><div><label>Birim Fiyat</label><input id="al-fiyat" type="number" value="0"></div></div>
-    <label>Para Birimi</label><select id="al-pb"><option>TL</option><option ${c.doviz==='USD'?'selected':''}>USD</option></select>
+    <label>Para Birimi <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— borç bu para biriminde yazılır (çevrilmez)</span></label><select id="al-pb"><option>TL</option><option ${c.doviz==='USD'?'selected':''}>USD</option><option ${c.doviz==='EUR'?'selected':''}>EUR</option></select>
     <div class="infobox">Bu alım tedarikçi carisine borç olarak yazılır (stok girişi ayrıca yapılır).</div>
     <button class="btn" onclick="kaydetAlim(${id})">Alımı Kaydet</button>`);
 }
 function kaydetAlim(id){const c=cari(id);const adet=+$('al-adet').value||0,fiyat=+$('al-fiyat').value||0,pb=$('al-pb').value;
   const tutar=adet*fiyat;if(tutar<=0)return toast('Tutar girin');
-  const kur=+db.kurUSD||1;
-  if(c.doviz==='USD'){c.bakiyeUSD=(+c.bakiyeUSD||0)+(pb==='USD'?tutar:tutar/kur)}else{c.bakiye=(+c.bakiye||0)+(pb==='USD'?tutar*kur:tutar)}
-  db.hareketler.push({id:nid('hr'),cariId:id,tip:'alim',tutar:pb==='USD'?tutar*kur:tutar,pb,tutarPB:tutar,kur,tarih:Date.now(),hesapId:null,yon:null,aciklama:'Alım '+adet+' × '+money(fiyat,pb)});
-  save();closeM();rCari();toast('Alım kaydedildi ✓ '+money(tutar,pb)+(pb!==(c.doviz||'TL')?' ('+(c.doviz==='USD'?'USD':'TL')+' bakiyeye kurdan işlendi)':''))}
+  const _ap=_alimBorc(c,tutar,pb);
+  db.hareketler.push({id:nid('hr'),cariId:id,tip:'alim',tutar:_ap==='TL'?tutar:yuv2(tutar*pbKur(_ap)),pb:_ap,tutarPB:tutar,kur:_ap==='TL'?1:pbKur(_ap),cariPB:_ap,cariTutar:yuv2(tutar),tarih:Date.now(),hesapId:null,yon:null,aciklama:'Alım '+adet+' × '+money(fiyat,_ap)});
+  save();closeM();rCari();toast('Alım kaydedildi ✓ '+money(tutar,_ap)+' — '+_ap+' borcuna (çevrilmedi)')}
+/* v190 — alım borcu alımın para biriminde (TL / USD / EUR): cari kendi para biriminin bakiyesine; çevirme YOK. Harekette tutar = TL karşılığı (bilgi). */
+function _alimBorc(c,tutar,pb){pb=pbGecerli(pb)?pb:'TL';cariBakEkle(c,pb,+tutar||0);if(pb==='USD'&&!c.doviz)c.doviz='USD';return pb;}
 
 /* ---------- KASA & HESAPLAR ---------- */
 function rKasa(){
   const toplam=toplamElimizde();
-  const bekleyenCek=db.cekler.filter(c=>c.tip==='alinan'&&c.durum==='portfoyde').reduce((a,c)=>a+c.tutar,0);
-  const bugun=new Date().toDateString();
-  const giren=(db.hareketler||[]).filter(x=>x.yon==='in'&&x.tur!=='Transfer'&&new Date(x.tarih).toDateString()===bugun).reduce((a,x)=>a+x.tutar,0);
-  const cikan=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&new Date(x.tarih).toDateString()===bugun).reduce((a,x)=>a+x.tutar,0);
+  const bekleyenCek=db.cekler.filter(c=>c.tip==='alinan'&&c.durum==='portfoyde'&&cekPB(c)==='TL').reduce((a,c)=>a+c.tutar,0); /* v190: TL; döviz çekleri kendi para biriminde */
+  const bugun=new Date().toDateString(),_tlHr=x=>hesapPB(hesap(x.hesapId))==='TL'; /* v190: kasa hareketi hesabının para biriminde — TL toplamlarına yalnız TL hesaplar */
+  const giren=(db.hareketler||[]).filter(x=>x.yon==='in'&&x.tur!=='Transfer'&&_tlHr(x)&&new Date(x.tarih).toDateString()===bugun).reduce((a,x)=>a+x.tutar,0);
+  const cikan=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_tlHr(x)&&new Date(x.tarih).toDateString()===bugun).reduce((a,x)=>a+x.tutar,0);
   const nakit=hesapTurToplam('nakit'),banka=hesapTurToplam('banka'),pos=hesapTurToplam('pos');
   const now=new Date(),ay=now.getMonth(),yil=now.getFullYear();
   const buAy=x=>{const d=new Date(x.tarih);return d.getMonth()===ay&&d.getFullYear()===yil};
-  const ayGiren=(db.hareketler||[]).filter(x=>x.yon==='in'&&x.tur!=='Transfer'&&buAy(x)).reduce((a,x)=>a+x.tutar,0);
-  const ayCikan=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&buAy(x)).reduce((a,x)=>a+x.tutar,0);
+  const ayGiren=(db.hareketler||[]).filter(x=>x.yon==='in'&&x.tur!=='Transfer'&&_tlHr(x)&&buAy(x)).reduce((a,x)=>a+x.tutar,0);
+  const ayCikan=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_tlHr(x)&&buAy(x)).reduce((a,x)=>a+x.tutar,0);
   const giderGrup={};(db.hareketler||[]).filter(x=>x.yon==='out'&&buAy(x)&&(x.tur==='Gider'||x.tur==='Ortak Harcama'||x.tip==='odeme')).forEach(x=>{const k=x.tur==='Ortak Harcama'?'Ortak Harcama':x.tip==='odeme'?'Fason/Tedarik':((x.aciklama||'Diğer').split('·')[0].trim()||'Diğer');giderGrup[k]=(giderGrup[k]||0)+x.tutar});
   const topGider=Object.entries(giderGrup).sort((a,b)=>b[1]-a[1]).slice(0,5);
   let html=`<div class="tiles"><div class="tile b1" style="grid-column:1/-1"><div class="l">Toplam Elimizde (likit)</div><div class="v">${TL(toplam)}</div><div class="em">🏦</div><div style="font-size:11px;opacity:.9;margin-top:4px">💵 Nakit ${TL(nakit)} · 🏦 Banka ${TL(banka)}${pos?' · POS '+TL(pos):''} · vadeli çek +${TL(bekleyenCek)}</div></div></div>
@@ -6698,7 +6853,7 @@ function rKasa(){
       ${topGider.length?`<div class="mini" style="margin:10px 0 4px;font-weight:700">En çok gider:</div>`+topGider.map(([k,v])=>{const pct=ayCikan?Math.round(v/ayCikan*100):0;return `<div style="margin-top:5px"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${esc(k)}</span><b>${TL(v)}</b></div><div style="height:6px;border-radius:5px;background:var(--ln2);overflow:hidden;margin-top:2px"><i style="display:block;height:100%;width:${pct}%;background:var(--bad)"></i></div></div>`}).join(''):''}
     </div>
     <button class="btn ghost sm" style="margin-bottom:10px" onclick="posBlokeTakvim()">💳 POS / Kart Bloke Takvimi${(()=>{const n=(db.cekler||[]).filter(c=>c.tur==='kk'&&c.durum==='portfoyde').length;return n?' ('+n+' bekleyen)':'';})()}</button>
-    <div class="sec">Hesaplar <a onclick="formHesap()">+ Hesap</a></div><div class="card">`+db.hesaplar.map(h=>`<div class="row" onclick="hesapDetay(${h.id})"><div class="av" style="background:${h.tur==='nakit'?'var(--good)':h.tur==='pos'?'var(--thr)':'var(--ind)'}">${h.tur==='nakit'?'💵':h.tur==='pos'?'💳':'🏦'}</div><div class="mid"><div class="t">${esc(h.ad)}</div><div class="s">${h.tur}${lokListe().length>1?' · '+lokIc(h.lokId||ANA_LOK)+' '+esc(lokAd(h.lokId||ANA_LOK)):''}</div></div><div class="end"><div class="n ${h.bakiye<0?'neg':''}">${TL(h.bakiye)}</div></div></div>`).join('')+`</div>`;
+    <div class="sec">Hesaplar <a onclick="formHesap()">+ Hesap</a></div><div class="card">`+db.hesaplar.map(h=>`<div class="row" onclick="hesapDetay(${h.id})"><div class="av" style="background:${h.tur==='nakit'?'var(--good)':h.tur==='pos'?'var(--thr)':'var(--ind)'}">${h.tur==='nakit'?'💵':h.tur==='pos'?'💳':'🏦'}</div><div class="mid"><div class="t">${esc(h.ad)}</div><div class="s">${h.tur}${lokListe().length>1?' · '+lokIc(h.lokId||ANA_LOK)+' '+esc(lokAd(h.lokId||ANA_LOK)):''}</div></div><div class="end"><div class="n ${h.bakiye<0?'neg':''}">${money(h.bakiye,hesapPB(h))}</div></div></div>`).join('')+`</div>`+(['USD','EUR'].some(pb=>db.hesaplar.some(h=>hesapPB(h)===pb))?`<div class="mini" style="margin:4px 3px 10px">Döviz kasaları ayrı: ${['USD','EUR'].filter(pb=>db.hesaplar.some(h=>hesapPB(h)===pb)).map(pb=>money(hesapPBToplam(pb),pb)).join(' · ')} — TL toplamına KATILMAZ.</div>`:'');
   // 🏬 Mağaza bazlı kasa — her mağazanın likit toplamı + işletme toplamı
   if(cokLokGor()){
     html+=`<div class="sec">🏬 Mağaza Mağaza Kasa</div><div class="card" style="padding:4px 13px">`+lokListe().map(l=>{const kt=lokKasaTop(l.id);return `<div class="kv" onclick="setAktifLok('${l.id}')" style="cursor:pointer"><span class="k">${lokIc(l.id)} ${esc(l.ad)}${l.id===aktifLok?' <span class="pill ok">aktif</span>':''}</span><span class="v ${kt<0?'neg':''}">${TL(kt)}</span></div>`}).join('')+`<div class="kv" style="border-top:1px solid var(--ln);font-weight:800"><span class="k">İŞLETME TOPLAMI</span><span class="v">${TL(toplam)}</span></div></div><div class="mini" style="margin:5px 3px">Her mağazanın hesapları o mağazanın kasasını oluşturur · satış tahsilatı aktif mağazanın kasasına yazılır.</div>`;}
@@ -6797,7 +6952,7 @@ function gunSonuKaydet(){const say=gsOku();if(!Object.keys(say).length)return to
 function formTransfer(fromId){if(db.hesaplar.length<2)return toast('En az 2 hesap gerekli');
   const f0=fromId||db.hesaplar[0].id,t0=db.hesaplar.find(h=>h.id!==f0)?.id;
   open_('⇄ Hesaplar Arası Transfer',`
-    <label>Nereden</label><select id="tr-from">${db.hesaplar.map(h=>`<option value="${h.id}" ${h.id===f0?'selected':''}>${esc(h.ad)} · ${TL(h.bakiye)}</option>`).join('')}</select>
+    <label>Nereden</label><select id="tr-from">${db.hesaplar.map(h=>`<option value="${h.id}" ${h.id===f0?'selected':''}>${esc(h.ad)} · ${money(h.bakiye,hesapPB(h))}</option>`).join('')}</select>
     <label>Nereye</label><select id="tr-to">${db.hesaplar.map(h=>`<option value="${h.id}" ${h.id===t0?'selected':''}>${esc(h.ad)}</option>`).join('')}</select>
     <label>Tutar (₺)</label><input id="tr-t" type="number" inputmode="numeric" placeholder="0">
     <label>Açıklama</label><input id="tr-a" placeholder="ör. kasadan bankaya yatırdım">
@@ -6805,6 +6960,7 @@ function formTransfer(fromId){if(db.hesaplar.length<2)return toast('En az 2 hesa
 }
 function kaydetTransfer(){const f=+$('tr-from').value,t=+$('tr-to').value,tut=+$('tr-t').value||0;
   if(tut<=0)return toast('Tutar gir');if(f===t)return toast('Aynı hesap seçilemez');
+  if(hesapPB(hesap(f))!==hesapPB(hesap(t)))return toast('⛔ Farklı para birimindeki hesaplar arasında virman yapılmaz ('+hesapPB(hesap(f))+' → '+hesapPB(hesap(t))+') — döviz bozdurma kurla ayrı kaydedilmeli');
   const a=($('tr-a').value||'').trim();
   if(!kasaHareket(f,'out',tut,'Transfer',a||('→ '+hesap(t).ad)))return;
   kasaHareket(t,'in',tut,'Transfer',a||('← '+hesap(f).ad));
@@ -6851,8 +7007,8 @@ function takvimList(){
   items.sort((a,b)=>a.ts-b.ts);
   return items.length?items.slice(0,6).map(i=>`<div class="row"><div class="av ${i.yon==='in'?'g':'r'}">${i.yon==='in'?'↓':'↑'}</div><div class="mid"><div class="t">${esc(i.t)} ${i.rep||''}</div><div class="s">${dstr(i.ts)}</div></div><div class="end"><div class="n ${i.yon==='in'?'pos':'neg'}">${i.yon==='in'?'+':'−'}${TL(i.a)}</div></div></div>`).join(''):emp('📅','Yaklaşan ödeme yok');
 }
-function formHesap(){open_('Yeni Hesap',`<label>Hesap Adı</label><input id="he-ad" placeholder="Recep · Ziraat"><label>Tür</label><select id="he-tur"><option value="banka">Banka</option><option value="nakit">Nakit</option><option value="pos">POS</option></select>${lokListe().length>1?`<label>Hangi mağaza/depo?</label><select id="he-lok">${lokListe().map(l=>`<option value="${l.id}" ${l.id===aktifLok?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select>`:''}<label>Başlangıç Bakiyesi</label><input id="he-bak" type="number" value="0"><button class="btn" onclick="kaydetHesap()">Kaydet</button>`)}
-function kaydetHesap(){const ad=$('he-ad').value.trim();if(!ad)return toast('Ad gerekli');const lokId=($('he-lok')&&$('he-lok').value)||aktifLok;db.hesaplar.push({id:nid('oh'),ad,tur:$('he-tur').value,lokId,bakiye:+$('he-bak').value||0});save();closeM();rKasa();toast('Hesap eklendi ✓')}
+function formHesap(){open_('Yeni Hesap',`<label>Hesap Adı</label><input id="he-ad" placeholder="Recep · Ziraat"><label>Tür</label><select id="he-tur"><option value="banka">Banka</option><option value="nakit">Nakit</option><option value="pos">POS</option></select><label>Para birimi <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— sonradan değişmez</span></label><select id="he-pb"><option>TL</option><option>USD</option><option>EUR</option></select>${lokListe().length>1?`<label>Hangi mağaza/depo?</label><select id="he-lok">${lokListe().map(l=>`<option value="${l.id}" ${l.id===aktifLok?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select>`:''}<label>Başlangıç Bakiyesi</label><input id="he-bak" type="number" value="0"><button class="btn" onclick="kaydetHesap()">Kaydet</button>`)}
+function kaydetHesap(){const ad=$('he-ad').value.trim();if(!ad)return toast('Ad gerekli');const lokId=($('he-lok')&&$('he-lok').value)||aktifLok;const pb=($('he-pb')&&$('he-pb').value)||'TL';db.hesaplar.push({id:nid('oh'),ad,tur:$('he-tur').value,lokId,bakiye:yuv2(+$('he-bak').value||0),...(pb!=='TL'?{pb}:{})});save();closeM();rKasa();toast('Hesap eklendi ✓')}
 function hesapLokDegistir(id){const h=hesap(id);if(!h||lokListe().length<2)return;
   open_('🏬 Hesabın mağazası',`<div class="mini">"${esc(h.ad)}" hangi mağaza/depoya ait?</div><label>Mağaza / Depo</label><select id="hl-lok">${lokListe().map(l=>`<option value="${l.id}" ${(h.lokId||ANA_LOK)===l.id?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select><button class="btn" style="margin-top:12px" onclick="(function(){const h=hesap(${id});if(h){h.lokId=$('hl-lok').value;save()}closeM();hesapDetay(${id});toast('Mağaza güncellendi ✓')})()">Kaydet</button>`);}
 function hesapDetay(id){const h=hesap(id);
@@ -6862,7 +7018,7 @@ function hesapDetay(id){const h=hesap(id);
     const silinir=x.tur==='Gelir'||x.tur==='Gider'||x.tur==='Ortak Harcama';
     return `<div class="exrow"><div class="exl"><b>${esc(lbl)}</b><small>${tstr(x.tarih)}${c&&x.aciklama?' · '+esc(c.ad):''}${x.tur&&x.tur!==lbl?' · '+esc(x.tur):''}</small></div><div class="exb ${yon==='in'?'pos':'neg'}">${yon==='in'?'+':'−'}${TL(x.tutar)}</div>${silinir?`<span onclick="event.stopPropagation();silHareket(${x.id})" style="cursor:pointer;color:var(--sub);padding-left:8px;font-weight:800">✕</span>`:''}</div>`}).join(''):emp('🏦','Hareket yok');
   open_(h.ad,`
-    <div class="total"><div><div class="l">Bakiye</div><div class="v ${h.bakiye<0?'neg':''}">${TL(h.bakiye)}</div></div><div style="text-align:right"><div class="l">Tür</div><div class="v" style="font-size:15px">${h.tur==='nakit'?'💵 Nakit':h.tur==='pos'?'💳 POS':'🏦 Banka'}</div></div></div>
+    <div class="total"><div><div class="l">Bakiye${hesapPB(h)!=='TL'?' ('+hesapPB(h)+')':''}</div><div class="v ${h.bakiye<0?'neg':''}">${money(h.bakiye,hesapPB(h))}</div></div><div style="text-align:right"><div class="l">Tür</div><div class="v" style="font-size:15px">${h.tur==='nakit'?'💵 Nakit':h.tur==='pos'?'💳 POS':'🏦 Banka'}</div></div></div>
     ${lokListe().length>1?`<div class="card" style="padding:9px 13px;margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span>${lokIc(h.lokId||ANA_LOK)} <b>${esc(lokAd(h.lokId||ANA_LOK))}</b> kasası</span><button class="btn ghost sm" style="width:auto;margin:0;padding:6px 12px" onclick="hesapLokDegistir(${id})">🏬 Değiştir</button></div>`:''}
     <div class="g2" style="margin-top:12px"><button class="btn sm" onclick="closeM();formTransfer(${id})">⇄ Transfer</button><button class="btn ghost sm" onclick="closeM();formKasaHareket(${id})">➕ Gelir/Gider</button></div>
     <div class="sec" style="margin-top:14px">Hesap Ekstresi</div><div class="card" style="padding:4px 13px">${rows}</div>
@@ -6896,7 +7052,7 @@ function cekRow(c){const g=gunFark(c.vade),D=cekDurBilgi()[c.durum]||['n','—']
   const sub=c.durum==='portfoyde'?`${dstr(c.vade)} · ${esc(c.banka||'—')} · ${g<0?Math.abs(g)+' gün geçti':g===0?'bugün!':g+' gün kaldı'}`:(c.durum==='ciro'?`→ ${esc(c.ciroCari||'')} · ${dstr(c.ciroTarih||c.vade)}`:c.durum==='iptal'?`<s>${dstr(c.vade)} · ${esc(c.banka||'—')}</s> · ${esc(c.iptalNedeni||'iptal')}`:`${dstr(c.vade)} · ${esc(c.banka||'—')}`);
   const kesi=c.kesideci?` <span class="tag" style="background:var(--pur-s);color:var(--pur)">↩ ${esc(c.kesideci)}</span>`:'';
   const lokEt=lokListe().length>1?` <span class="tag" title="${esc(lokAd(c.lokId||ANA_LOK))}">${lokIc(c.lokId||ANA_LOK)}</span>`:'';
-  return `<div class="row" onclick="cekIslem(${c.id})"><div class="av ${av}">🏷️</div><div class="mid"><div class="t">${esc(c.cari||'—')}${lokEt}${c.kurTakip?' <span style="font-size:10px" title="dövizli">💱</span>':''}${c.foto?' <span style="font-size:11px">📷</span>':''}${kesi}</div><div class="s">${sub}</div></div><div class="end"><div class="n">${TL(c.tutar)}</div><span class="pill ${D[0]}">${D[1]}</span></div></div>`;
+  return `<div class="row" onclick="cekIslem(${c.id})"><div class="av ${av}">🏷️</div><div class="mid"><div class="t">${esc(c.cari||'—')}${lokEt}${c.kurTakip?' <span style="font-size:10px" title="dövizli">💱</span>':''}${c.foto?' <span style="font-size:11px">📷</span>':''}${kesi}</div><div class="s">${sub}</div></div><div class="end"><div class="n">${money(c.tutar,cekPB(c))}</div><span class="pill ${D[0]}">${D[1]}</span></div></div>`;
 }
 function rCek(){
   const al=cekTab==='alinan';
@@ -7114,7 +7270,7 @@ function cekErken(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;const g=
 /* ====== 💳 POS / Kredi Kartı Bloke Yönetimi ====== */
 function posListe(){return db.poslar||[]}
 function pos(id){return (db.poslar||[]).find(p=>p&&p.id===id)||null}
-function posKomTutar(c){return Math.round((+c.tutar||0)*(+c.komisyon||0)/100);}
+function posKomTutar(c){return Math.round((+c.tutar||0)*(+c.komisyon||0))/100;} /* v190: kuruş hassasiyeti */
 function posNet(c){return Math.max(0,(+c.tutar||0)-posKomTutar(c)-(+c.bozmaMaliyet||0));}
 function posYonet(){const ls=posListe();
   open_('💳 POS Cihazlarım',`<div class="mini">Her POS kendi bankasının hesabına yatar. Komisyon ve kaç gün sonra (valör) geçeceği burada tanımlanır — kart çekerken hatırlanır, yine de elle değiştirebilirsin.</div>
@@ -7153,9 +7309,9 @@ function cekTahsil(id){
   const c=db.cekler.find(x=>x.id===id);if(!c)return;let msg;if(_cekIptalMi(c))return toast('🚫 İptal edilmiş çek — işlem yapılamaz (kayıt geçmiş için saklanır)');
   if(c.tip==='alinan'){
     // kk → tahsilatta seçilen (POS) hesap; çek → seçilen hesap ya da nakit kasa (çekin mağazasının kasası tercih edilir)
-    const _cl=c.lokId||aktifLok;
-    const h=(c.hesapId&&hesap(c.hesapId))||(c.tur==='kk'?(db.hesaplar.find(x=>x.tur==='pos'&&(x.lokId||ANA_LOK)===_cl)||db.hesaplar.find(x=>x.tur==='pos')||db.hesaplar.find(x=>/pos|kart/i.test(x.ad))):null)||db.hesaplar.find(x=>x.tur==='nakit'&&(x.lokId||ANA_LOK)===_cl)||db.hesaplar.find(x=>x.tur==='nakit')||db.hesaplar.find(x=>/nakit|kasa/i.test(x.ad))||db.hesaplar[0];
-    if(!h)return toast('⚠️ Tahsilat için bir kasa/hesap tanımlı değil');
+    const _cl=c.lokId||aktifLok,_pb=cekPB(c),H=db.hesaplar.filter(x=>hesapPB(x)===_pb); /* v190: çek kendi para biriminde hesaba girer */
+    const h=(c.hesapId&&hesap(c.hesapId)&&hesapPB(hesap(c.hesapId))===_pb&&hesap(c.hesapId))||(c.tur==='kk'?(H.find(x=>x.tur==='pos'&&(x.lokId||ANA_LOK)===_cl)||H.find(x=>x.tur==='pos')||H.find(x=>/pos|kart/i.test(x.ad))):null)||H.find(x=>x.tur==='nakit'&&(x.lokId||ANA_LOK)===_cl)||H.find(x=>x.tur==='nakit')||H.find(x=>/nakit|kasa/i.test(x.ad))||H[0];
+    if(!h)return toast('⚠️ Tahsilat için '+_pb+' kasa/hesap tanımlı değil — çek kendi para birimindeki hesaba girer');
     c.durum='tahsil';c.islemTarih=Date.now();c.tahsilHesapId=h.id;
     kasaHareket(h.id,'in',c.tutar,c.tur==='kk'?'Kredi Kartı Tahsil':'Çek Tahsil',(c.tur==='kk'?'KK':'Çek')+' #'+(c.cekNo||c.id)+' · '+(c.cari||''),null,c.lokId); // cariId yok: cari etkisi çek alınırken işlendi (ekstrede çift sayılmasın)
     if(c.tur==='kk'){const _kom=posKomTutar(c),_boz=+c.bozmaMaliyet||0; // POS komisyonu + varsa bloke bozma maliyeti hesaptan düşülür → net kalır
@@ -7164,8 +7320,8 @@ function cekTahsil(id){
       msg='Hesaba geçti ✓ net '+TL(posNet(c))+' → '+h.ad+((_kom||_boz)?' (brüt '+TL(c.tutar)+(_kom?' − kom '+TL(_kom):'')+(_boz?' − bozma '+TL(_boz):'')+')':'');}
     else msg='Tahsil edildi ✓ '+TL(c.tutar)+' → '+h.ad}
   else{
-    const h=db.hesaplar.find(x=>x.tur==='banka')||db.hesaplar[0];
-    if(!h)return toast('⚠️ Ödeme için bir hesap tanımlı değil');
+    const _pb=cekPB(c),H=db.hesaplar.filter(x=>hesapPB(x)===_pb),h=H.find(x=>x.tur==='banka')||H[0];
+    if(!h)return toast('⚠️ Ödeme için '+_pb+' hesap tanımlı değil');
     if(h.bakiye<c.tutar-0.001)return toast('⚠️ '+h.ad+' bakiyesi yetersiz. Çek ödenemez (hesap eksiye düşemez).');
     c.durum='tahsil';c.islemTarih=Date.now();c.tahsilHesapId=h.id;
     kasaHareket(h.id,'out',c.tutar,'Çek Ödeme','Çek #'+(c.cekNo||c.id)+' · '+(c.cari||''),null);msg='Ödendi ✓ '+TL(c.tutar);
@@ -7196,18 +7352,28 @@ function cekKarsiliksiz(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;if
   askConfirm(`"${c.cari}" çeki (${TL(c.tutar)}) karşılıksız mı çıktı?${c.cariIsle?'\nCariye borç geri eklenecek.':''}`,()=>{
     c.durum='karsiliksiz';c.islemTarih=Date.now();const cc=cari(c.cariId);if(bulut2Aktif())b2Etiket({tur:'cekKarsiliksiz',aciklama:'Karşılıksız çek #'+(c.cekNo||c.id)});
     if(c.tahsilHesapId){const hh=hesap(c.tahsilHesapId);if(hh){hh.bakiye-=c.tutar;db.hareketler.push({id:nid('hr'),tarih:Date.now(),hesapId:hh.id,yon:'out',tutar:c.tutar,tur:'Karşılıksız Çek',aciklama:'Çek #'+(c.cekNo||c.id)+' · '+(c.cari||'')+' — tahsilat geri alındı',cariId:null});}} // tahsil edilmiş çek karşılıksız çıkınca kasa da düzelir
-    if(c.cariIsle&&cc){if(cc.doviz==='USD')cc.bakiyeUSD=(cc.bakiyeUSD||0)+c.tutar/(+c.islemKur||+db.kurUSD||1);else cc.bakiye+=c.tutar}
+    _cekCariGeri(c);
     save();closeM();rCek();toast('Karşılıksız işlendi'+(c.cariIsle?', borç geri eklendi':''));
   },'Karşılıksız');
 }
 function cekSatisBagli(id){return (db.satislar||[]).some(s=>s.odemeCekId===id||(s.odemeler||[]).some(l=>l._cekId===id));}
+/* v190 — çekin carideki etkisini geri al (iptal / karşılıksız): v190 kaydı kendi mahsup tutarı ve para birimiyle; eski kayıt eski kuralla (USD cari islemKur) */
+function _cekCariGeri(c){if(!c||!c.cariIsle)return;const cc=cari(c.cariId);if(!cc)return;
+  if(c.sema===2){cariBakEkle(cc,c.cariPB||'TL',+c.cariTutar||0);return;}
+  if(cc.doviz==='USD')cc.bakiyeUSD=yuv2((cc.bakiyeUSD||0)+c.tutar/(+c.islemKur||+db.kurUSD||1));else cc.bakiye=yuv2((+cc.bakiye||0)+(+c.tutar||0));}
+/* v190 — ÇEK SİLİNMEZ (elle girilenler dahil): "iptal" kaydı; numara, tutar, para birimi, vade, cari, iptal tarihi, neden, iptal eden korunur.
+   Tahsilattan doğan çek → tahsilat iptali (hareket + çek + cari birlikte, ters kayıtla). Satışa bağlı çek → satış iptali. */
 function cekSil(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;
-  if(c.durum!=='portfoyde')return toast('İşlem görmüş çek silinemez (tahsil/ciro/karşılıksız) — kayıt geçmişte kalır');
-  if(cekSatisBagli(id))return toast('Bu çek bir satışın ödemesi — silmek için satışı düzenle ya da iptal et (çek satışla birlikte kalkar)');
-  askKritik('Bu çek kaydı silinsin mi?'+(c.cariIsle?'\nCari bakiyesi geri düzeltilecek.':''),()=>{
-    if(c.cariIsle){const cc=cari(c.cariId);if(cc){if(cc.doviz==='USD')cc.bakiyeUSD=(cc.bakiyeUSD||0)+c.tutar/(+c.islemKur||+db.kurUSD||1);else cc.bakiye+=c.tutar}}
-    db.cekler=db.cekler.filter(x=>x.id!==id);save();closeM();rCek();toast('Çek silindi');
-  },'Sil','Çek Sil');
+  if(_cekIptalMi(c))return toast('Bu çek zaten iptal edilmiş');
+  if(c.durum!=='portfoyde')return toast('İşlem görmüş çek iptal edilemez (tahsil/ciro/karşılıksız) — kayıt geçmişte kalır');
+  if(cekSatisBagli(id))return toast('Bu çek bir satışın ödemesi — satışı düzenle ya da iptal et (çek "iptal" olarak kalır)');
+  {const hr=c.hrId!=null?(db.hareketler||[]).find(x=>x.id===c.hrId):null;if(hr&&!hr.iptal)return hareketIptal(hr.id);}
+  if(!_finansYonetici())return toast('⛔ Çeki yalnız yönetici iptal edebilir');
+  askKritik('Bu çek iptal edilsin mi?'+(c.cariIsle?'\nCari bakiyesi geri düzeltilecek.':'')+'\n\nKayıt SİLİNMEZ — "iptal" olarak geçmişte kalır, portföy toplamına girmez.',()=>{
+    const i=db.cekler.indexOf(c);if(i<0||_cekIptalMi(db.cekler[i]))return toast('Bu çek zaten iptal edilmiş');
+    _cekCariGeri(c);db.cekler[i]={..._cekIptalKopya(c,'Elle iptal'),iptalEden:_kulAdi()};
+    save();closeM();rCek();toast('Çek iptal edildi ✓ (kayıt geçmişte duruyor)');
+  },'İptal Et','Çek İptali');
 }
 
 /* ---------- ÜRETİM ---------- */
@@ -8955,7 +9121,7 @@ function musVeriBelge(c){const gecmis=(db.satislar||[]).filter(s=>s.mid===c.id&&
   const siparisler=(db.musSiparis||[]).filter(o=>o.mid===c.id&&!o.iptal&&spDurum(o)!=='tamamlandi').sort((a,b)=>b.tarih-a.tarih).slice(0,30)
     .map(o=>({id:o.id,tarih:o.tarih,tur:o.tur||'on',durum:spDurum(o),tahmini:o.tahmini||null,...(o.tur==='ozel'?{kapora:+o.kapora||0}:{}),
       satirlar:(o.satirlar||[]).map(x=>({urun:x.urun,renk:x.renk||null,beden:x.beden||null,birim:x.birim||'',istenen:+x.istenen||0,teslim:+x.teslim||0,ayrildi:+x.rezerve||0}))}));
-  return {ad:c.ad,bakiye:+c.bakiye||0,limit:+c.limit||0,gecmis,siparisler,guncelleme:Date.now()};}
+  return {ad:c.ad,bakiye:+c.bakiye||0,dovizBakiye:{USD:yuv2(c.bakiyeUSD),EUR:yuv2(c.bakiyeEUR)},limit:+c.limit||0,gecmis,siparisler,guncelleme:Date.now()};} /* v190: TL / USD / EUR ayrı (portal "Hesabım") */
 /* sipariş değişince müşterinin portal belgesi kısa gecikmeyle (toplu) yenilenir; admin bulut girişi yoksa musVeriGuncelle kendisi atlar */
 var _mvBek=null,_mvT=null;
 function musVeriPlan(mid){if(!mid)return;(_mvBek=_mvBek||new Set()).add(mid);clearTimeout(_mvT);_mvT=setTimeout(()=>{const b=_mvBek;_mvBek=null;b.forEach(m=>{try{musVeriGuncelle(m)}catch(e){}});},800);}
@@ -9724,7 +9890,7 @@ function portalCiz(){
       <div onclick="portalView='katalog';portalCiz()" style="color:var(--ind2);font-weight:700;font-size:13.5px;cursor:pointer;margin-bottom:10px">‹ ${L('Katalog')}</div>
       <div class="sec" style="margin-top:0">👤 ${L('Hesabım')}</div>
       <div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">${esc(bulutKul.ad||'')}</div><div class="mini">${esc(bulutKul.mail||'')}</div></div><button class="btn ghost sm" style="width:auto;margin:0;padding:8px 13px;flex:0 0 auto" onclick="portalBulutCikis()">⎋ ${L('Çıkış')}</button></div>
-      ${v?`<div class="card" style="margin-top:12px;padding:13px 15px;background:${v.bakiye>0?'var(--warn-s)':'var(--good-s)'};border-color:${v.bakiye>0?'var(--warn)':'var(--good)'}"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11.5px;font-weight:700;color:var(--sub)">💳 ${L('CARİ DURUMUM')}</div><div class="mini">${v.limit?'limit '+TL(v.limit):L('kayıtlı müşteri')}</div></div><div style="text-align:right"><div style="font-size:19px;font-weight:800;color:${v.bakiye>0?'var(--warn)':'var(--good)'}">${TL(Math.abs(v.bakiye||0))}</div><div class="mini">${v.bakiye>0?L('borç'):v.bakiye<0?L('alacak'):L('kapalı')}</div></div></div></div>`:`<div class="mini" style="margin:10px 3px">Cari bilgin henüz yayınlanmadı — ${esc(db.firma||'firma')} yayınlayınca burada görünecek.</div>`}
+      ${v?`<div class="card" style="margin-top:12px;padding:13px 15px;background:${v.bakiye>0?'var(--warn-s)':'var(--good-s)'};border-color:${v.bakiye>0?'var(--warn)':'var(--good)'}"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11.5px;font-weight:700;color:var(--sub)">💳 ${L('CARİ DURUMUM')}</div><div class="mini">${v.limit?'limit '+TL(v.limit):L('kayıtlı müşteri')}</div></div><div style="text-align:right"><div style="font-size:19px;font-weight:800;color:${v.bakiye>0?'var(--warn)':'var(--good)'}">${TL(Math.abs(v.bakiye||0))}</div><div class="mini">${v.bakiye>0?L('borç'):v.bakiye<0?L('alacak'):L('kapalı')}</div></div></div>${['USD','EUR'].filter(pb=>Math.abs(((v.dovizBakiye||{})[pb])||0)>=0.005).map(pb=>{const x=v.dovizBakiye[pb];return `<div class="kv" style="margin-top:6px"><span class="k">${pb}</span><span class="v">${money(Math.abs(x),pb)} ${x>0?L('borç'):L('alacak')}</span></div>`;}).join('')}</div>`:`<div class="mini" style="margin:10px 3px">Cari bilgin henüz yayınlanmadı — ${esc(db.firma||'firma')} yayınlayınca burada görünecek.</div>`}
       ${sips.length?`<div class="sec">🧾 ${L('Siparişlerim')}</div>`+sips.map((o,si)=>{const d=DS[o.durum]||DS.yeni;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBulutSipAc(${si})"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.olusturma||o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar||0)}</b></div><div class="mini" style="margin-top:3px">${(o.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div><div class="mini" style="color:${d.c};margin-top:3px;font-weight:700">${d.t}</div></div>`}).join(''):''}
       ${portalSpHTML((v&&v.siparisler)||[])}
       ${v&&v.gecmis&&v.gecmis.length?`<div class="sec">📦 ${L('Geçmiş Alışverişlerim')}</div>`+v.gecmis.slice(0,15).map((s,gi)=>`<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalGecmisAc(${gi})"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">${tstr(s.tarih)}</b><b style="color:var(--ind)">${money(s.tutar,s.pb||'TL')}</b></div><div class="mini" style="margin-top:3px">${(s.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')} <span style="color:var(--ind2);font-weight:700">· ${L('İncele')} ›</span></div></div>`).join(''):''}

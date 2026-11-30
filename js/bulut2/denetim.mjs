@@ -12,10 +12,12 @@
 //  K9 satış   : satır / toplam / ödeme tutarlılığı (her yerde) + önceki halle satış etkisi (yeni, düzeltme, iptal, geri alma, taksit, iade,
 //               iade geri alma; cari, kesik, kasa, stok, çek/POS, kasa hareketi) ve eşzamanlı değişiklik / kimlik çakışması (yalnız sunucuda). satis.mjs
 //  K13 kimlik : satış dışı listelerde yeni sanılan kaydın kimliği sunucuda başka kayda aitse RED (yalnız sunucuda).
+//  K14 döviz  : v190 tahsilat / ödeme / iptal hareketinde para birimleri, kur yönü ve sınırı, mahsup = ödenen ÷/× kur (kuruşu kuruşuna). doviz.mjs
 //  K10 sipariş: bekleyen sipariş yapısı, durum geçişleri, rezerve kovası, teslim = bağlı satış, ön ödeme = bağlı tahsilat. siparis.mjs
 import { anahtarCoz, parca, kovaCoz, kovaYaz, ozetle } from './cekirdek.mjs';
 import { satisDenetle, seriIcerik } from './satis.mjs';
 import { siparisDenetle } from './siparis.mjs';
+import { hareketDovizDenetle, hareketCariEtki } from './doviz.mjs';
 
 const kurus = (v) => Math.round((+v || 0) * 100), binde = (v) => Math.round((+v || 0) * 1000);
 const PARA_TURLERI_CARI = ['tahsilat', 'tahsilatCek', 'alim', 'cekCiro', 'satis', 'iade', 'fasonOdeme'];
@@ -47,7 +49,7 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
   { const k10 = siparisDenetle(op, kayitlar, bul, once); kontrol.push(...k10.kontrol); bulgu.push(...k10.bulgu); atlanan.push(...k10.atlanan); }
 
   // ---- K1 kasa ----
-  const hareket = kay.hareketler || [];
+  const hareket = (kay.hareketler || []).filter(x => x.o == null);   /* yalnız YENİ hareket kayıtları (önceki hali olan = var olan kaydın güncellenmesi, ör. v190 iptal işareti; yeniden etki saymaz) */
   if (tur === 'hesapAc') atlanan.push('K1: açılış bakiyesi hareket üretmez');
   else if (hareket.some(x => x.j === null)) atlanan.push('K1: işlemde silinen hareket var');
   else { const b = {}; for (const h of hareket.map(coz).filter(Boolean)) if (h.hesapId != null && (h.yon === 'in' || h.yon === 'out')) ekle(b, `h|${parca(h.hesapId)}|bakiye`, (h.yon === 'in' ? 1 : -1) * kurus(h.tutar));
@@ -57,16 +59,26 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
   // ---- K2 cari ----
   if (PARA_TURLERI_CARI.includes(tur) && !(k9Etki && ['satis', 'iade'].includes(tur))) { const b = {}; let dovizli = false;
     const cariTL = (id) => { const c = cariBul(id); if (c && c.doviz === 'USD') { dovizli = true; return false; } return true; };
-    for (const h of hareket.map(coz).filter(Boolean)) { if (h.cariId == null) continue; if (!cariTL(h.cariId)) continue; const ck = `c|${parca(h.cariId)}|`;
+    for (const h of hareket.map(coz).filter(Boolean)) { if (h.cariId == null) continue;
+      if (h.sema === 2) { if (!h.iptalTarih || h.tip === 'iptal') for (const [k, v] of Object.entries(hareketCariEtki(h, parca))) ekle(b, k, v); continue; }   /* v190: kendi para birimi anahtarı (iptal işaretlenen ASIL kayıt yeniden etki üretmez) */
+      if (!cariTL(h.cariId)) continue; const ck = `c|${parca(h.cariId)}|`;
       if (h.tip === 'tahsilat') { ekle(b, ck + 'bakiye', -kurus((+h.tutar || 0) + (+h.kesik || 0))); ekle(b, ck + 'kesikToplam', kurus(h.kesik)); }
       else if (h.tip === 'odeme') ekle(b, ck + 'bakiye', -kurus(h.tutar));
-      else if (h.tip === 'alim') ekle(b, ck + 'bakiye', kurus(h.tutar)); }
-    for (const s of liste('satislar')) { if (s.mid == null || s.iptal || !cariTL(s.mid)) continue; const div = +s.satisKur || (s.pb && s.pb !== 'TL' ? null : 1), ck = `c|${parca(s.mid)}|`;   // uygulamadaki satisDiv ile aynı
+      else if (h.tip === 'alim') { if (['USD', 'EUR'].includes(h.cariPB)) ekle(b, ck + (h.cariPB === 'USD' ? 'bakiyeUSD' : 'bakiyeEUR'), kurus(h.cariTutar)); else ekle(b, ck + 'bakiye', kurus(h.tutar)); } }   /* v190: alım kendi para biriminde */
+    for (const s of liste('satislar')) { if (s.mid == null || s.iptal) continue; const ck = `c|${parca(s.mid)}|`;
+      if (['USD', 'EUR'].includes(s.cariPB)) { const a = ck + (s.cariPB === 'USD' ? 'bakiyeUSD' : 'bakiyeEUR');   /* v190: satışın kendi para birimi, çevrimsiz */
+        if (tur === 'satis' && s.tip !== 'iade') ekle(b, a, kurus((+s.tutar || 0) - (+s.odenen || 0) - (+s.kesik || 0)));
+        if (tur === 'iade' && s.tip === 'iade' && !s.nakit) ekle(b, a, -kurus(+s.tutar || 0)); continue; }
+      if (!cariTL(s.mid)) continue; const div = +s.satisKur || (s.pb && s.pb !== 'TL' ? null : 1);   // uygulamadaki satisDiv ile aynı
       if (div == null) { dovizli = true; continue; }
       if (tur === 'satis' && s.tip !== 'iade') { ekle(b, ck + 'bakiye', kurus(((+s.tutar || 0) - (+s.odenen || 0) - (+s.kesik || 0)) * div)); ekle(b, ck + 'kesikToplam', kurus((+s.kesik || 0) * div)); }
       if (tur === 'iade' && s.tip === 'iade' && !s.nakit) ekle(b, ck + 'bakiye', -kurus((+s.tutar || 0) * div)); }
     if (dovizli) atlanan.push('K2: dövizli cari (bakiyeUSD) — kur nedeniyle atlandı');
     else karsilastir('K2 cari = hareket/satış kayıtları', b, k => k[0] === 'c'); }
+
+  // ---- K14 döviz mahsubu (v190 hareketleri): para birimi, kur yönü / sınırı, mahsup tutarı ----
+  { const v2 = hareket.map(coz).filter(h => h && h.sema === 2); if (v2.length) { const ad = 'K14 döviz mahsubu'; kontrol.push(ad);
+    for (const h of v2) for (const n of hareketDovizDenetle(h)) bulgu.push({ kontrol: ad, anahtar: 'hareketler/' + h.id, beklenen: 'tutarlı', gercek: 'uyuşmaz', not: n }); } }
 
   // ---- K2b çek / POS tahsili ve çek ödemesi: cari YALNIZ çekteki kur farkı kadar değişir ----
   if (['cekTahsil', 'posTahsil', 'cekOdeme'].includes(tur)) { const b = {};

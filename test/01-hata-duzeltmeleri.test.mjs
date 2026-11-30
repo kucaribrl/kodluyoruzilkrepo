@@ -59,7 +59,8 @@ const out = await page.evaluate(async () => {
     const sUSD = db.satislar[db.satislar.length - 1];
     ok('USD satış: tutar $20 (800TL/40)', sUSD && Math.abs(sUSD.tutar - 20) < 0.01, sUSD && sUSD.tutar);
     const mA = cari(501);
-    ok('USD satış: borç 800 TL', Math.abs(mA.bakiye - 800) < 0.5, mA.bakiye);
+    /* v190: v190'da oluşan USD satış cariye USD olarak (çevrimsiz) yazılır — eskiden TL × kur (800 TL); TL bakiyesi değişmez */
+    ok('USD satış: borç 20 USD (TL bakiyesi 0)', Math.abs((mA.bakiyeUSD || 0) - 20) < 0.005 && Math.abs(mA.bakiye || 0) < 0.005, [mA.bakiye, mA.bakiyeUSD]);
 
     // ===== H1: iade çift kur yok =====
     iadeAl(sUSD.id); await sleep(150);
@@ -67,12 +68,12 @@ const out = await page.evaluate(async () => {
     iadeKaydet(); await sleep(200);
     const iade = db.satislar[db.satislar.length - 1];
     ok('H1: iade tutarı $10 (PB)', iade && iade.tip === 'iade' && Math.abs(iade.tutar - 10) < 0.01, iade && iade.tutar);
-    ok('H1: cari 800-400=400 TL', Math.abs(mA.bakiye - 400) < 0.5, mA.bakiye);
+    ok('H1: cari USD 20 − 10 = 10 USD (iade satışın para biriminde)', Math.abs((mA.bakiyeUSD || 0) - 10) < 0.005 && Math.abs(mA.bakiye || 0) < 0.005, [mA.bakiye, mA.bakiyeUSD]);
 
     // ===== H21: ekstrede iade alacak =====
-    const eks = cariEkstre(501);
+    const eks = cariEkstre(501, 'USD');
     const iadeSatir = eks.evs.find(e => e.ad === 'İade');
-    ok('H21: ekstre İade=alacak 400', iadeSatir && Math.abs((iadeSatir.alacak || 0) - 400) < 0.5, JSON.stringify(iadeSatir || {}));
+    ok('H21: USD ekstresinde İade = alacak 10 USD', iadeSatir && Math.abs((iadeSatir.alacak || 0) - 10) < 0.005, JSON.stringify(iadeSatir || {}));
 
     // ===== H15: enCokSatan tek kur =====
     const ec = enCokSatan(30, 5).find(x => x.uid === 601);
