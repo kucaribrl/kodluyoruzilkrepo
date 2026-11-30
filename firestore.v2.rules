@@ -183,6 +183,8 @@ service cloud.firestore {
       // Bu yazımla birlikte YENİ oluşturulan, bu kullanıcıya ait işlem
       // GÜVENİLİR SUNUCU KİPİ: işletme belgesinde sunucuZorunlu=true iken istemci işlem YAZAMAZ — bütün yazımlar functions/islemUygula üzerinden
       // (yönetici yetkili SDK'sı kuralları atlar). Bu bayrağı yalnız sahip Console'dan ya da sunucudan açar/kapatır (istemci isletme belgesini yazamaz).
+      // v191: işletme belgesinde muhasebeModeli ≥ 2 → her işlem model ≥ 2 taşımalı (eski cihazın işlemi — kuyrukta bekleyen dahil — REDDEDİLİR, dönüştürülmez)
+      function modelZorunlu() { return exists(/databases/$(database)/documents/isletme/$(iid)) && get(/databases/$(database)/documents/isletme/$(iid)).data.get('muhasebeModeli', 0) >= 2; }
       function sunucuZorunlu() { return exists(/databases/$(database)/documents/isletme/$(iid)) && get(/databases/$(database)/documents/isletme/$(iid)).data.get('sunucuZorunlu', false) == true; }
       function yeniIslem(id) { return id is string && !exists(islemYolu(id)) && existsAfter(islemYolu(id)) && getAfter(islemYolu(id)).data.kul == request.auth.uid; }
 
@@ -202,6 +204,7 @@ service cloud.firestore {
           && (d().anahtarlar.size() <= 12 || yonetici()) && d().anahtarlar.size() <= 400
           && d().kayitlar is list && d().skalerler is list
           && (!('imza' in d()) || d().imza is string)
+          && (!('model' in d()) || d().model is int) && (!modelZorunlu() || ('model' in d() && d().model >= 2))
           && d().zaman == request.time
           && (!('tur' in d()) || d().tur in ['genel','tahsilat','tahsilatCek','satis','satisDuzelt','satisIptal','satisGeriAl','siparis','seriDonusum','kirikAktar','iade','iadeIptal','transfer','stok','uretim','cekTahsil','posTahsil','cekOdeme','cekCiro','cekKarsiliksiz','alim','kumasAlim','hesapAc','virman','gunSonu','gider','gelir','ortakHarcama','fasonOdeme','fasonIade'])
           && (!('tur' in d()) || !(d().tur in ['tahsilat','tahsilatCek'])

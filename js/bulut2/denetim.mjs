@@ -7,6 +7,7 @@
 //  K1 kasa    : her kasa (h|…|bakiye) farkı = işlemdeki kasa hareketlerinin toplamı (giriş +, çıkış −). Uygulamada kasaya giren/çıkan her
 //               para (kasaHareket, tahsilat) hareket kaydı üretir → tür ne olursa olsun geçerli. Açılış bakiyesi (hesapAc) ve silinen hareket hariç.
 //  K2 cari    : tahsilat / ödeme / alım / çek cirosu hareketleri ve yeni satış / iade kayıtlarından cari farkı (TL cari; dövizli cari atlanır).
+//               v191: kapora iadesi / para birimi mahsubu hareketi olan her işlemde (tür 'genel' olsa da).
 //  K3 stok    : yeni satış (−), iade (+, defolu hariç), transfer çıkışı / teslimi; renkli üründe renk adı → renk kimliği ürün kaydından.
 //  K4 tür     : türün dokunamayacağı anahtar (ör. üretimde kasa) ya da açıklanamayan fark.
 //  K9 satış   : satır / toplam / ödeme tutarlılığı (her yerde) + önceki halle satış etkisi (yeni, düzeltme, iptal, geri alma, taksit, iade,
@@ -57,7 +58,9 @@ export function denetle(op, kayitlar, bul = {}, once = null) {
     if (Object.keys(b).length || Object.keys(etki).some(k => k[0] === 'h')) karsilastir('K1 kasa = kasa hareketleri', b, k => k[0] === 'h'); }
 
   // ---- K2 cari ----
-  if (PARA_TURLERI_CARI.includes(tur) && !(k9Etki && ['satis', 'iade'].includes(tur))) { const b = {}; let dovizli = false;
+  /* v191: kapora iadesi ve cari para birimi mahsubu 'genel' türle gelir → hareket varsa K2 yine uygulanır (cari anahtarı hareketle birebir) */
+  const v2Cari = hareket.map(coz).some(h => h && h.sema === 2 && h.cariId != null && ['kaporaIade', 'mahsup'].includes(h.tip === 'iptal' ? h.asilTip : h.tip));
+  if ((PARA_TURLERI_CARI.includes(tur) || v2Cari) && !(k9Etki && ['satis', 'iade'].includes(tur))) { const b = {}; let dovizli = false;
     const cariTL = (id) => { const c = cariBul(id); if (c && c.doviz === 'USD') { dovizli = true; return false; } return true; };
     for (const h of hareket.map(coz).filter(Boolean)) { if (h.cariId == null) continue;
       if (h.sema === 2) { if (!h.iptalTarih || h.tip === 'iptal') for (const [k, v] of Object.entries(hareketCariEtki(h, parca))) ekle(b, k, v); continue; }   /* v190: kendi para birimi anahtarı (iptal işaretlenen ASIL kayıt yeniden etki üretmez) */

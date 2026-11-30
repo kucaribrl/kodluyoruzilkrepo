@@ -5,7 +5,7 @@
 // Eski kipte açılan GERÇEK uygulama gerçek geçiş düğmesiyle Bulut 2'ye geçer. Kanıtlananlar: hiçbir eski bakiye yeniden hesaplanmaz / dövize çevrilmez (tahmini
 // kur YOK); dövizli eski satışlı müşteri incelemeye çıkar; eski dövizli satışın iptali TL karşılığıyla geri alınır; yeni USD satış USD bakiyeye yazılır;
 // gerçek KURALLAR: mağaza aynı para biriminde (USD kasa → USD borç) tahsilat yapabilir, farklı para biriminde mahsup REDDEDİLİR; elle girilmiş eski çek iptal
-// edilince belge SİLİNMEZ; geçiş tekrarlanınca ikinci borç / tahsilat oluşmaz.
+// edilince belge SİLİNMEZ; geçiş tekrarlanınca ikinci borç / tahsilat oluşmaz. v191 (D10): işletmede muhasebeModeli 2 iken modelsiz (eski cihaz) işlem kurallarca reddedilir.
 import { spawn, execFileSync } from 'child_process'; import { createHash } from 'crypto'; import net from 'net'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
 import { fileURLToPath } from 'url'; import { chromium } from 'playwright';
 
@@ -64,7 +64,7 @@ let hazir = false; for (let i = 0; i < 120 && !emuBitti; i++) { if (/All emulato
 if (!hazir) { console.log(emuCikti.slice(-2500)); await emuDurdur(); fs.rmSync(GECICI, { recursive: true, force: true }); dur('emülatör başlatılamadı (kural sözdizimi hatası olabilir)'); }
 T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti.split('\n').filter(l => !/Picked up JAVA_TOOL_OPTIONS/.test(l)).join('\n')), emuCikti.match(/.*rules.*/gi));
 const istek = (port, yol, yontem = 'GET', govde, yetki = 'Bearer owner') => new Promise((ok, no) => { const h = { 'Content-Type': 'application/json' }; if (yetki) h.Authorization = yetki;
-  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
+  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.setEncoding('utf8'); /* çok baytlı harf (ş, ğ) parça sınırında bölünmesin */ r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
 const DOK = `/v1/projects/${PROJE}/databases/(default)/documents`, KOK = `${DOK}/isletme/iqbasics`;
 const temizle = async () => (await istek(P.firestore, `/emulator/v1/projects/${PROJE}/databases/(default)/documents`, 'DELETE')).s === 200 && (await istek(P.auth, `/emulator/v1/projects/${PROJE}/accounts`, 'DELETE')).s === 200;
 const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
@@ -233,6 +233,18 @@ T('D8 elle girilmiş eski çek "iptal" edildi: sunucudaki çek belgesi SİLİNME
 const n9 = await say('islemler'), oz9 = JSON.stringify(cariOzet(await ozetHepsi()));
 await A2.p.evaluate(() => bulut2Gecis('yerel')); await sakin(A2); await bekle(1500);
 T('D9 geçiş TEKRARLANDI: yeni işlem yok, cari / kasa özetleri aynı (ikinci kez borç ya da tahsilat oluşmadı)', (await say('islemler')) === n9 && JSON.stringify(cariOzet(await ozetHepsi())) === oz9, { once: n9, sonra: await say('islemler') });
+// ---------- D10 v191: işletmede muhasebeModeli 2 → model alanı olmayan (v190 öncesi uygulamanın) işlem GERÇEK KURALLARCA reddedilir ----------
+const pM = await istek(P.firestore, `${KOK}?updateMask.fieldPaths=muhasebeModeli`, 'PATCH', JSON.stringify({ fields: { muhasebeModeli: { integerValue: '2' } } }));
+const n10 = await say('islemler'), c10 = await ozetOku(`c|${L1}|bakiye`), h10 = await ozetOku('h|9101|bakiye');
+const d10 = await A2.p.evaluate(async (L1) => { const Ad = await import('./js/bulut2/firestore-adaptor.mjs'), C = _b2.C;
+  const ad = Ad.firestoreAdaptor({ fs: _fb, FieldValue: firebase.firestore.FieldValue, Timestamp: firebase.firestore.Timestamp, FieldPath: firebase.firestore.FieldPath, iid: MAGAZA_ID, ozetTurleri: C.rolOzetTurleri('admin'), listeSuzgec: C.rolListeSuzgec('admin') });
+  const yap = (id, model) => { const h = { id, sema: 2, tip: 'tahsilat', cariId: L1, tutar: 10, pb: 'TL', cariPB: 'TL', cariTutar: 10, kur: 1, kesik: 0, hesapId: 9101, yon: 'in', tarih: Date.now(), tur: 'Nakit' };
+    const op = C.islemlereBol({ etki: { ['c|' + L1 + '|bakiye']: -1000, 'h|9101|bakiye': 1000 }, kayitlar: [{ L: 'hareketler', id: String(id), j: C.kararliJSON(C.kayitTemizle('hareketler', h)), o: null }], skalerler: [] },
+      { id: 'd10-' + id, kul: firebase.auth().currentUser.uid, cihaz: 'D10', aciklama: 'D10 tahsilat', tur: 'tahsilat', cariAnahtar: 'c|' + L1 + '|bakiye', kasaAnahtar: 'h|9101|bakiye' })[0];
+    if (model === null) delete op.model; else op.model = model; return op; };
+  return { eski: await ad.uygula(yap(99101, null)), m1: await ad.uygula(yap(99102, 1)), yeni: await ad.uygula(yap(99103, 2)), varmi: await ad.varMi('d10-99101') }; }, L1);
+T('D10 muhasebeModeli 2 açık: model alanı OLMAYAN ve model 1 işlem → KURALLAR REDDETTİ (adaptör "modelEski" diye sınıflandırdı), işlem belgesi oluşmadı', pM.s === 200 && d10.eski.sonuc === 'red' && d10.eski.kod === 'modelEski' && d10.m1.sonuc === 'red' && !d10.varmi, d10);
+T('D10 aynı tahsilat model 2 ile (v191) → KABUL: cari −10, kasa +10; toplam yalnız BİR yeni işlem', d10.yeni.sonuc === 'tamam' && (await say('islemler')) === n10 + 1 && (await ozetOku(`c|${L1}|bakiye`)) === c10 - 1000 && (await ozetOku('h|9101|bakiye')) === h10 + 1000, { yeni: d10.yeni, n: (await say('islemler')) - n10 });
 await kapat(A2);
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));

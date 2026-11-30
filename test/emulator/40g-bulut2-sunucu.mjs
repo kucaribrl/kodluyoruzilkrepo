@@ -70,7 +70,7 @@ let hazir = false; for (let i = 0; i < 240 && !emuBitti; i++) { if (/All emulato
 if (!hazir) { console.log(emuCikti.slice(-2500)); await emuDurdur(); fs.rmSync(GECICI, { recursive: true, force: true }); dur('emülatör başlatılamadı (kural sözdizimi hatası olabilir)'); }
 T('Y0 [yalıtım] emülatör yalnız 127.0.0.1, demo proje; firestore.v2.rules derlendi; functions yüklendi (islemDenetle, mutabakat)', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE) && !/Error compiling rules|rules.*error/i.test(emuCikti.split('\n').filter(l => !/Picked up JAVA_TOOL_OPTIONS/.test(l)).join('\n')) && /islemDenetle/.test(emuCikti) && /mutabakat/.test(emuCikti), emuCikti.slice(-1500));
 const istek = (port, yol, yontem = 'GET', govde, yetki = 'Bearer owner') => new Promise((ok, no) => { const h = { 'Content-Type': 'application/json' }; if (yetki) h.Authorization = yetki;
-  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
+  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.setEncoding('utf8'); /* çok baytlı harf (ş, ğ) parça sınırında bölünmesin */ r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
 const DOK = `/v1/projects/${PROJE}/databases/(default)/documents`, KOK = `${DOK}/isletme/iqbasics`;
 const temizle = async () => (await istek(P.firestore, `/emulator/v1/projects/${PROJE}/databases/(default)/documents`, 'DELETE')).s === 200 && (await istek(P.auth, `/emulator/v1/projects/${PROJE}/accounts`, 'DELETE')).s === 200;
 const enc = (v) => v === null ? { nullValue: null } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
@@ -343,6 +343,17 @@ const opG = (id, tur, etki, kayitlar) => ({ id, grup: 'g', parca: 1, parcaSayisi
   const rt = await S2.p.evaluate(async () => { const op = { id: 'i-g14-sabit', grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: 1, aciklama: 'G14 tekrar', tur: 'genel',
     etki: {}, anahtarlar: [], kayitlar: [{ L: 'cariler', id: 'g14b', j: JSON.stringify({ id: 'g14b', ad: 'G14 Müşteri B', tip: 'musteri' }), o: null }], skalerler: [], kesik: 0, cariAnahtar: null, kasaAnahtar: null }; return _b2.m.gonder(op); });
   T('G14 aynı işlem (çöken cihaz, eski kimlikle) yeniden gönderildi → "zaten"; ikinci kez uygulanmadı', rt.sonuc === 'zaten' && (await islemIdleri()).length === n0 + 2, rt); }
+// ================= G15 v191: muhasebeModeli 2 — modelsiz (v190 öncesi cihazın) işlemi GERÇEK işlev dönüştürmeden reddeder =================
+{ const pM = await istek(P.firestore, `${KOK}?updateMask.fieldPaths=muhasebeModeli`, 'PATCH', JSON.stringify({ fields: { muhasebeModeli: { integerValue: '2' } } })); const n0 = (await islemIdleri()).length;
+  const kart = (cid, model) => S2.p.evaluate(async ([cid, model]) => { const op = { id: 'i-g15-' + cid, grup: 'g', parca: 1, parcaSayisi: 1, surum: 1, kul: firebase.auth().currentUser.uid, cihaz: 'S', tarih: Date.now(), aciklama: 'G15 kart', tur: 'genel',
+    etki: {}, anahtarlar: [], kayitlar: [{ L: 'cariler', id: cid, j: JSON.stringify({ id: cid, ad: 'G15 Müşteri', tip: 'musteri' }), o: null }], skalerler: [], kesik: 0, cariAnahtar: null, kasaAnahtar: null };
+    if (model != null) op.model = model; return _b2.m.gonder(op); }, [cid, model]);
+  const re = await kart('g15a', null); await bekle(500);
+  const sak = await S2.p.evaluate(() => JSON.parse(localStorage.getItem('iq_b2_eskiModel') || '[]').map(x => x.id));
+  T('G15 işletmede muhasebeModeli 2: modelsiz işlem SUNUCU İŞLEVİNDE "modelEski" ile REDDEDİLDİ; işlem / kayıt yazılmadı; içerik cihazda saklandı (iq_b2_eskiModel)', pM.s === 200 && re.sonuc === 'red' && re.kod === 'modelEski'
+    && (await islemIdleri()).length === n0 && !(await kayitVar('cariler', 'g15a')) && sak.includes('i-g15-g15a'), { re, sak });
+  const ry = await kart('g15b', 2); await bekle(500);
+  T('G15 aynı işlem model 2 ile → KABUL (bir işlem, kayıt yazıldı)', ry.sonuc === 'tamam' && (await islemIdleri()).length === n0 + 1 && await kayitVar('cariler', 'g15b'), ry); }
 await kapat(S1, F1, S2);
 await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
 

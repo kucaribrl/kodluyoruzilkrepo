@@ -234,6 +234,32 @@ Bu sürümde bulunup düzeltilen hatalar: toplu ilk yükleme eski eksi stoğu ta
 lokasyonsuz eski üründe stoğu yanlış okuyordu (aktif lokasyonda .stok izdüşümü esas); satış formundaki yeni düğme metni ("Kaydet" kelimesi)
 test 01'in genel onay yardımcısını şaşırtıyordu ("Siparişe al" olarak değişti); iptal edilmiş sipariş silinebiliyordu (artık hiçbir sipariş silinmez).
 
+## Finansal akışların tamamlanması — her işlem kendi para biriminde, eski cihaz engeli (v191)
+Yeni ticari özellik yok. Politika: **`docs/DOVIZ-CARI.md`** §9–§11. Korunan (parmak izli) fonksiyonlar DEĞİŞMEDİ — gerekli yerlerde çalışma anında sarıldı.
+
+1. **Kalan TL'ye zorlayan yollar düzeltildi** (her biri test 57'de önce kırmızı): ürün kartından EUR alım borcu (EUR bakiyeye; `kaydetUrun` onay geri
+   çağrısı sarıldı) · iş emri fason borcu TL (USD fasoncuda çevrilmez) · çek cirosu çekin para biriminde / açık kurla · elle dövizli çek · portföydeki
+   çekin carisi / tutarı düzenlenince bugünkü kurla çevrim yok · kur farkı TL · satış ödeme satırları (o para biriminde kasa yoksa, kart POS para
+   birimi dışında, başka döviz satırı → satış kaydedilmez, açık uyarı) · dövizli çek satırı çeki kendi para biriminde oluşturur · dövizli satışın nakit
+   iadesi yalnız o para biriminin kasasından · gün sonu kasa sayımı para birimi kanallarında · müşteriye giden ekstre metninde dövizli bakiye.
+2. **Özel üretim kaporası, taksit, portal** — kapora siparişin para biriminde avans; kasa farklıysa kur zorunlu; kapora tahsilatı ile teslimde doğan
+   satış borcu AYRI (mahsup ayrıca kaydedilir); kapora iadesi siparişin para birimindeki kasadan. Taksit v190+ satışta satışın para biriminde, başka
+   kasada açık kur; eski satış eski kuralla TL. Taksitli dövizli satışın iptali / geri alınması para biriminde. Portal satışı `cariPB: 'TL'`.
+3. **Açık dönüşüm işlemleri** — döviz bozdurma (farklı para birimindeki hesaplar arası, kur zorunlu, iki hareket) ve cari para birimi mahsubu (yönetici,
+   kur zorunlu, `tip: 'mahsup'` hareketi). Sessiz kur dönüşümü yok.
+4. **Eski cihaz engeli (sunucu tarafı)** — v191 işlemleri `model: 2` taşır. İşletme belgesinde `muhasebeModeli: 2` iken modelsiz işlem kurallarda
+   (`firestore.v2.rules` `modelZorunlu()`), güvenilir sunucu işlevinde (`islemUygula`) ve bellek sunucusunda reddedilir (`modelEski`), dönüştürülmez.
+   Cihazda geri alınır; v191 cihazında içerik `iq_b2_eskiModel`'de saklanır, uyarı + durum ekranında liste. Bayrak kapalıyken eski cihazlar çalışır.
+5. **Sunucu denetimi** — K9 taksit tahsilatı satışın `cariPB` anahtarıyla ve sema 2 hareketin `cariTutar`ıyla; K10 kapora = bağlı hareketlerin
+   `cariTutar`ı; K2 kapora iadesi / para birimi mahsubu hareketini (tür `genel` olsa da) cari anahtarlarıyla birebir; K14 bütün sema 2 hareketler;
+   satış çeki kendi para biriminde (`satis.mjs`); defter izleme mahsup hareketinin TL tarafını sayar.
+
+Testler: **57** (yeni; U1–U16, düzeltmeden önce kırmızı), **58** (yeni; eski cihaz engeli + v191 hareket türleri), **52** 21. bölüm (iki mağaza, üç depo,
+iki portal, TL / USD / EUR; kapora, kapora iadesi, taksit, döviz bozdurma, cari mahsup, EUR alım; bağımsız defter), emülatör **40g G15** (gerçek işlev)
+ve **40l D10** (gerçek kurallar). Güncellenen eski testler (davranış bilerek değişti): **06** #5 (USD fasoncuda iş emri ücreti TL kalır), **15** PB10 (kart satırı POS'un para biriminde), **52** 11c / 11c0 / M3
+(EUR havale EUR bankasına; TL bankaya EUR havale baştan engel; USD çek portföyde 10 USD). 21. bölümü yazarken bulunan ve düzeltilen sunucu hataları:
+K9 dövizli taksiti TL sanıp reddediyordu; kapora iadesi / para birimi mahsubu (tür `genel`) K2'den geçmiyordu.
+
 ## Çoklu para birimli cari muhasebe ve finansal bütünlük (v190)
 Politika ve veri modeli: **`docs/DOVIZ-CARI.md`** (kur yönü, yuvarlama, kur farkı, eski kayıt uyumluluğu). Yeni ticari özellik yok.
 
@@ -241,7 +267,7 @@ Politika ve veri modeli: **`docs/DOVIZ-CARI.md`** (kur yönü, yuvarlama, kur fa
    Birbirine otomatik çevrilmez. v190'da oluşan satış `cariPB` (= satışın para birimi) ile işaretlenir ve cari etkisi o para biriminde, çevrimsiz
    yazılır (`applySatis` / `revertSatis` parmak izli ve DEĞİŞMEDİ — çalışma anında sarılır; güvenli iptal yolu, iade, iade geri alma, K9 aynı kural).
    Alım (tedarikçi) borcu alımın para biriminde (eskiden EUR alım kurla TL'ye çevriliyordu; formda EUR yoktu) — cari kartı alımı, mal siparişi teslimi,
-   malzeme alımı. İSTİSNA: ürün kartındaki "alım borcu yaz" (kaydetUrun, parmak izli) eski davranışta kalır (EUR → TL kurla).
+   malzeme alımı. İSTİSNA: ürün kartındaki "alım borcu yaz" (kaydetUrun, parmak izli) eski davranışta kalır (EUR → TL kurla) — v191'de düzeltildi.
 2. **Kasa / banka para birimi** — hesapta `pb` (yoksa TL). Ödeme para birimi = seçilen kasa / banka / POS hesabı / çekin para birimi. TL
    toplamlarına (elimizdeki para, mağaza kasası, günlük / aylık giriş-çıkış, bekleyen çek) yalnız TL hesaplar girer; döviz kasaları ayrı gösterilir.
    Virman yalnız aynı para biriminde. Satışta USD / EUR nakit ödeme, satış mağazasındaki o para birimindeki kasaya kendi tutarıyla girer.

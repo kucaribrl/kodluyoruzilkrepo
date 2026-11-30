@@ -115,6 +115,10 @@ export function goruntu(d) {
     /* v190 (uygulamanın cariEkstre TL kuralı): cari etkisi USD / EUR olan hareket (v190 mahsubu, v189 dövizli ödeme, dövizli alım) TL defterine girmez;
        v190 hareketinde cari tutarı = mahsup (cariTutar). Kasa tarafı her zaman hareketin tutarıdır (hesabın kendi para biriminde). */
     const cpb = h.sema === 2 ? h.cariPB : (h.tip === 'alim' ? (h.cariPB || (h.pb === 'USD' ? 'USD' : 'TL')) : ((h.cariPB && h.cariPB !== 'TL' && h.cariTutar != null) ? h.cariPB : 'TL'));
+    if (h.sema === 2 && h.tip === 'mahsup') { const cm = h.cariId != null ? C.get(ck) : null;   /* v191 para birimi mahsubu: TL tarafı (kaynak TL → borç, hedef TL → alacak) */
+      if (cm && h.pb === 'TL' && +h.tutar > 0) { const v = +h.tutar; ekleNet(cm, v, 0); ekle(`H|${hid}|${ck}|${z}|mahsup|${kurus(v)}`, { c: ck, borc: r2(v), tur: 'mahsup', anahtar: 'H' + hid + ':k' }); }
+      if (cm && h.cariPB === 'TL' && +h.cariTutar > 0) { const v = +h.cariTutar; ekleNet(cm, 0, v); ekle(`H|${hid}|${ck}|${z}|mahsup-h|${kurus(v)}`, { c: ck, alacak: r2(v), tur: 'mahsup', anahtar: 'H' + hid + ':h' }); }
+      continue; }
     const c = h.cariId != null && cpb === 'TL' ? C.get(ck) : null, t = (h.sema === 2 || (h.tip === 'alim' && h.cariPB)) ? +h.cariTutar || 0 : +h.tutar || 0, tk = +h.tutar || 0;
     if (c) {
       const isMus = c.tip === 'musteri';

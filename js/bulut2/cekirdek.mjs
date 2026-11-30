@@ -14,6 +14,10 @@
 // hareket ↔ özet doğrulaması. Firestore ile konuşan kısım: firestore-adaptor.mjs; akış: motor.mjs.
 
 export const SURUM = 1;
+// v191: işlemin MUHASEBE MODELİ (2 = v190+ çoklu para birimi: bağımsız TL / USD / EUR cari, cariPB'li satış, sema 2 hareket). Yalnız v191+ kodu yazar →
+// eski cihazın (kuyrukta bekleyen işlemleri dahil) işlemlerinde YOKTUR. İşletme belgesinde muhasebeModeli ≥ 2 iken sunucu / kurallar modelsiz işlemi reddeder.
+export const MUHASEBE_MODELI = 2;
+export const modelYeterli = (op) => !!op && Number.isInteger(op.model) && op.model >= MUHASEBE_MODELI;
 export const ISLEM_TURLERI = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'siparis', 'seriDonusum', 'kirikAktar', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim', 'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
 export const OLCEK = { para: 100, miktar: 1000 };            // kuruş · 1/1000 adet-metre → özetler HEP tamsayı
 export const PARCA_SINIRI = 400;                              // bir toplu yazımdaki en çok belge (Firestore sınırı 500; pay bırakıldı)
@@ -218,7 +222,7 @@ export function islemlereBol(f, { id, kul, cihaz, tarih = Date.now(), aciklama =
   return gruplar.map((g, i) => {
     const etki = {}, kayitlar = [], skalerler = [];
     for (const b of g) { if (b.t === 'o') etki[b.k] = b.d; else if (b.t === 'k') kayitlar.push(b.x); else skalerler.push(b.x); }
-    return { id: gruplar.length > 1 ? `${id}-p${i + 1}` : id, grup: id, parca: i + 1, parcaSayisi: gruplar.length, surum: SURUM, kul, cihaz, tarih, aciklama: String(aciklama).slice(0, 200), lokId,
+    return { id: gruplar.length > 1 ? `${id}-p${i + 1}` : id, grup: id, parca: i + 1, parcaSayisi: gruplar.length, surum: SURUM, model: MUHASEBE_MODELI, kul, cihaz, tarih, aciklama: String(aciklama).slice(0, 200), lokId,
       etki, anahtarlar: Object.keys(etki), kayitlar, skalerler,
       tur: gruplar.length > 1 ? 'genel' : tur, kesik: Number.isInteger(kesik) && kesik > 0 ? kesik : 0, cariAnahtar: gruplar.length > 1 ? null : cariAnahtar, kasaAnahtar: gruplar.length > 1 ? null : kasaAnahtar };
   });

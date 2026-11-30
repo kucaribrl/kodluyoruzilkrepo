@@ -84,7 +84,7 @@ export function siparisDenetle(op, kayitlar, bul = {}, once = null) {
     for (const a of new Set([...Object.keys(verilen), ...Object.keys(dTes)])) if (Math.abs((verilen[a] || 0) - (dTes[a] || 0)) > KUCUK)
       B(ad + ' teslim = satış', yer + ' ' + a.split('\u0000').filter(Boolean).join(' · '), `teslim artışı ${+(dTes[a] || 0).toFixed(3)}`, `bağlı satışta ${+(verilen[a] || 0).toFixed(3)}`, 'teslim yalnız siparişe bağlı satış kaydıyla olur');
     // ödeme: NORMAL ön siparişte ödeme yok (0 kalır) · ÖZEL üretimde kapora = bağlı tahsilat − bağlı kapora iadesi; mahsup kaporayı aşmaz · eski (v183) ön ödeme = bağlı tahsilat
-    const bagli = (tip, yon) => hareketler.filter(h => String(h.siparisId) === String(s.id) && h.tip === tip && h.yon === yon && String(h.cariId) === String(s.mid)).reduce((a, h) => a + (+h.tutar || 0), 0);
+    const bagli = (tip, yon) => hareketler.filter(h => String(h.siparisId) === String(s.id) && h.tip === tip && h.yon === yon && String(h.cariId) === String(s.mid)).reduce((a, h) => a + (h.sema === 2 ? +h.cariTutar || 0 : +h.tutar || 0), 0);   /* v191: kapora siparişin para biriminde (sema 2: mahsup tutarı) */
     const th = bagli('tahsilat', 'in'), ti = bagli('kaporaIade', 'out');
     if (s.tur === 'on') { if ((+s.onOdeme || 0) !== (+(o && o.onOdeme) || 0) || +s.kapora || th || ti) B(ad + ' ödeme', yer, 'normal ön siparişte ödeme alınmaz', `ön ödeme ${s.onOdeme || 0}, kapora ${s.kapora || 0}, tahsilat ${th}`); }
     else if (s.tur === 'ozel') { const dK = (+s.kapora || 0) - (+(o && o.kapora) || 0); if (Math.abs(dK - (th - ti)) > 0.01) B(ad + ' kapora', yer, `kapora farkı ${+dK.toFixed(2)}`, `tahsilat ${th} − iade ${ti}`);

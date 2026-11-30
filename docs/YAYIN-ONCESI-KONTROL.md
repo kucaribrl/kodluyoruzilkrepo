@@ -116,8 +116,21 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   çek / tahsilat silinmez, iptal edilir (ters kayıt); cari kartında TL / USD / EUR ayrı.
 - ☐ `firestore.v2.rules` yeniden yayınlandı (v190: `bakiyeUSD` / `bakiyeEUR` tahsilat kuralı) ve işlevler (`node functions/hazirla.mjs` — `doviz.mjs` dahil).
 
+## 6i. Bütün işlemler kendi para biriminde + eski cihaz engeli (v191)
+- ☐ Her mağazada döviz nakit alınıyorsa o para biriminde kasa açık (yoksa USD / EUR nakit ödemeli satış KAYDEDİLMEZ — uygulama ne yapılacağını söyler).
+  Döviz havalesi için o para biriminde banka hesabı; kart için POS'un banka hesabının para birimi doğru.
+- ☐ Personele anlatıldı: farklı para birimindeki kasalar arası para → "Transfer" ekranında **döviz bozdurma** (kur zorunlu); bir carinin TL alacağını
+  USD borcuna saymak → yönetici "💱 Para birimi mahsubu" (kur zorunlu); kapora / taksit başka para birimindeki kasaya alınırsa kur girilir.
+- ☐ `firestore.v2.rules` yeniden yayınlandı (v191: `modelZorunlu()`, işlem `model` alanı) ve işlevler (`node functions/hazirla.mjs`, sonra deploy).
+- ☐ **Bütün cihazlar v191'de** (Ayarlar'da `2026.07.24-191` ya da sonrası) VE her cihazın Bulut 2 durum ekranında "Gönderilmeyi bekleyen: 0".
+- ☐ Ancak bundan SONRA sahip, Console → Firestore → `isletme/{iid}` belgesine `muhasebeModeli` (number) = `2` ekler. Bu andan sonra güncellenmemiş
+  cihazın işlemi (kuyrukta bekleyen çevrimdışı işlemler dahil) sunucuda reddedilir, dönüştürülmez; cihazda geri alınır. Geri dönüş: alanı `0` yapmak
+  (eski cihazlar yeniden yazabilir — yalnız acil durumda).
+- ☐ Bayrak açıldıktan sonra birkaç gün yönetici cihazlarında Bulut 2 durum ekranı kontrol edilir: "Eski sürümle yapılmış … işlem" listesi varsa
+  içerik cihazda saklıdır; işlem gerekiyorsa v191'de yeniden girilir.
+
 ## 7. Uygulama sürümü
-- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-190` ya da sonrası.
+- ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-191` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
 
 ## 8. Gerçek veriyle prova (önerilir, ENGEL değil)

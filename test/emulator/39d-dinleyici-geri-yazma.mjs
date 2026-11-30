@@ -66,7 +66,7 @@ let hazir = false; for (let i = 0; i < 120 && !emuBitti; i++) { if (/All emulato
 if (!hazir) { console.log(emuCikti.slice(-1500)); await emuDurdur(); dur('emülatör başlatılamadı'); }
 T('Y0 [yalıtım] emülatör yalnız 127.0.0.1 üzerinde, proje demo-iqbasics-test, gerçek proje kimliği yok', /127\.0\.0\.1/.test(emuCikti) && emuCikti.includes(PROJE) && !emuCikti.includes(GERCEK_PROJE));
 const istek = (port, yol, yontem = 'GET', govde, yetki = 'Bearer owner') => new Promise((ok, no) => { const h = { 'Content-Type': 'application/json' }; if (yetki) h.Authorization = yetki;
-  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
+  const q = http.request({ host: '127.0.0.1', port, path: yol, method: yontem, headers: h }, r => { let b = ''; r.setEncoding('utf8'); /* çok baytlı harf (ş, ğ) parça sınırında bölünmesin */ r.on('data', d => b += d); r.on('end', () => ok({ s: r.statusCode, b })); }); q.on('error', no); if (govde) q.write(govde); q.end(); });
 const DOK = `/v1/projects/${PROJE}/databases/(default)/documents`;
 const temizle = async () => (await istek(P.firestore, `/emulator/v1/projects/${PROJE}/databases/(default)/documents`, 'DELETE')).s === 200 && (await istek(P.auth, `/emulator/v1/projects/${PROJE}/accounts`, 'DELETE')).s === 200;
 const tumBelgeler = async () => { const o = []; for (const k of ['emulator_test', 'kullanicilar']) { const r = await istek(P.firestore, `${DOK}/${k}?pageSize=300`); if (r.s === 200) o.push(...(JSON.parse(r.b).documents || []).map(d => d.name.split('/documents/')[1])); }

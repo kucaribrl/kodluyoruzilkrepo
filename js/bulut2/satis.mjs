@@ -161,7 +161,7 @@ function etkiHesapla(s, yon, urunBul, ek = {}) {
   if (cari) { ekle(cari + calan, yon * kurus(((+s.tutar || 0) - (+s.odenen || 0) - (+s.kesik || 0)) * cdiv)); if (+s.kesik) ekle(cari + 'kesikToplam', yon * kurus((+s.kesik || 0) * div)); }
   if (ek.taksit && cari) { const tak = (s.taksitler || []).filter(t => t && t.odendi).reduce((a, t) => a + (+t.tutar || 0), 0); if (tak) ekle(cari + calan, yon * kurus(tak * cdiv)); }
   if (Array.isArray(s.odemeler) && s.odemeler.length) for (const l of s.odemeler) { if (!l) continue; const tl = l._tl != null ? +l._tl : null; if (!sayi(tl) || tl <= 0) continue;
-    if (l._cekId != null) (yon > 0 ? e.cek.ekle : e.cek.sil).push({ id: l._cekId, tl, tur: l.tur });
+    if (l._cekId != null) (yon > 0 ? e.cek.ekle : e.cek.sil).push({ id: l._cekId, tl: l._cekPB && l._cekPB !== 'TL' ? +l.tutar || 0 : tl, pb: l._cekPB || 'TL', tur: l.tur });   /* v191: dövizli çek kendi para biriminde */
     else if (l._hesapId != null) { const kt = (l._hesapPB && l._hesapPB !== 'TL' && l._hesapTutar != null) ? +l._hesapTutar : tl;   /* v190: döviz kasasına kendi tutarıyla */
       ekle(`h|${parca(l._hesapId)}|bakiye`, yon * kurus(kt)); e.hareket.push({ hesapId: l._hesapId, yon: yon > 0 ? 'in' : 'out', tl: kt }); } }
   else if (yon < 0 && +s.odenen > 0) {   // eski kayıt uyumu (revertSatis): ödeme satırı olmayan eski satış
@@ -218,9 +218,12 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
     if (aktif(o) && aktif(s) && finansImza({ ...o, odenen: 0 }) === finansImza({ ...s, odenen: 0 })) {   // taksit tahsilatı (taksitOdeKaydet): yalnız ödenen artar
       const div = satisKuru(s) || 1, yeni = (s.taksitler || []).filter((t, i) => t && t.odendi && !((o.taksitler || [])[i] || {}).odendi).reduce((a, t) => a + (+t.tutar || 0), 0), d = (+s.odenen || 0) - (+o.odenen || 0);
       if (!(d > 0) || Math.abs(d - yeni) > KUCUK) { B('K9 taksit tahsilatı', 'satislar/' + x.id, `ödenen +${yeni} (tahsil edilen taksitler)`, `ödenen ${d >= 0 ? '+' : ''}${+d.toFixed(4)}`); continue; }
-      const ck = `c|${parca(s.mid)}|bakiye`; bek.etki[ck] = (bek.etki[ck] || 0) - kurus(d * div);
-      const th = (kayitlar || []).filter(y => y.L === 'hareketler').map(coz).filter(h => h && h.tip === 'tahsilat' && String(h.cariId) === String(s.mid) && h.yon === 'in');
-      const top = th.reduce((a, h) => a + (+h.tutar || 0), 0); if (Math.abs(top - d * div) > 0.01) B('K9 taksit tahsilatı', 'hareketler', `kasaya ${+(d * div).toFixed(2)} TL tahsilat`, +top.toFixed(2));
+      /* v191: cariPB'li satışın taksiti KENDİ para biriminde kapanır (hareket sema 2: cariTutar = mahsup, tutar = kasaya giren, kasanın para biriminde); eski satış TL × kur */
+      const cpb = ['USD', 'EUR'].includes(s.cariPB) ? s.cariPB : 'TL', cdiv = cpb === 'TL' ? div : 1;
+      const ck = `c|${parca(s.mid)}|${cpb === 'USD' ? 'bakiyeUSD' : cpb === 'EUR' ? 'bakiyeEUR' : 'bakiye'}`; bek.etki[ck] = (bek.etki[ck] || 0) - kurus(d * cdiv);
+      const th = (kayitlar || []).filter(y => y.L === 'hareketler' && y.o == null).map(coz).filter(h => h && h.tip === 'tahsilat' && String(h.cariId) === String(s.mid) && h.yon === 'in');
+      for (const h of th) if (h.sema === 2 && h.cariPB !== cpb) B('K9 taksit tahsilatı', 'hareketler/' + h.id, `kapatılan borç ${cpb}`, String(h.cariPB));
+      const top = th.reduce((a, h) => a + (h.sema === 2 ? +h.cariTutar || 0 : +h.tutar || 0), 0); if (Math.abs(top - d * cdiv) > 0.01) B('K9 taksit tahsilatı', 'hareketler', `${+(d * cdiv).toFixed(2)} ${cpb} karşılığı tahsilat`, +top.toFixed(2));
       for (const h of th) { const hk = `h|${parca(h.hesapId)}|bakiye`; bek.etki[hk] = (bek.etki[hk] || 0) + kurus(h.tutar); }
       continue; }
     if (aktif(o) && aktif(s)) { topla(etkiHesapla(o, -1, urunOnce)); topla(etkiHesapla(s, +1, urunOnce)); continue; }   // düzeltme
@@ -252,7 +255,7 @@ export function satisDenetle(op, kayitlar, bul = {}, once = null) {
   const sat0 = satis.map(coz).find(Boolean) || {};
   for (const c of bek.cekEkle) { const x = cekler.find(y => String(y.id) === String(c.id)); const r = x ? coz(x) : null;
     if (!r) { B(ad + ' (çek/POS)', 'cekler/' + c.id, 'yeni kayıt', 'yok'); continue; }
-    if (Math.abs((+r.tutar || 0) - c.tl) > 0.01 || r.tip !== 'alinan' || String(r.cariId) !== String(sat0.mid) || r.durum !== 'portfoyde') B(ad + ' (çek/POS)', 'cekler/' + c.id, `alınan, portföyde, ${+c.tl.toFixed(2)} TL, cari ${sat0.mid}`, `${r.tip}, ${r.durum}, ${r.tutar}, cari ${r.cariId}`); }
+    if (Math.abs((+r.tutar || 0) - c.tl) > 0.01 || (r.pb || 'TL') !== (c.pb || 'TL') || r.tip !== 'alinan' || String(r.cariId) !== String(sat0.mid) || r.durum !== 'portfoyde') B(ad + ' (çek/POS)', 'cekler/' + c.id, `alınan, portföyde, ${+c.tl.toFixed(2)} TL, cari ${sat0.mid}`, `${r.tip}, ${r.durum}, ${r.tutar}, cari ${r.cariId}`); }
   for (const c of bek.cekSil) { const x = cekler.find(y => String(y.id) === String(c.id)); if (!x || x.j !== null) {
     const o = once.cekler && once.cekler[String(c.id)]; if (o === null && !x) continue;   /* zaten yok */
     /* v189: çek / POS kaydı SİLİNMEZ — aynı kayıt "iptal" durumunda kalır (tutar, tür, cari, vade değişmeden). Eski sürümün silmesi de kabul edilir. */

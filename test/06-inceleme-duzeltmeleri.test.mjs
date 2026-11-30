@@ -73,10 +73,10 @@ const out = await page.evaluate(async () => {
     const btn = [...document.querySelectorAll('button')].find(b => /Karşılıksız/.test(b.textContent)); if (btn) btn.click(); await sleep(150);
     ok('#3: karşılıksız çekte borç geri eklendi', Math.abs(cari(501).bakiye - (bakOnce + 200)) < 0.01, cari(501).bakiye);
 
-    // ===== #5: USD fason — iş emri borcu bakiyeUSD'ye =====
-    const f = cari(503);
+    // ===== #5: USD fason — iş emri borcu (TL ücret). v191: TL borç olarak kalır; bugünkü kurla bakiyeUSD'ye ÇEVRİLMEZ (sessiz kur dönüşümü kaldırıldı) =====
+    const f = cari(503), usd0 = +f.bakiyeUSD || 0, tl0 = +f.bakiye || 0;
     cariBorcEkle(f, 4000);
-    ok('#5: USD fasona TL borç kurdan bakiyeUSD\'ye yazıldı', Math.abs((f.bakiyeUSD || 0) - 100) < 0.01 && !(f.bakiye), 'usd=' + f.bakiyeUSD + ' tl=' + f.bakiye);
+    ok('#5: USD fasona iş emri ücreti TL borç olarak yazıldı (USD bakiyesi değişmedi)', Math.abs((+f.bakiye || 0) - tl0 - 4000) < 0.01 && Math.abs((+f.bakiyeUSD || 0) - usd0) < 0.01, 'usd=' + f.bakiyeUSD + ' tl=' + f.bakiye);
 
     // ===== #12: çok cihazlı id üretimi =====
     db.canliBulut = true;

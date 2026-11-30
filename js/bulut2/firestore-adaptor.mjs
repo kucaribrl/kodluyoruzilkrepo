@@ -1,7 +1,7 @@
 // IQ Basics — BULUT 2 · Firestore adaptörü (compat SDK). Motorun konuştuğu tek Firestore katmanı.
 // Yol düzeni (isletme/{iid} altında): islemler/{id} · ozet/{anahtar} · k_{liste}/{id} · ayar/{alan}
 // Eski 8 domen belgesi (isletme/{iid}/veri/{domen}) bu adaptörce OKUNMAZ ve YAZILMAZ.
-import { SORGU_ALAN, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele } from './cekirdek.mjs';
+import { SORGU_ALAN, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele, modelYeterli } from './cekirdek.mjs';
 
 const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-precondition', 'already-exists', 'out-of-range', 'not-found', 'unauthenticated', 'resource-exhausted'];
 
@@ -24,7 +24,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     const d = { j: x.j, _op: opId, _m: m, z: FieldValue.serverTimestamp() }; let r = null; try { r = JSON.parse(x.j); } catch (e) { /* düz metin */ }
     if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a];
     return d; };
-  const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
+  const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
     etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,
     cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null });
   async function sunucuUygula(op) {
@@ -50,7 +50,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
     return r0; }
   async function dogrudanUygula(op) {
     const b = fs.batch();
-    b.set(islemRef(op.id), { id: op.id, imza: islemImzasi(op), grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
+    b.set(islemRef(op.id), { id: op.id, imza: islemImzasi(op), grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih,
       aciklama: op.aciklama || '', lokId: op.lokId || null, etki: op.etki, anahtarlar: op.anahtarlar,
       tur: op.tur || 'genel', kesik: op.kesik || 0, cariAnahtar: op.cariAnahtar || null, kasaAnahtar: op.kasaAnahtar || null,
       kayitlar: op.kayitlar.map(x => x.L + '/' + x.id), skalerler: op.skalerler.map(x => x.ad), zaman: FieldValue.serverTimestamp() });
@@ -64,6 +64,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
           return { sonuc: 'zaten', kod }; } }
         catch (x) { if (x && x.code === 'permission-denied') return { sonuc: 'red', kod, mesaj: 'yetki yok: ' + String(e && e.message || e).slice(0, 240) };   // denetim de yasak → kesin red
           return { sonuc: 'gecici', kod: 'denetlenemedi', mesaj: String(x && x.message || x) }; }
+        if (kod === 'permission-denied' && !modelYeterli(op)) return { sonuc: 'red', kod: 'modelEski', mesaj: 'işlem eski muhasebe modeliyle oluşturulmuş (v190 öncesi uygulama) — kurallar reddetti; dönüştürülmedi' };   /* v191: kural modelZorunlu */
         return { sonuc: 'red', kod, mesaj: String(e && e.message || e).slice(0, 300) }; }
       return { sonuc: 'gecici', kod, mesaj: String(e && e.message || e).slice(0, 300) }; }
   }

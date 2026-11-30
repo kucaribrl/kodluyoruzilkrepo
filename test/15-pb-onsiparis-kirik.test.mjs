@@ -68,8 +68,9 @@ await wait(150);
 const s1 = await ev(() => ({ fiyat: sepet[0] && sepet[0].fiyat, txt: $('s-sepet').textContent, top: $('s-top').textContent }));
 T('PB7: $3/parça girildi → seri fiyatı 3×4×40 = 480 TL saklandı', s1.fiyat === 480, s1);
 T('PB8: sepet satırı ve toplam $ ile gösterilir ($3/parça · $24)', /\$3\/parça/.test(s1.txt) && /\$24/.test(s1.txt) && /\$24/.test(s1.top), s1);
-// Kredi kartı ödemesinde POS kayda geçer (önceden kayboluyordu)
-await ev(() => { sOdemeler = [{ tur: 'Kredi Kartı', tutar: 24, pb: 'USD', hesapId: 0, vade: 0, foto: '' }]; cizOdeme(); kaydetSatis(); });
+// Kredi kartı ödemesinde POS kayda geçer (önceden kayboluyordu). v191: kart satırı POS'un (banka hesabı) para biriminde girilir — bu POS'un hesabı yok → TL;
+// USD satışta TL kart satırı satış kuruyla (40) karşılanır: 24 $ = 960 ₺. (USD satırı TL POS'a yazmak artık engellenir: test 57 U6.)
+await ev(() => { sOdemeler = [{ tur: 'Kredi Kartı', tutar: 960, pb: 'TL', hesapId: 0, vade: 0, foto: '' }]; cizOdeme(); kaydetSatis(); });
 await wait(300);
 const sv = await ev(() => { const s = db.satislar[db.satislar.length - 1]; return s && { pb: s.pb, tutar: s.tutar, kur: s.satisKur, fiyat: s.kalemler[0].fiyat, posId: (s.odemeler[0] || {}).posId, cek: db.cekler.find(c => c.tur === 'kk') }; });
 T('PB9: satış $ olarak kaydedildi (tutar 24, kur 40, kalem fiyatı TL 480)', sv && sv.pb === 'USD' && Math.abs(sv.tutar - 24) < 0.01 && sv.kur === 40 && sv.fiyat === 480, sv);

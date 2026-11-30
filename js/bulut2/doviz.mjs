@@ -47,4 +47,6 @@ export function hareketCariEtki(h, parca = (x) => encodeURIComponent(String(x)))
   const tip = h.tip === 'iptal' ? h.asilTip : h.tip, yon = h.tip === 'iptal' ? -1 : 1;
   if (tip === 'tahsilat') { ekle(k, -yon * (m + ks)); if (h.cariPB === 'TL') ekle(ck + 'kesikToplam', yon * ks); }
   else if (tip === 'odeme') ekle(k, -yon * m);
+  else if (tip === 'kaporaIade') ekle(k, yon * m);   /* v191: avans geri ödendi → alacak kapanır */
+  else if (tip === 'mahsup' && pbGecerli(h.pb)) { ekle(ck + pbAlan(h.pb), yon * kurus(h.tutar)); ekle(k, -yon * m); }   /* v191: para birimi mahsubu — kaynak + tutar, hedef − karşılık */
   return e; }
