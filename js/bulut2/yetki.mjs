@@ -1,14 +1,14 @@
 // IQ Basics — BULUT 2 · YETKİ (saf mantık): firestore.v2.rules'un işlem yazma kurallarının JavaScript karşılığı.
 // Güvenilir sunucu katmanı (functions/ → islemUygula) istemcinin işlemini UYGULAMADAN önce bununla denetler; kurallar ile bu dosya AYNI
 // kararı vermeli (test/emulator/40g her ikisini de aynı ihlallerle sınar). Bir kural değişirse burası da değişmeli.
-import { anahtarCoz, domenBul, rolYazar, yoneticiRol } from './cekirdek.mjs';
+import { anahtarCoz, domenBul, rolYazar, yoneticiRol, satisAyna } from './cekirdek.mjs';
 
 const TURLER = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'siparis', 'seriDonusum', 'kirikAktar', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim',
   'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
 export const YETKI_TURLERI = TURLER;
 const lokIzin = (k, lok) => yoneticiRol(k.rol) || !Array.isArray(k.lokler) || k.lokler.includes(lok);
 
-// k: { uid, rol, onay, lokler? } · bilgi: { hesapLok(id) → lokId, cariTip(id) → tip, kayitVar(L, id) → bool (işlemden ÖNCE) }
+// k: { uid, rol, onay, lokler? } · bilgi: { hesapLok(id) → lokId, cariTip(id) → tip, kayitVar(L, id) → bool (işlemden ÖNCE), kayitAl(L, id) → önceki kayıt (v194) }
 // Dönen: ihlal listesi (boş = izinli)
 export function islemYetkisi(op, k, bilgi = {}) {
   const h = []; const etki = op.etki || {}, anah = op.anahtarlar || [], tur = op.tur || 'genel', yon = yoneticiRol(k.rol);
@@ -49,6 +49,15 @@ export function islemYetkisi(op, k, bilgi = {}) {
     const ok = rolYazar(k.rol, domenBul(L)) || (k.rol === 'magaza' && ['hareketler', 'cekler'].includes(L) && bilgi.kayitVar && !bilgi.kayitVar(L, x.id))
       || (k.rol === 'fasontakip' && ['hammadde', 'urunler'].includes(L) && ['uretim', 'fasonIade'].includes(tur));
     if (!ok) h.push('kayıt yazma yetkisi yok: ' + L + '/' + x.id); }
+  /* v194 (K2) — yönetici olmayan kullanıcı MEVCUT satışın tutarını / kalemlerini (para ve stok etkisi) değiştiremez; değişiklik "düzeltme talebi"
+     olarak yöneticiye gider. Kurallardaki karşılığı q_tutar / q_kalem aynası (firestore.v2.rules satisAynaAyni). Burada önceki kaydın kendisi bilindiği
+     için denetim kurallardan GÜÇLÜDÜR: aynası olmayan eski kayıtta da uygulanır. */
+  /* Cihaz kaydı YENİ sanıyorsa (x.o yok) bu denetim atlanır: o kimlikte başka bir satış varsa sunucu denetimi (K9) "kimlik çakışması" der ve uygulama
+     satışı yeni kimlikle yeniden kurar — burada "yetki yok" demek o kurtarmayı bozardı. */
+  if (!yon && bilgi.kayitAl) for (const x of op.kayitlar || []) { if (x.L !== 'satislar' || x.o == null) continue; const eski = bilgi.kayitAl('satislar', x.id); if (!eski) continue;
+    let yeni = null; try { yeni = x.j == null ? null : JSON.parse(x.j); } catch (e) { yeni = null; }
+    const a = satisAyna(eski), b = yeni ? satisAyna(yeni) : null;
+    if (!b || a.tutar !== b.tutar || a.kalem !== b.kalem) h.push('satış tutarı / kalemleri yalnız yönetici değiştirir (düzeltme talebi): satislar/' + x.id); }
   for (const x of op.skalerler || []) if (!(x.ad === 'rolAyar' ? yon : rolYazar(k.rol, 'ayar'))) h.push('ayar yazma yetkisi yok: ' + x.ad);
   return h;
 }

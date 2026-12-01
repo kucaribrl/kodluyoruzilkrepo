@@ -126,6 +126,9 @@ Canlı projede (`iq-basics`) bu adımların HİÇBİRİ yapılmaz.
 `docs/KABUL-TESTLERI.md` → "Staging'de çalıştırma". Örnek verideki ürün, cari ve hesap adları K adımlarıyla eşleşir.
 Her test turundan önce veri sıfırlanır (bölüm 5) ve gün başında yönetici "📸 Kapanış görüntüsü" alır. Gün sonunda "🧮 Mağaza mutabakatı" her mağazada "Tutarlı" olmalıdır.
 
+## 6b. Staging test düzeneği (v194)
+`test/staging/` — K1–K22'yi staging'de gerçek ekranlarla çalıştıran, beklenenleri bağımsız defterde hesaplayan betik; canlı koruma (`koruma.mjs`) ve yedek / geri yükleme (`yedek.mjs`). Parola / anahtar depoda yoktur (hesaplar `staging/test-hesaplari.local.md`, yetki `FIREBASE_TOKEN`). Çalıştırma: `test/staging/OKU.md`. Testler staging verisine yazar: önce yedek, sonra geri yükleme.
+
 ## 7. Dosyalar
 - `staging/paketle.mjs` — dağıtım paketi (deploy etmez).
 - `staging/staging-firebase.ornek.json` — doldurulacak şablon.

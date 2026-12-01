@@ -315,6 +315,43 @@ if (secili('E10')) { if (!(await temizle())) throw new Error('temizlenemedi'); a
   await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
   await kapatCihaz(A, M); }
 
+// ================= K2 (v194) SATIŞ AYNASI — GERÇEK firestore.v2.rules: mağaza MEVCUT satışın tutarını / kalemlerini değiştiremez; işlem bütünüyle reddedilir =================
+if (secili('K2')) { const { A, B } = await kur2('magaza'); const bakA = (C, f, a) => C.p.evaluate(f, a);
+  const sid = await bak(B, async () => { is.satis('L1', 'r_s', 1, 9001); await new Promise(r => setTimeout(r, 50)); return db.satislar.slice(-1)[0].id; }); await sakinlik(B);
+  const belge = async () => { const r = await istek(P.firestore, `${KOK}/k_satislar/${encodeURIComponent(sid)}`); if (r.s !== 200) return null; const f = JSON.parse(r.b).fields || {}; return { tutar: JSON.parse(f.j.stringValue).tutar, q_tutar: f.q_tutar && +f.q_tutar.integerValue, q_kalem: f.q_kalem && f.q_kalem.stringValue, depo: JSON.parse(f.j.stringValue).depoCheck || null }; };
+  const b0 = await belge();
+  T('K2.1 mağazanın YENİ satışı kabul edildi; belgede satış aynası var (q_tutar = 10000 kuruş, q_kalem)', !!b0 && b0.tutar === 100 && b0.q_tutar === 10000 && /^[0-9a-f]{8}-\d+$/.test(b0.q_kalem || ''), b0);
+  const isl0 = await say('islemler'), c0 = await ozetOku('c|9001|bakiye'), u0 = await ozetOku('u|9201|r%3Ar_s|L1');
+  /* v193'teki hata biçimi: YALNIZ satış belgesini değiştiren işlem (stok / cari anahtarı yok) */
+  await bakA(B, (sid) => { const s = db.satislar.find(x => x.id === sid); s.tutar = 25; s.kalemler[0].mik = 0.25; return kaydet('belge düzeltme', { tur: 'genel' }); }, sid);
+  await bekleKosul(() => B.p.evaluate(() => m.durum().reddedilen === 1)); await bekle(500);
+  const b1 = await belge(), d1 = await bak(B, () => m.durum().kuyruk.map(x => x.durum + ':' + (x.hata || '').slice(0, 60)));
+  T('K2.2 mağazanın YALNIZ satış belgesini değiştiren işlemi (tutar 100 → 25) KURALLARCA REDDEDİLDİ; belge değişmedi, işlem defterine yazılmadı', b1.tutar === 100 && b1.q_tutar === 10000 && await say('islemler') === isl0 && d1.some(x => /reddedildi:.*permission/.test(x)), { b1, d1 });
+  await bak(B, () => { m.yenidenDene(); }); await bekle(1500);
+  T('K2.3 aynı işlemin YENİDEN gönderimi de reddedildi; belge yine değişmedi', (await belge()).tutar === 100 && await say('islemler') === isl0, await belge());
+  await bak(B, () => { m.durum().kuyruk.forEach(x => m.vazgec(x.id)); });
+  /* para ve stokla BİRLİKTE (cari −75, stok +0,75) — atomik: hiçbir parçası yazılmamalı */
+  await bakA(B, (sid) => { const s = db.satislar.find(x => x.id === sid); s.tutar = 25; s.kalemler[0].mik = 0.25; db.cariler.find(c => c.id === 9001).bakiye -= 75; db.urunler[0].renkler[0].loklar.L1 += 0.75; return kaydet('tam düzeltme', { tur: 'satisDuzelt' }); }, sid);
+  await bekleKosul(() => B.p.evaluate(() => m.durum().reddedilen === 1)); await bekle(500);
+  T('K2.4 mağazanın para + stok + belge düzeltmesi BÜTÜNÜYLE reddedildi: cari, stok, belge, işlem defteri aynı (kısmi başarı yok)', (await belge()).tutar === 100 && await ozetOku('c|9001|bakiye') === c0 && await ozetOku('u|9201|r%3Ar_s|L1') === u0 && await say('islemler') === isl0,
+    { tutar: (await belge()).tutar, c: await ozetOku('c|9001|bakiye'), u: await ozetOku('u|9201|r%3Ar_s|L1') });
+  await bak(B, () => { m.durum().kuyruk.forEach(x => m.vazgec(x.id)); });
+  await kapatCihaz(B); const B2 = await cihaz('magaza', { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [], isemirleri: [], firma: '' }, mod: 'katil', ad: 'magaza2' });
+  await bekleKosul(() => B2.p.evaluate((sid) => !!db.satislar.find(x => x.id === sid), sid));
+  await bakA(B2, (sid) => { const s = db.satislar.find(x => x.id === sid); s.depoCheck = { k0: true }; return kaydet('depo işareti'); }, sid); await sakinlik(B2); await bekle(300);
+  T('K2.5 mağazanın para / stok DEĞİŞTİRMEYEN güncellemesi (depo işareti) kabul edildi', JSON.stringify((await belge()).depo) === '{"k0":true}' && (await belge()).q_tutar === 10000, await belge());
+  await bekleKosul(() => A.p.evaluate((sid) => !!db.satislar.find(x => x.id === sid), sid));
+  await bakA(A, (sid) => { const s = db.satislar.find(x => x.id === sid); s.tutar = 25; s.kalemler[0].mik = 0.25; db.cariler.find(c => c.id === 9001).bakiye -= 75; db.urunler[0].renkler[0].loklar.L1 += 0.75; return kaydet('yönetici düzeltme', { tur: 'satisDuzelt' }); }, sid);
+  await sakinlik(A); await bekle(300); const b6 = await belge();
+  T('K2.6 YÖNETİCİ aynı düzeltmeyi yaptı: belge 25, ayna güncellendi, cari −75 — hepsi tek işlemde', b6.tutar === 25 && b6.q_tutar === 2500 && await ozetOku('c|9001|bakiye') === c0 - 7500, { b6, c: await ozetOku('c|9001|bakiye') });
+  /* BİLİNEN SINIR: aynası olmayan ESKİ (v194 öncesi) belge kuralla korunmaz (yalnız enAzSurum ve sunucu işlevi) — ölçülür, gizlenmez */
+  await istek(P.firestore, `${KOK}/k_satislar/eski-1`, 'PATCH', JSON.stringify({ fields: { j: { stringValue: JSON.stringify({ id: 'eski-1', mid: 9001, lokId: 'L1', tutar: 100, kalemler: [{ rid: 'r_s', mik: 1, fiyat: 100 }] }) }, _op: { stringValue: 'eski' }, _m: { integerValue: '1' }, z: { timestampValue: new Date().toISOString() } } }));
+  const geldi = await bekleKosul(() => B2.p.evaluate(() => !!db.satislar.find(x => x.id === 'eski-1')), 10000);
+  if (geldi) { await bak(B2, () => { const s = db.satislar.find(x => x.id === 'eski-1'); s.tutar = 1; return kaydet('eski belge', { tur: 'genel' }); }); await bekle(2500); }
+  const eskiT = await (async () => { const r = await istek(P.firestore, `${KOK}/k_satislar/eski-1`); return r.s === 200 ? JSON.parse(JSON.parse(r.b).fields.j.stringValue).tutar : null; })();
+  console.log('BİLGİ K2.7 [bilinen sınır] aynası olmayan eski satış belgesine mağazanın tutar yazımı ' + (eskiT === 1 ? 'KABUL EDİLDİ (kural korumuyor; eski sürümler enAzSurum ile kapatılmalı)' : 'reddedildi') + ' — tutar ' + eskiT);
+  await kapatCihaz(A, B2); }
+
 // ================= E9 büyük veri =================
 if (secili('E9')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
   const OL = +process.env.IQ_OLCEK || 1; const NU = Math.round(1500 * OL), NH = Math.round(4000 * OL);

@@ -8,7 +8,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { denetle } from './bulut2/denetim.mjs';
-import { dogrula, SORGU_ALAN, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
+import { dogrula, sorguAlanlari, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
 import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
@@ -46,7 +46,7 @@ export const islemDenetle = onDocumentCreated({ document: 'isletme/{iid}/islemle
 // Çevrimdışı: istemci işlemi kendi kalıcı kuyruğunda tutar, bağlantı gelince AYNI kimlikle gönderir (idempotent).
 const kayitBelgesi = (x, opId, m) => { if (x.j == null) return { j: null, _s: true, _op: opId, _m: m, z: FieldValue.serverTimestamp() };
   const d = { j: x.j, _op: opId, _m: m, z: FieldValue.serverTimestamp() }; let r = null; try { r = JSON.parse(x.j); } catch (e) { /* düz metin */ }
-  if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a]; return d; };
+  Object.assign(d, sorguAlanlari(x.L, r)); return d; };   /* v194: satış aynası (q_tutar / q_kalem) — istemci adaptörüyle aynı */
 function islemSekli(op) { const h = [];
   if (!op || typeof op.id !== 'string' || !/^[A-Za-z0-9%._~-]{1,200}$/.test(op.id)) h.push('kimlik');
   if (!op || typeof op.etki !== 'object' || !Array.isArray(op.anahtarlar) || !Array.isArray(op.kayitlar) || !Array.isArray(op.skalerler)) h.push('biçim');
@@ -91,7 +91,7 @@ export const islemUygula = onCall({ region: BOLGE }, async (req) => {
     const OZ = {}; { const uk = Object.keys(op.etki).filter(k => k[0] === 'u' && op.etki[k] < 0);
       if (uk.length) (await tx.getAll(...uk.map(k => kok.collection('ozet').doc(k)))).forEach((sn, n) => { OZ[uk[n]] = sn.exists ? (+sn.data().deger || 0) : null; }); }
     const kayitBul = (L, M) => (id) => { const s = sonra(L, id); return s !== undefined ? s : (M[String(id)] || null); };
-    const ihlal = islemYetkisi(op, k, { hesapLok: (id) => (kayitBul('hesaplar', H)(id) || {}).lokId, cariTip: (id) => (kayitBul('cariler', Cr)(id) || {}).tip, kayitVar: (L, id) => !!(once[L] || {})[String(id)], ozet: (key) => OZ[key] === undefined ? 0 : OZ[key] });
+    const ihlal = islemYetkisi(op, k, { hesapLok: (id) => (kayitBul('hesaplar', H)(id) || {}).lokId, cariTip: (id) => (kayitBul('cariler', Cr)(id) || {}).tip, kayitVar: (L, id) => !!(once[L] || {})[String(id)], kayitAl: (L, id) => (once[L] || {})[String(id)] || null, ozet: (key) => OZ[key] === undefined ? 0 : OZ[key] });
     if (ihlal.length) return { sonuc: 'red', kod: ihlal.every(x => x.startsWith('stok eksiye')) ? 'stok' : 'permission-denied', ihlal: ihlal.slice(0, 20) };
     const r = denetle(op, op.kayitlar.map(x => ({ L: x.L, id: String(x.id), j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), { urun: kayitBul('urunler', U), cari: kayitBul('cariler', Cr), rol: k.rol,
       satis: (id) => (once.satislar || {})[String(id)] || KS[String(id)] || null, iadeler: (id) => IA[String(id)] || [], onceHash: (L, id) => onceH[L + '/' + id] || null }, once);

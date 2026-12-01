@@ -33,6 +33,27 @@ const KOD = { cariler: 'c', hesaplar: 'h', urunler: 'u', hammadde: 'm' };
 const LISTE_KOD = { c: 'cariler', h: 'hesaplar', u: 'urunler', m: 'hammadde' };
 // Sunucuda sorgulanabilsin diye kayıt belgesine AYRICA düz alan olarak konan alanlar (yalnız ilkel değerler)
 export const SORGU_ALAN = ['cariId', 'mid', 'tarih', 'lokId', 'tip', 'tur', 'durum', 'hesapId', 'urunId', 'iptal', 'kaynakId'];
+/* v194 (K2) — SATIŞ AYNASI: satış belgesinin tutarı ve kalem özeti (ürün, renk, adet, beden, kırık, fiyat) belgeye AYRICA düz alan olarak yazılır
+   (q_tutar, q_kalem). Kurallar JSON içeriğini (j) okuyamaz; ayna sayesinde yönetici OLMAYAN kullanıcının MEVCUT satışın parasını / stoğunu değiştiren
+   yazımı (ör. depo kırık düzeltmesi) sunucuda bütünüyle reddedilir. Aynı istemci kodu ayna ile j'yi birlikte ürettiği için uygulamanın kendi yazımları
+   tutarlıdır; kurcalanmış bir istemciye karşı tam koruma DEĞİLDİR (j ile aynayı ancak sunucu işlevi karşılaştırabilir — js/bulut2/yetki.mjs). */
+const _fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); };
+const _y4 = (x) => Math.round((+x || 0) * 10000) / 10000;
+export function satisAyna(r) {
+  if (!r || typeof r !== 'object') return null;
+  const kal = (Array.isArray(r.kalemler) ? r.kalemler : []).map(k => [String(k.uid ?? ''), k.birim || '', _y4(k.fiyat), k.kirik ? 1 : 0, _y4(k.mik),
+    (Array.isArray(k.renkler) ? k.renkler : []).map(x => [String(x.rid || x.ad || ''), _y4(x.mik), x.beden && typeof x.beden === 'object' ? Object.keys(x.beden).sort().map(b => b + ':' + _y4(x.beden[b])).join(',') : ''])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))]);
+  const s = JSON.stringify(kal);
+  return { tutar: Math.round((+r.tutar || 0) * 100), kalem: _fnv(s) + '-' + s.length };
+}
+/* kayıt belgesine konacak düz alanlar (adaptör ve sunucu işlevi AYNI fonksiyonu kullanır) */
+export function sorguAlanlari(L, r) {
+  const d = {}; if (!r || typeof r !== 'object') return d;
+  for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a];
+  if (L === 'satislar') { const a = satisAyna(r); d.q_tutar = a.tutar; d.q_kalem = a.kalem; }
+  return d;
+}
 
 // ---------- yardımcılar ----------
 export const REZ = '~R', KIR = '~K:';   // stok kovası işaretleri (lokasyon kısmında)

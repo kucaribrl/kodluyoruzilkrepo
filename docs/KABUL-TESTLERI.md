@@ -13,7 +13,7 @@ Otomatik karşılıklar: `test/52` (aynı gün, bağımsız defter), `test/62` (
 | # | Süreç | Mağazada yapılacak | Beklenen (kâğıtta hesaplayın) | Otomatik |
 |---|---|---|---|---|
 | K1 | Ürün, renk, beden, seri | Yeni ürün: 2 renk, S-M-L-XL seri (4'lü), Ana Depo'ya 10 seri | Stok her renkte 10 seri = 40 parça; başka depoda 0 | 52 §1 |
-| K2 | Kırık seri | Merkez'de 1 seriyi boz, 1 M sat | Merkez: 9 tam seri + S, L, XL birer parça; M yok | 52 §6, 48 |
+| K2 | Kırık seri | Merkez'de 1 seriyi boz, 1 M sat (v194: satış formunda "✂️ Tek parça"); kesinleşmiş satışı depo toplamada kırığa çevirmeyi dene | Merkez: 9 tam seri + S, L, XL birer parça; M yok. Mağazanın kesinleşmiş satış düzeltmesi **düzeltme talebi** olur (satış / stok / cari değişmez); yönetici onaylayınca tek işlemle uygulanır | 52 §6, 48, 65 |
 | K3 | Transfer | Ana Depo → Merkez 5 seri; Merkez teslim alsın | Gönderince depo −5, "yolda"; teslimde Merkez +5; toplam aynı | 52 §5 |
 | K4 | Mağazalar arası transfer + iptal | Merkez → Bölge 2 seri, teslim, sonra iptal dene | Teslim alınıp satılmışsa iptal ENGELLENİR; satılmadıysa iki taraf eski haline | 52 §19, 54 |
 | K5 | Toptan satış TL | 3 seri × 400 TL, 500 nakit + 700 vadeli | Kasa +500; cari TL +700; stok −3 seri | 52 §11 |
@@ -48,7 +48,7 @@ Bölge Banka TL / EUR, Ana Banka (lokasyonsuz); POS: Merkez POS (%2, 1 gün) →
 | # | Staging verisiyle | Beklenen (bağımsız hesap) |
 |---|---|---|
 | K1 | Yeni ürün "Deneme Ceket": 2 renk, S-M-L-XL seri, Ana Depo'ya 10 seri | Her renk Ana Depo 10 seri; diğer yerler 0 |
-| K2 | Merkez: Deneme Gömlek Siyah 1 seriyi boz, 1 M sat | Merkez Siyah 10 → 9 tam seri + S, L, XL birer parça |
+| K2 | Merkez: Deneme Gömlek Siyah 1 seriyi boz, 1 M sat ("✂️ Tek parça"); başka bir satışı toplama emrinde kırığa çevirmeyi dene; yönetici talebi onaylar | Merkez Siyah 10 → 9 tam seri + S, L, XL birer parça; mağazanın düzeltmesi talep olur, onayda tutar / stok / cari birlikte değişir |
 | K3 | Depocu: Ana Depo → Merkez 5 seri Deneme Gömlek Beyaz; Merkez teslim alır | Ana 30 → 25; yolda 5; teslimde Merkez 6 → 11 |
 | K4 | Merkez → Bölge 2 seri Gömlek Beyaz; teslim; satılmadan iptal dene | İptal iki tarafı geri alır; Bölge'de satıldıysa iptal ENGELLENİR |
 | K5 | Merkez, Deneme Müşteri TL: 3 seri Gömlek Siyah (3 × 400) = 1 200 TL; 500 nakit (Merkez Kasa TL) + 700 vadeli | Merkez Kasa TL 5 000 → 5 500; cari TL +700; Merkez Siyah −3 seri |

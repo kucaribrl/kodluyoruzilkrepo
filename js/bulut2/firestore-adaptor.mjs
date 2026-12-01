@@ -1,7 +1,7 @@
 // IQ Basics — BULUT 2 · Firestore adaptörü (compat SDK). Motorun konuştuğu tek Firestore katmanı.
 // Yol düzeni (isletme/{iid} altında): islemler/{id} · ozet/{anahtar} · k_{liste}/{id} · ayar/{alan}
 // Eski 8 domen belgesi (isletme/{iid}/veri/{domen}) bu adaptörce OKUNMAZ ve YAZILMAZ.
-import { SORGU_ALAN, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele, modelYeterli, surumYeterli } from './cekirdek.mjs';
+import { sorguAlanlari, islemImzasi, islemKimligiTuret, ISLEM_EK, islemKimligiRastgele, modelYeterli, surumYeterli } from './cekirdek.mjs';
 
 const KALICI_RED = ['permission-denied', 'invalid-argument', 'failed-precondition', 'already-exists', 'out-of-range', 'not-found', 'unauthenticated', 'resource-exhausted'];
 
@@ -22,7 +22,7 @@ export function firestoreAdaptor({ fs, FieldValue, Timestamp, FieldPath, iid, oz
   const kayitBelge = (x, opId, m) => {
     if (x.j == null) return { j: null, _s: true, _op: opId, _m: m, z: FieldValue.serverTimestamp() };
     const d = { j: x.j, _op: opId, _m: m, z: FieldValue.serverTimestamp() }; let r = null; try { r = JSON.parse(x.j); } catch (e) { /* düz metin */ }
-    if (r && typeof r === 'object') for (const a of SORGU_ALAN) if (r[a] != null && typeof r[a] !== 'object') d['q_' + a] = r[a];
+    Object.assign(d, sorguAlanlari(x.L, r));   /* v194: satışta q_tutar / q_kalem aynası (kurallar para / stok değişikliğini bununla görür) */
     return d; };
   const opTemiz = (op) => ({ id: op.id, grup: op.grup, parca: op.parca, parcaSayisi: op.parcaSayisi, surum: op.surum, ...(Number.isInteger(op.model) ? { model: op.model } : {}), ...(Number.isInteger(op.uyg) ? { uyg: op.uyg } : {}), kul: op.kul, cihaz: op.cihaz, tarih: op.tarih, aciklama: op.aciklama || '', lokId: op.lokId || null,
     etki: op.etki, anahtarlar: op.anahtarlar, kayitlar: op.kayitlar.map(x => ({ L: x.L, id: x.id, j: x.j, ...(x.o !== undefined ? { o: x.o } : {}) })), skalerler: op.skalerler.map(x => ({ ad: x.ad, j: x.j })), tur: op.tur || 'genel', kesik: op.kesik || 0,

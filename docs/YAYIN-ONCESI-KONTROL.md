@@ -154,6 +154,18 @@ GO için hepsi gerekir:
 
 NO-GO: bunlardan biri eksikse ya da mutabakatta açıklanamayan bir fark varsa.
 
+## 6k. Kırık parça ve satış düzeltmesi (v194, K2)
+- ☐ **Sıra önemli:**
+  1. Önce uygulama (v194) yayınlanır ve **bütün cihazlar v194'e geçer** (Ayarlar'da sürüm görünür).
+  2. Sonra AYNI ANDA: `firestore.v2.rules` (v194, **satış aynası** `satisAynaAyni`) yayınlanır ve `isletme/iqbasics` → `enAzSurum` = 194 yapılır.
+  - Kurallar v193 cihazlar açıkken yayınlanırsa: v193 mağaza / depo cihazının aynalı satışa yazımı (depo işareti, sipariş aşaması) reddedilir. Aynasız yazan v193 yönetici cihazının yazımı da reddedilir (koruma sessizce kalkmasın diye).
+  - Sonuç: yönetici / ortak olmayan kullanıcı mevcut satışın tutarını ya da kalemlerini değiştiremez; işlem **bütünüyle** reddedilir. v193 ve önceki cihazlar kırık düzeltmesini iki işleme bölen eski yolu kullanır — `enAzSurum` onları kapatır.
+- ☐ Personele anlatıldı: tek parça satışı satış formunda "✂️ Tek parça" ile yapılır. Kesinleşmiş satışın tutar / kalem / ödeme değişikliği mağazada **düzeltme talebi** olur; yönetici Panel → "📝 düzeltme talebi" kartından onaylar ya da reddeder.
+- **Bilinen sınır (ücretsiz plan):**
+  - Kurallar satış belgesinin JSON içeriğini okuyamaz; belge ile bakiye / stok arasındaki tutarlılığı yalnız ayna alanları üzerinden denetler.
+  - Kurcalanmış bir istemciye karşı tam koruma ve aynası olmayan **eski (v194 öncesi)** satış belgelerinin korunması ancak güvenilir sunucu kipinde (Cloud Functions, `yetki.mjs`) sağlanır.
+  - Eski belgeler, ilk v194 yazımından sonra korunur.
+
 ## 7. Uygulama sürümü
 - ☐ Yayın dalı (GitHub Pages kaynağı) bu sürümü içeriyor; Ayarlar'da sürüm `2026.07.24-192` ya da sonrası.
 - ☐ **Bütün cihazlar** güncellendi (uygulamayı kapatıp aç; eski sürüm cihaz eski yollara yazmaya devam eder).
