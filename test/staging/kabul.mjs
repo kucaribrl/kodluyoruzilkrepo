@@ -186,7 +186,8 @@ await K('K2', 'Kırık seri (v194): Merkez 1 seriyi bozar; İLK SATIŞTA 1 M par
     && (sT.duzeltmeTalep || []).filter(x => x.durum === 'bekliyor').length === 1 && islemSay() - n0 === 1 && !(await durum(M1)).r, { toast: tM, tutar: sT.tutar, talep: sT.duzeltmeTalep, islem: islemSay() - n0 });
   await lokSec(A, 'L-merkez'); await bekleK(() => A.p.evaluate((id) => !!(db.satislar.find(s => s.id === id) || {}).duzeltmeTalep, SK2));
   const panel = await A.p.evaluate(() => duzeltmeTalepleri().length); kontrol('yönetici panelinde bekleyen düzeltme talebi görünür', panel >= 1, panel);
-  n0 = islemSay();
+  /* lokasyon seçimi (aktifLok ayarı) ayrı bir işlem olarak buluta gider — sayaç, bütün cihazların bekleyen yazımı bittikten SONRA başlar */
+  await sakin(); n0 = islemSay();
   await adim('YÖNETİCİ talebi onaylar → TEK işlem: satış 1 S parça (100 TL), cari −300, 1 tam seri geri, S −1', async () => {
     const tid = (sk('satislar', SK2).duzeltmeTalep || []).find(x => x.durum === 'bekliyor').id; await A.p.evaluate(([s, t]) => duzeltmeTalebiOnayla(s, t), [SK2, tid]); await onayla(A); },
     () => [[SK(U_G, R.gSiyah, 'L-merkez'), ADET(1)], [GK(U_G, R.gSiyah, 'L-merkez', 'S'), -ADET(1)], [CK(C_TL), -MONEY(300)]]);
