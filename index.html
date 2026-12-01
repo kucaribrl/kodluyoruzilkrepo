@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-197'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-198'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1535,8 +1535,14 @@ async function bulutGirisYap(sonra){if(!bulutBaslat())return toast('Bulut ayarl�
   catch(e){toast('Giriş başarısız: '+(e.code||e.message))}}
 // Admin: katalog + kampanyayı buluta yayınla
 // Müşteriye yayınlanan katalog belgesi (ürünler + kupon + kampanya + firma)
+/* v198 (K17): katalog stoğu = ŞİRKET TOPLAMI (bütün lokasyonlar). Eskiden yayını yapan cihazın AKTİF lokasyonunun stoğu (.stok yansıması) yazılıyordu →
+   Merkez'de 0, depoda 25 olan ürün müşteriye "tükendi" görünüyor, sipariş verilemiyordu; renksiz üründe hiç stok yazılmıyordu. Bu cihazın aktif
+   lokasyonu için anlık .stok (loklar'daki değer bir sonraki kayda kadar eski olabilir), öteki lokasyonlar için loklar. Onaylayan lokasyonda
+   yetmezse onay mevcut "siparişe çevir" yoluna gider. */
+function _katalogStok(x){if(!x)return 0;const L=x.loklar||{},ids=(db.lokasyonlar||[]).length?new Set(lokListe().map(l=>l.id)):null; /* pasif lokasyonun stoğu satılamaz / transfer edilemez → sayılmaz */let t=+x.stok||0;
+  Object.keys(L).forEach(k=>{if(k!==aktifLok&&(!ids||ids.has(k)))t+=+L[k]||0;});return Math.max(0,+t.toFixed(3));}
 function _magazaDoc(){
-  const urunler=db.urunler.filter(u=>!u.pasif).map(u=>({id:u.id,ad:u.ad,kod:u.kod||'',kat:u.kat||'',marka:u.marka||'',birim:u.birim||'adet',seri:u.seri||1,satis:u.fiyatGizli?0:(+u.satis||0),promosyon:u.fiyatGizli?0:(+u.promosyon||0),kumas:u.kumas||'',sezon:u.sezon||'',yil:u.yil||'',agirlik:+u.agirlik||0,fiyatGizli:!!u.fiyatGizli,bedenler:u.bedenler||[],kritik:+u.kritik||0,renkler:renkObjs(u).map(r=>({ad:r.ad,hex:r.hex||'#ccc',stok:+r.stok||0,foto:r.foto||''}))}));
+  const urunler=db.urunler.filter(u=>!u.pasif).map(u=>({id:u.id,ad:u.ad,kod:u.kod||'',kat:u.kat||'',marka:u.marka||'',birim:u.birim||'adet',seri:u.seri||1,satis:u.fiyatGizli?0:(+u.satis||0),promosyon:u.fiyatGizli?0:(+u.promosyon||0),kumas:u.kumas||'',sezon:u.sezon||'',yil:u.yil||'',agirlik:+u.agirlik||0,fiyatGizli:!!u.fiyatGizli,bedenler:u.bedenler||[],kritik:+u.kritik||0,renkler:renkObjs(u).map(r=>({ad:r.ad,hex:r.hex||'#ccc',stok:_katalogStok(r),foto:r.foto||''})),...(renkObjs(u).length?{}:{stok:_katalogStok(u)})}));
   const kuponlar=(db.kuponlar||[]).filter(k=>k.aktif!==false&&(!k.bitis||k.bitis>=Date.now())).map(k=>({kod:k.kod,tip:k.tip,deger:+k.deger||0,minTutar:+k.minTutar||0,bitis:k.bitis||0})); // limit/kullanım herkese açık belgeye yazılmaz (onayda yeniden hesaplanır)
   return {firma:db.firma||'',firmaLogo:db.firmaLogo||'',firmaWp:db.firmaWp||'',firmaTel:db.firmaTel||'',kademe:db.kademe||[],minSiparis:+db.minSiparis||0,kampanya:db.kampanya||null,kuponlar,urunler,guncelleme:Date.now()};
 }
@@ -1589,7 +1595,7 @@ async function bulutKatalogYukle(){if(!bulutBaslat())return false;
   try{const doc=await _fb.collection('magaza').doc(MAGAZA_ID).get();if(!doc.exists)return false;const d=doc.data();
     db.firma=d.firma||db.firma;db.firmaLogo=d.firmaLogo||'';db.firmaWp=d.firmaWp||'';db.firmaTel=d.firmaTel||'';
     db.kademe=d.kademe||[];db.minSiparis=+d.minSiparis||0;db.kampanya=d.kampanya||null;db.kuponlar=d.kuponlar||[];
-    db.urunler=(d.urunler||[]).map(u=>({...u,pasif:false,stok:(u.renkler||[]).reduce((a,r)=>a+(+r.stok||0),0)}));
+    db.urunler=(d.urunler||[]).map(u=>({...u,pasif:false,stok:(u.renkler||[]).length?(u.renkler||[]).reduce((a,r)=>a+(+r.stok||0),0):(+u.stok||0)})); /* v198: renksiz ürünün stoğu da */
     db.cariler=[]; // müşteri portalı misafir çalışır (ad+telefon)
     db.telIzin=d.telIzin||{}; // kayıtlı müşteri telefon hash'leri (kim kayıt olabilir)
     return true;
@@ -1610,7 +1616,7 @@ function portalCariCoz(bp){try{const uid=bp&&bp.uid;if(!uid||!_fb)return;
   const uy=c=>{if(c&&cari(c)){const g=(db.bekleyenPortal||[]).find(x=>x===bp||(bp.bulutId&&x.bulutId===bp.bulutId)||x.id===bp.id);bp.mid=c;if(g&&g.mid!==c){g.mid=c;try{save()}catch(e){}}
     try{if(typeof cur!=='undefined'&&cur==='portal')rPortal()}catch(e){}}};
   if(_kulCariCache[uid]!==undefined)return uy(_kulCariCache[uid]);
-  _fb.collection('kullanicilar').doc(uid).get().then(d=>{const c=(d.exists&&+((d.data()||{}).cariId))||0;_kulCariCache[uid]=c;uy(c);}).catch(()=>{});
+  _fb.collection('kullanicilar').doc(uid).get().then(d=>{const k=d.exists?(d.data()||{}):{};const c=(k.onay===true&&k.rol==='musteri'&&+k.cariId)||0;if(c)_kulCariCache[uid]=c;uy(c);}).catch(()=>{}); /* v198: yalnız ONAYLI MÜŞTERİ hesabının carisi (yeni hesap kendi kaydına istediği cariId'yi yazabilir); 0 önbelleğe yazılmaz → sonra yeniden denenir */
 }catch(e){}}
 // Müşteri cihazı: siparişi buluta yaz (admin çeker)
 async function bulutSiparisGonder(o){if(!bulutBaslat())return false;
@@ -5280,6 +5286,31 @@ function portalSipariseCevir(id){const o=(db.bekleyenPortal||[]).find(x=>x.id===
   const ver=sp.satirlar.map(x=>+Math.max(0,Math.min(x.istenen,spKullanilabilir(x,sp.lokId))).toFixed(3));if(ver.some(v=>v>0))spTeslimKaydet(sp.id,ver);
   try{closeM()}catch(e){}try{rPortal()}catch(e){}toast('🕒 Portal siparişi bekleyen siparişe çevrildi'+(ver.some(v=>v>0)?' · '+ver.reduce((a,v)=>a+v,0)+' adet hemen teslim':'')+' · stok yok, eksiye düşmedi');return sp;}
 try{_portalSarmala()}catch(e){}try{_iptalSarmala()}catch(e){}
+/* v198 (K17): bulut hesabıyla (uid) gelen portal siparişi YALNIZ o hesabın kendi carisine bağlanır. Eşleme eskiden ağdan cevap gelince sonradan
+   yazılıyordu; cevap gelmeden ya da cari cihazda yokken onaylanırsa portalOnay / portalSipariseCevir TELEFONA, sonra ADA bakıp yoksa YENİ cari
+   açıyordu → yanlış cariye satış, mükerrer cari; onaysız bir hesap başkasının telefonunu yazarak siparişini o cariye düşürebiliyordu. Şimdi onaydan
+   hemen önce kullanicilar/{uid} önbelleksiz okunur: hesap onaylı + müşteri + carisi bu cihazda varsa bağlanır, yoksa onay ENGELLENİR (sebebiyle).
+   Bulut hesabı olmayan (misafir / yerel giriş) siparişte eski davranış sürer. */
+const _kulDogru={}; /* uid → onaydan hemen önce taze okunup DOĞRULANMIŞ cari (onaylı müşteri) */
+async function _portalCariTaze(o){if(!o||!o.uid)return {ok:true};
+  if(!bulutBaslat()||!_fb)return {ok:false,m:'bulut bağlantısı yok — müşteri hesabı doğrulanamadı'};
+  let d;try{d=await _fb.collection('kullanicilar').doc(o.uid).get();}catch(e){return {ok:false,m:'müşteri hesabı okunamadı ('+(e.code||e.message||'ağ')+') — biraz sonra tekrar deneyin'};}
+  const k=d&&d.exists?(d.data()||{}):null;
+  if(!k)return {ok:false,m:'siparişi veren hesap bulunamadı'};
+  if(k.onay!==true)return {ok:false,m:'siparişi veren hesap henüz ONAYLANMAMIŞ — önce "👥 Bulut Kullanıcıları"ndan onaylayıp bir cariye bağlayın'};
+  if(k.rol==='calisan')return {ok:true,calisan:true}; /* onaylı çalışan müşteri adına sipariş girer → eski yol (müşteri telefon / ad ile seçilir; sunucu kipi de böyle) */
+  if(k.rol!=='musteri')return {ok:false,m:'siparişi veren hesap müşteri değil ('+(k.rol||'?')+')'};
+  const c=+k.cariId||0;if(!c)return {ok:false,m:'siparişi veren hesap bir cariye BAĞLI DEĞİL — "👥 Bulut Kullanıcıları"ndan bağlayın'};
+  if(!cari(c))return {ok:false,m:'hesabın carisi (#'+c+') bu cihazda henüz yok — eşitleme bitince tekrar deneyin'};
+  _kulCariCache[o.uid]=c;_kulDogru[o.uid]=c;o.mid=c;const g=(db.bekleyenPortal||[]).find(x=>x===o||(o.bulutId&&x.bulutId===o.bulutId)||x.id===o.id);if(g)g.mid=c;try{save()}catch(e){}
+  return {ok:true};}
+function _portalCariSarmala(){const f=window.portalOnay;if(typeof f!=='function'||f.__cari)return;
+  const s=function(id,override,force){const o=(db.bekleyenPortal||[]).find(x=>x.id===id);const th=this,args=arguments;
+    if(!o||!o.uid||o.sunucuAldi||(o.mid&&_kulDogru[o.uid]===o.mid&&cari(o.mid)))return f.apply(th,args); /* misafir sipariş, SUNUCU kipi kaydı (sunucuAldi: güvenilir sunucu hesabı onaylı müşteri / çalışan diye denetleyip cariyi kendisi yazdı — functions portalSiparisAl) ya da eşleme bu oturumda DOĞRULANMIŞ → eşzamanlı */
+    toast('Müşteri hesabı doğrulanıyor…');
+    return _portalCariTaze(o).then(r=>{if(!r.ok)return toast('⛔ Portal siparişi onaylanamaz: '+r.m,5200);return f.apply(th,args);});};
+  s.__cari=1;window.portalOnay=s;}
+try{_portalCariSarmala()}catch(e){}
 /* Eksi stok raporu: eski "ön sipariş" kuralıyla eksiye düşmüş stoklar SİLİNMEZ / SIFIRLANMAZ — listelenir; düzeltme = sayım (ürün kartından stok girişi) */
 function eksiStokListe(){const o=[];(db.urunler||[]).forEach(u=>{const ekle=(t,ad)=>{Object.entries(t.loklar||{}).forEach(([l,v])=>{if(+v<0)o.push({u,ad,lok:l,v:+v});});Object.entries(t.kirikLok||{}).forEach(([l,m])=>Object.entries(m||{}).forEach(([b,v])=>{if(+v<0)o.push({u,ad:ad+' · '+b,lok:l||'kırık',v:+v});}));};
   if(hasRenkStok(u))renkObjs(u).forEach(r=>ekle(r,r.ad));else ekle(u,'');});return o;}
@@ -9244,6 +9275,7 @@ function isEmriA4(id){
 /* ---------- PORTAL ---------- */
 function rPortal(){
   try{if(bulutVar()&&bulutGirisli())siparisDinle();}catch(e){} // portal açıkken siparişler otomatik gelsin
+  try{(db.bekleyenPortal||[]).forEach(b=>{if(b&&b.uid&&!(b.mid&&cari(b.mid)))portalCariCoz(b);});}catch(e){} /* v198 (K17): carisiz kalan siparişte eşleme yeniden denenir */
   let html=`<div class="g2"><button class="btn sm" onclick="portalOnizle()">👁️ Müşteri Sipariş Ekranı</button><button class="btn ghost sm" onclick="portalPaylas()">🔗 Linki Paylaş</button></div>
     <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="portalKullanicilar()">👤 Giriş Bilgileri</button><button class="btn ghost sm" onclick="fiyatListesiPaylas()">📗 Katalog Oluştur</button></div>
     ${bulutVar()?`<div style="margin-top:8px"><button class="btn sm" onclick="bulutYayinla()">☁️ Buluta Yayınla (katalog)${db.yayinSon?' · <span style="font-weight:600;opacity:.85">son '+tstr(db.yayinSon)+'</span>':''}</button></div>
