@@ -24,7 +24,7 @@ Otomatik karşılıklar: `test/52` (aynı gün, bağımsız defter), `test/62` (
 | K10 | POS | 500 TL kart (POS %2) → tahsil | Bekleyen POS 500; tahsilde banka +490 | 52 §13 |
 | K11 | Çek | 1 000 TL çek al, vadesi 30 gün; dövizli çek | Portföyde kendi para biriminde; satış iptalinde çek SİLİNMEZ, "iptal" | 52 §12, §19 |
 | K12 | Döviz bozdurma | USD kasadan TL kasaya 10 USD, kur 41 | USD kasa −10; TL kasa +410; kursuz olmaz | 52 §21d, 57 U12 |
-| K13 | Üretim, kesim, fason | Kumaş al, iş emri: kesim → dikim → ütü, mamul depoya giriş | Kumaş düşer; fasoncu borçları adet × ücret; mamul depo + | 52 §2–4 |
+| K13 | Üretim, kesim, fason | Kumaş al, iş emri: kesim → dikim → ütü, mamul depoya giriş | Kumaş düşer; fasoncu borçları adet × ücret; mamul depo + | 52 §2–4, 67 (v197: rengi takip edilmeyen kumaşta iş emri "—" satırından düşer) |
 | K14 | Kapora | Özel üretim, 25 USD kapora (USD kasa, kur 40), 400 TL iade | Avans TL 1 000 − 400 = 600; satış borcu teslimde ayrı | 52 §7, §17, §21 |
 | K15 | Taksit | USD satışa 2 taksit; 1.'yi TL bankadan kurla öde | Banka + (taksit × kur); USD borç − taksit; 2. açık | 52 §21c, 57 U9 |
 | K16 | İade, iptal | 1 ürün iade (cariye); bir satışı yönetici iptal etsin | İade kabul mağazasına stok +1, cari −; iptal stok/kasa geri, kayıt silinmez | 52 §11d, §14 |

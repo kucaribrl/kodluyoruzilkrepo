@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-196'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-197'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -8640,15 +8640,22 @@ function kaydetIsEmri(){
   let _eksikKumas=[]; // {renk,miktar}
   let _dusulen=0; // stoktan gerçekten düşülen kumaş
   const _dusenRenk={}; // renk → stoktan düşülen miktar (mutabaka için; sadece elde OLAN renkler)
+  /* v197 (K13): rengi takip edilmeyen kumaş — renksiz alım parti takibi için "—" satırına yazılır (malStoklaRenk) ve kart "renkli" görünür; kartta
+     YALNIZ "—" satırı varsa ihtiyaç oradan (parti sırasıyla) düşülür. Eskiden "Siyah" aranıp bulunamıyor, hiç düşülmüyor ve gereksiz alım açılıyordu.
+     Gerçek renkleri de olan kartta davranış aynı (renk yoksa alım; başka renkteki stok kullanılmaz). */
+  const _tire=x=>{const a=(x||'').trim();return a==='—'||a==='';};
+  const _tireRenk=[]; /* "—" satırından YEDEK olarak düşülen iş emri renkleri (mutabaka bunların kesimini "—"a sayar) */
+  const _tireStok=_kk&&hamRenkli(_kk)&&(_kk.renkler||[]).every(x=>_tire(x.ad))?(_kk.renkler||[]).reduce((a,x)=>a+(+x.stok||0),0):0;
   if(_kk&&hamRenkli(_kk)){
     renkDagilim.forEach(r=>{const kg=_ktuk>0?_parcaOf(r)*_ktuk:0;
       if(_renkStokVar(r.ad)){if(kg>0){malStoklaRenk(_kk,r.ad,-kg);_dusulen+=kg;_dusenRenk[r.ad]=(_dusenRenk[r.ad]||0)+kg;}} // elinde var → stoktan düş
+      else if(_tireStok>0){if(kg>0){malStoklaRenk(_kk,'—',-kg);_dusulen+=kg;_dusenRenk['—']=(_dusenRenk['—']||0)+kg;if(!_tireRenk.includes(r.ad))_tireRenk.push(r.ad);}} // rengi takip edilmeyen kumaş → "—" satırından
       else _eksikKumas.push({renk:r.ad,miktar:+kg.toFixed(3)});          // elinde yok → kumaşçıdan alınacak
     });
   }else if(_kk){ if(_ktukTop>0){_kk.stok=(+_kk.stok||0)-_ktukTop;_dusulen=_ktukTop;} } // renksiz (toplu) kumaş → toplamdan düş
   else if(_kad){ renkDagilim.forEach(r=>{const kg=_ktuk>0?_parcaOf(r)*_ktuk:0;_eksikKumas.push({renk:r.ad,miktar:+kg.toFixed(3)});}); } // kumaş hiç stokta yok → tümü alınacak
   const _bedenler=birim==='seri'?ieBeden.filter(b=>(b.beden||'').trim()&&+b.adet>0).map(b=>({beden:b.beden.trim(),adet:Math.max(1,+b.adet||1)})):[];
-  const yeniIe={id:nid('ie'),urunId:ieUrunId||null,urun:ad,kod,foto:ieFoto,birim,seriAdet,bedenler:_bedenler,hedef,renkDagilim,malzeme,duraklar,genelGiderBirim:Math.max(0,+$('ie-gg').value||0),planUcret:(iePlanUcret&&Object.keys(iePlanUcret).length?{...iePlanUcret}:null),kumasId:ieKumasId||null,kumasAd:_kad,kumasFiyat:_kfiyat,kumasPB:_kpb,kumasYeni:(!ieKumasId&&!!_kad),kumasTukBirim:_ktukKg,kumasTukStokParca:_ktuk,kumasTukStokBirim:_cv.birim,kumasTukNot:_cv.not||'',kumasTukToplam:_ktukTop,kumasDusenRenk:_dusenRenk,kumasDusenToplam:_dusulen,baslangic:Date.now(),gun,durum:'devam',stoklandi:false};
+  const yeniIe={id:nid('ie'),urunId:ieUrunId||null,urun:ad,kod,foto:ieFoto,birim,seriAdet,bedenler:_bedenler,hedef,renkDagilim,malzeme,duraklar,genelGiderBirim:Math.max(0,+$('ie-gg').value||0),planUcret:(iePlanUcret&&Object.keys(iePlanUcret).length?{...iePlanUcret}:null),kumasId:ieKumasId||null,kumasAd:_kad,kumasFiyat:_kfiyat,kumasPB:_kpb,kumasYeni:(!ieKumasId&&!!_kad),kumasTukBirim:_ktukKg,kumasTukStokParca:_ktuk,kumasTukStokBirim:_cv.birim,kumasTukNot:_cv.not||'',kumasTukToplam:_ktukTop,kumasDusenRenk:_dusenRenk,...(_tireRenk.length?{kumasTireRenk:_tireRenk}:{}),kumasDusenToplam:_dusulen,baslangic:Date.now(),gun,durum:'devam',stoklandi:false};
   db.isemirleri.push(yeniIe);
   const alimN=aksesuarAlimAc(yeniIe); // "alınacak" malzemeler için otomatik alım siparişi
   // Elinde olmayan kumaş/renk(ler) → otomatik kumaş alım siparişi; formda kumaşçı yazıldıysa ona atanır
@@ -8963,7 +8970,7 @@ function ieKumasMutabaka(i){
   if(hamRenkli(k)&&i.kumasDusenRenk&&Object.keys(i.kumasDusenRenk).length){
     Object.keys(i.kumasDusenRenk).forEach(renk=>{
       const dusen=+i.kumasDusenRenk[renk]||0;               // açılışta bu renkten düşülen
-      const kesilenPc=kesSeriRenk(renk)*carp;               // gerçekte kesilen parça
+      const kesilenPc=(kesSeriRenk(renk)+(renk==='—'?(i.kumasTireRenk||[]).reduce((a,c)=>a+kesSeriRenk(c),0):0))*carp; // gerçekte kesilen parça (v197: "—" satırından yedek düşülen renklerin kesimi de "—"a)
       const gercek=kesilenPc*perPc;                          // gerçek tüketim
       const delta=+(dusen-gercek).toFixed(3);                // + fazla düşülmüş → iade
       if(Math.abs(delta)>0.001){malStoklaRenk(k,renk,delta);iade+=delta;}
