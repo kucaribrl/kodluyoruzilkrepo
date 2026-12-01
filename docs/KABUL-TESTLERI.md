@@ -31,7 +31,7 @@ Otomatik karşılıklar: `test/52` (aynı gün, bağımsız defter), `test/62` (
 | K17 | Müşteri portalı | Müşteri 2 ürün ister; mağaza onaylar; stok yetmezse "siparişe çevir" | Onayda TL satış; stok yetmezse kısmi teslim + bekleyen sipariş; müşteri ekranında aynı | 52 §18, §21g; 40j |
 | K18 | İnternet kesintisi | Bir cihazda Wi-Fi kapat, 1 satış + 1 tahsilat yap, aç | İşlemler bekler, bağlanınca BİR kez işlenir; çift kayıt yok | 52 §15, §20f |
 | K19 | Aynı anda iki cihaz | İki cihaz aynı son 4 adedi aynı anda satsın | Biri kabul, öteki reddedilir ya da bekleyen siparişe döner; stok eksiye düşmez | 52 §16, 50 |
-| K20 | Gün sonu sayımı | Gün sonu: TL, USD, EUR nakit say, kaydet | Beklenen nakit her para biriminde AYRI; fark varsa gösterilir | 57 U15 |
+| K20 | Gün sonu sayımı | Gün sonu: TL, USD, EUR nakit say, kaydet | Beklenen nakit her para biriminde AYRI; fark varsa gösterilir | 57 U15, 66 (v196: beklenen nakit = mağazanın nakit kasalarının günlük hareketleri) |
 | K21 | Gün sonu mutabakatı | Yönetici: Gün sonu → "🧮 Mağaza mutabakatı", her mağaza | "Tutarlı"; fark varsa kaynağı (işlem, cihaz, saat) yazılı; HİÇBİR şey kendiliğinden düzeltilmez | 61, 52 M13–M14 |
 | K22 | Eski sürüm cihaz | Güncellenmemiş bir cihazla işlem dene (bayraklar açıkken) | Reddedilir, cihazda geri alınır, içerik saklanır; yönetici "♻️ Eski işlemler"den inceler | 58, 60, 40m |
 

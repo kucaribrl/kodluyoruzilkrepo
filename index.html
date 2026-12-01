@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-195'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-196'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1957,6 +1957,15 @@ function pbAlan(pb){return pb==='USD'?'bakiyeUSD':pb==='EUR'?'bakiyeEUR':'bakiye
 function cariBak(c,pb){return +((c||{})[pbAlan(pb)])||0;}
 function cariBakEkle(c,pb,d){if(!c||!d)return;const a=pbAlan(pb);c[a]=yuv2(cariBak(c,pb)+d);}
 function hesapPB(h){return h&&pbGecerli(h.pb)?h.pb:'TL';}
+/* v196 (K20/R6): nakit kasa TÜRÜYLE tanınır (eski kayıtta tür yoksa adla). Eskiden yalnız adla ("nakit|kasa") seçiliyordu → TL ödeme "… Kasa USD"
+   adlı döviz kasasına, kapora / POS gibi kayıtlar yanlış kanala düşebiliyordu. */
+/* v196: iptal edilmiş kasa kaydı (iptal:true) ve onun ters kaydı (tip 'iptal') gelir / gider / kâr raporlarında sayılmaz — ikisi birlikte etkisiz */
+function _hrGecerli(x){return !!x&&!x.iptal&&x.tip!=='iptal';}
+function _nakitMi(x){return !!x&&(x.tur==='nakit'||(!x.tur&&/nakit|kasa/i.test(x.ad||'')));}
+/* mağazanın, satırın PARA BİRİMİNDEKİ nakit kasası; yoksa TL nakit kasası (döviz satırını applySatis sarmalayıcısı kendi kasasına taşır, o da yoksa
+   kurla TL'de kalır). Döviz kasasına TL tutar YAZILMAZ. */
+function nakitKasaSec(lokId,pb){const H=db.hesaplar||[],L=x=>(x.lokId||ANA_LOK)===lokId;pb=pbGecerli(pb)?pb:'TL';
+  return H.find(x=>_nakitMi(x)&&L(x)&&hesapPB(x)===pb)||H.find(x=>_nakitMi(x)&&L(x)&&hesapPB(x)==='TL')||H.find(x=>_nakitMi(x)&&hesapPB(x)==='TL')||H.find(x=>hesapPB(x)==='TL')||null;}
 function cekPB(c){return c&&pbGecerli(c.pb)?c.pb:'TL';}
 function yuv2(x){return Math.round((+x||0)*100)/100;}
 function kurCifti(odemePB,borcPB){if(odemePB===borcPB)return null;if(odemePB==='TL'||borcPB==='TL')return {A:'TL',B:odemePB==='TL'?borcPB:odemePB};return {A:'USD',B:'EUR'};}
@@ -5076,9 +5085,15 @@ function _applySatisSarmala(){const f=window.applySatis;if(typeof f!=='function'
     if(m&&pb!=='TL'){m.bakiye=b0;const once=cariBak(m,pb);cariBakEkle(m,pb,_satisNet(sat));sat.bakiyeOnce=once;sat.bakiyeSonra=cariBak(m,pb);sat.bakiyePB=pb;}
     /* ödeme satırı ↔ kasa para birimi: applySatis'in yazdığı hareketler sırayla bu satırlara aittir */
     const yeni=(db.hareketler||[]).slice(hr0);let k=0;
-    (sat&&sat.odemeler||[]).forEach(l=>{if(!l||l._hesapId==null)return;const hr=yeni[k++];const h=hesap(l._hesapId),rowPB=pbGecerli(l.pb)?l.pb:(pbGecerli(sat.pb)?sat.pb:'TL'),tl=+l._tl||0;if(!h||rowPB==='TL')return;
-      let hed=hesapPB(h)===rowPB?h:null;
-      if(!hed&&hesapPB(h)==='TL'&&l.tur!=='Havale'){const L=sat.lokId||aktifLok;hed=db.hesaplar.find(x=>hesapPB(x)===rowPB&&x.tur==='nakit'&&(x.lokId||ANA_LOK)===L)||db.hesaplar.find(x=>hesapPB(x)===rowPB&&(x.lokId||ANA_LOK)===L)||null;}
+    (sat&&sat.odemeler||[]).forEach(l=>{if(!l||l._hesapId==null)return;const hr=yeni[k++];const h=hesap(l._hesapId),rowPB=pbGecerli(l.pb)?l.pb:(pbGecerli(sat.pb)?sat.pb:'TL'),tl=+l._tl||0;if(!h)return;
+      /* v196 (K20): hareket, ödemenin GERÇEK türünü / para birimini / tutarını taşır → gün sonu döviz nakdi (döviz kasası yoksa TL kasaya kurla yazılır)
+         ve banka seçilmemiş havaleyi (nakit kasaya düşer) doğru çekmeceye sayar */
+      if(hr){hr.odemeTur=l.tur||'Nakit';hr.odemePB=rowPB;hr.odemeTutar=yuv2(+l.tutar||0);}
+      if(rowPB==='TL'&&hesapPB(h)==='TL')return;
+      const L=sat.lokId||aktifLok;let hed=hesapPB(h)===rowPB?h:null;
+      if(!hed&&l.tur!=='Havale')hed=db.hesaplar.find(x=>hesapPB(x)===rowPB&&x.tur==='nakit'&&(x.lokId||ANA_LOK)===L)||db.hesaplar.find(x=>hesapPB(x)===rowPB&&(x.lokId||ANA_LOK)===L)||null;
+      /* v196 (R6): kasa adla seçildiği için tutar BAŞKA birimdeki kasaya düşmüş (ör. TL ödeme "… Kasa USD"ye) ve satırın biriminde kasa yok → TL nakit kasaya kurla */
+      if(!hed&&hesapPB(h)!=='TL'&&l.tur!=='Havale'){const t=nakitKasaSec(L,'TL');if(t&&t!==h&&hesapPB(t)==='TL'){h.bakiye=yuv2((+h.bakiye||0)-tl);t.bakiye=yuv2((+t.bakiye||0)+tl);if(hr){hr.hesapId=t.id;delete hr.pb;}l._hesapId=t.id;delete l._hesapPB;delete l._hesapTutar;}return;}
       if(!hed)return; /* o para biriminde kasa yok → eski davranış: TL kasaya kurla (_tl) */
       h.bakiye=yuv2((+h.bakiye||0)-tl);hed.bakiye=yuv2((+hed.bakiye||0)+(+l.tutar||0));
       if(hr){hr.hesapId=hed.id;hr.tutar=yuv2(+l.tutar||0);hr.pb=rowPB;}
@@ -5091,12 +5106,14 @@ function _applySatisSarmala(){const f=window.applySatis;if(typeof f!=='function'
 try{_applySatisSarmala()}catch(e){}
 function _revertSatisSarmala(){const f=window.revertSatis;if(typeof f!=='function'||f.__cekIz)return;
   const s=function(sat){const bag=[],m=sat?cari(sat.mid):null,pb=_cariPBSatis(sat),b0=m?m.bakiye:0,hr0=(db.hareketler||[]).length;
-    const kasaSat=(sat&&sat.odemeler||[]).filter(l=>l&&l._hesapId!=null).map(l=>({h:hesap(l._hesapId),pb:l._hesapPB,tut:+l._hesapTutar||0,tl:l._tl!=null?+l._tl:(+l.tutar||0)*pbKur(l.pb)}));
+    const kasaSat=(sat&&sat.odemeler||[]).filter(l=>l&&l._hesapId!=null).map(l=>({h:hesap(l._hesapId),pb:l._hesapPB,tut:+l._hesapTutar||0,tl:l._tl!=null?+l._tl:(+l.tutar||0)*pbKur(l.pb),
+      tur:l.tur||'Nakit',rpb:pbGecerli(l.pb)?l.pb:(pbGecerli(sat.pb)?sat.pb:'TL'),rt:yuv2(+l.tutar||0)}));
+
     if(sat){const ids=(sat.odemeler&&sat.odemeler.length)?sat.odemeler.filter(l=>l&&l._cekId!=null).map(l=>l._cekId):(sat.odemeCekId!=null?[sat.odemeCekId]:[]);
       ids.forEach(id=>{const c=(db.cekler||[]).find(x=>x&&x.id===id);if(c)bag.push(c);});}
     const r=f.apply(this,arguments);
     if(m&&pb!=='TL'){m.bakiye=b0;cariBakEkle(m,pb,-_satisNet(sat));}
-    const yeni=(db.hareketler||[]).slice(hr0);kasaSat.forEach((x,i)=>{const hr=yeni[i];if(!x.h||!x.pb||x.pb==='TL')return;x.h.bakiye=yuv2((+x.h.bakiye||0)+x.tl-x.tut);if(hr){hr.tutar=x.tut;hr.pb=x.pb;}});
+    const yeni=(db.hareketler||[]).slice(hr0);kasaSat.forEach((x,i)=>{const hr=yeni[i];if(hr){hr.odemeTur=x.tur;hr.odemePB=x.rpb;hr.odemeTutar=x.rt;}if(!x.h||!x.pb||x.pb==='TL')return;x.h.bakiye=yuv2((+x.h.bakiye||0)+x.tl-x.tut);if(hr){hr.tutar=x.tut;hr.pb=x.pb;}});
     bag.forEach(c=>{if(!(db.cekler||[]).includes(c))(db.cekler=db.cekler||[]).push(_cekIptalKopya(c,'Satış #'+sat.id+' geri alındı (iptal / düzeltme)',sat.id));});
     return r;};
   s.__cekIz=1;window.revertSatis=s;}
@@ -5205,8 +5222,12 @@ function _b2Reddedildi(op,r,p){
       const o=_spYeni({tur:'on',mid:s.mid,mus:s.mus,lokId:s.lokId,pb:s.pb,satisKur:s.satisKur,iskonto:s.iskonto,vadeFarki:s.vadeFarki,kdv:s.kdv,kaynak:portal?'portal':'cevrimdisi',kaynakSatisId:s.id,...(s.portalId?{portalId:s.portalId}:{}),satirlar,not:(portal?'Portal siparişi #':'Çevrimdışı satış #')+s.id+' bağlanınca stok yetmedi'});
       if(portal&&s.portalId!=null){const bp=(db.bekleyenPortal||[]).find(x=>x.id===s.portalId);if(bp){try{siparisIsle(bp)}catch(e){}db.bekleyenPortal=db.bekleyenPortal.filter(x=>x!==bp);}} /* reddedilen işlemle portal kaydı listeye geri dönmüştü → ikinci kez onaylanmasın */
       if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:(portal?'Portal siparişi #':'Çevrimdışı satış #')+s.id+' → ön sipariş #'+o.id});save();
-      let odenmedi=false;(s.odemeler||[]).forEach(l=>{if(['Çek','Kredi Kartı'].includes(l.tur)){odenmedi=true;return;}const tl=+l._tl||(+l.tutar||0)*pbKur(l.pb),h=hesap(l._hesapId||l.hesapId)||db.hesaplar[0],m=cari(s.mid);
-        if(tl>0&&h&&m){h.bakiye=(+h.bakiye||0)+tl;m.bakiye=(+m.bakiye||0)-tl;db.hareketler.push({id:nid('hr'),cariId:s.mid,tip:'tahsilat',tutar:tl,tur:l.tur||'Nakit',aciklama:'Çevrimdışı satış #'+s.id+' ödemesi (ön sipariş #'+o.id+')',tarih:Date.now(),hesapId:h.id,yon:'in'});
+      let odenmedi=false;(s.odemeler||[]).forEach(l=>{if(['Çek','Kredi Kartı'].includes(l.tur)){odenmedi=true;return;}const tl=+l._tl||(+l.tutar||0)*pbKur(l.pb),h=hesap(l._hesapId||l.hesapId)||nakitKasaSec(s.lokId||aktifLok,'TL'),m=cari(s.mid);
+        /* v196 (R6): kasaya HESABIN para biriminde yazılır (eskiden döviz kasasına TL tutar yazılıyordu); cari TL karşılığıyla kapanır */
+        const hpb=hesapPB(h),kt=!h?0:hpb==='TL'?tl:yuv2(l._hesapPB===hpb&&+l._hesapTutar>0?+l._hesapTutar:(pbGecerli(l.pb)&&l.pb===hpb?+l.tutar||0:tl/(pbKur(hpb)||1)));
+        /* döviz kasasında sema 2 kaydı: kur + kur yönü + mahsup (sunucu döviz denetimi K14 ile aynı hesap); cari mahsup TL kadar kapanır */
+        const mh=hpb==='TL'?null:mahsupHesapla(hpb,'TL',kt,+pbKur(hpb)||0),ctl=mh&&!mh.hata?mh.mahsup:tl,rowPB=pbGecerli(l.pb)?l.pb:(pbGecerli(s.pb)?s.pb:'TL');
+        if(tl>0&&h&&m&&!(mh&&mh.hata)){h.bakiye=yuv2((+h.bakiye||0)+kt);m.bakiye=(+m.bakiye||0)-ctl;db.hareketler.push({id:nid('hr'),cariId:s.mid,tip:'tahsilat',tutar:hpb==='TL'?tl:kt,...(mh?{pb:hpb,sema:2,cariPB:'TL',cariTutar:mh.mahsup,kur:mh.kur,kurYon:mh.kurYon,kurKaynak:'gunluk',kesik:0}:{}),tur:l.tur||'Nakit',aciklama:'Çevrimdışı satış #'+s.id+' ödemesi (ön sipariş #'+o.id+')',tarih:Date.now(),hesapId:h.id,yon:'in',odemeTur:l.tur||'Nakit',odemePB:rowPB,odemeTutar:yuv2(+l.tutar||0)});
           if(bulut2Aktif())b2Etiket({tur:'tahsilat',aciklama:'Tahsilat · çevrimdışı satış #'+s.id,cariAnahtar:'c|'+s.mid+'|bakiye',kasaAnahtar:'h|'+h.id+'|bakiye',kesik:0});save();}});
       const ver=o.satirlar.map(x=>+Math.min(x.istenen,spKullanilabilir(x,o.lokId)).toFixed(3));if(ver.some(v=>v>0))spTeslimKaydet(o.id,ver);
       not.push('#'+s.id+' → ön sipariş #'+o.id+(ver.some(v=>v>0)?' ('+ver.reduce((a,v)=>a+v,0)+' adet teslim)':'')+(odenmedi?' · çek/kart ödemesi yeniden alınmalı':''));
@@ -6598,7 +6619,7 @@ function _satisIptalHazirla(id){
   if(s.odemeler&&s.odemeler.length){for(let i=0;i<s.odemeler.length;i++){const l=s.odemeler[i],dl=T.s.odemeler[i];if(!l||typeof l!=='object')return {hata:'Ödeme satırı okunamadı'};
       const lTL=l._tl!=null?l._tl:(+l.tutar||0)*pbKur(l.pb);
       if(l._cekId){if(!(db.cekler||[]).some(c=>c&&c.id===l._cekId))return {hata:'Satışın çek/POS kaydı bulunamadı — finans kaydı uydurulmaz'};cekSil.push(l._cekId);dl._cekId=null;}
-      else if(l._hesapId){if(!sayi(lTL))return {hata:'Ödeme tutarı geçersiz'};const h=hTaslak(l._hesapId);if(!h)return {hata:'Satışın kasa/banka hesabı bulunamadı — finans kaydı uydurulmaz'};const _kt=(l._hesapPB&&l._hesapPB!=='TL')?(+l._hesapTutar||0):lTL;h.bakiye=yuv2(h.bakiye-_kt);hrk.push({hesapId:h.id,tutar:_kt});dl._hesapId=null;}}}
+      else if(l._hesapId){if(!sayi(lTL))return {hata:'Ödeme tutarı geçersiz'};const h=hTaslak(l._hesapId);if(!h)return {hata:'Satışın kasa/banka hesabı bulunamadı — finans kaydı uydurulmaz'};const _kt=(l._hesapPB&&l._hesapPB!=='TL')?(+l._hesapTutar||0):lTL;h.bakiye=yuv2(h.bakiye-_kt);hrk.push({hesapId:h.id,tutar:_kt,odemeTur:l.tur||'Nakit',odemePB:pbGecerli(l.pb)?l.pb:(pbGecerli(s.pb)?s.pb:'TL'),odemeTutar:yuv2(+l.tutar||0)});dl._hesapId=null;}}}
   else if(s.odenen>0){if(s.odemeCekId){if(!(db.cekler||[]).some(c=>c&&c.id===s.odemeCekId))return {hata:'Satışın çek kaydı bulunamadı — finans kaydı uydurulmaz'};cekSil.push(s.odemeCekId);T.s.odemeCekId=null;}
     else if(s.odemeHesapId){const h=hTaslak(s.odemeHesapId);if(!h)return {hata:'Satışın kasa hesabı bulunamadı — finans kaydı uydurulmaz'};h.bakiye-=s.odenen*div;}}
   const tak=(s.taksitler||[]).filter(t=>t&&t.odendi).reduce((a,t)=>a+(+t.tutar||0),0);if(tak>0&&dm){if(_cpb==='TL')dm.bakiye-=tak*div;else cariBakEkle(dm,_cpb,-tak);}
@@ -6621,7 +6642,7 @@ function _satisIptalUygula(p){
     if(ciftler.some(([h])=>!h))throw new Error('kayıt bulunamadı');
     ciftler.forEach(([h,k])=>aktar(h,JSON.parse(js(k))));
     if(p.cekSil.length)db.cekler=(db.cekler||[]).map(c=>c&&p.cekSil.includes(c.id)?_cekIptalKopya(c,'Satış #'+p.s.id+' iptal edildi',p.s.id):c); /* v189: çek / POS kaydı SİLİNMEZ — "iptal" durumunda geçmişte kalır */
-    p.hrk.forEach(x=>db.hareketler.push({id:nid('hr'),tarih:Date.now(),hesapId:x.hesapId,yon:'out',tutar:x.tutar,tur:'Satış İptali',aciklama:'Satış #'+(p.s.id||'')+' · '+(p.s.mus||''),cariId:null}));
+    p.hrk.forEach(x=>db.hareketler.push({id:nid('hr'),tarih:Date.now(),hesapId:x.hesapId,yon:'out',tutar:x.tutar,tur:'Satış İptali',aciklama:'Satış #'+(p.s.id||'')+' · '+(p.s.mus||''),cariId:null,...(x.odemeTur?{odemeTur:x.odemeTur,odemePB:x.odemePB,odemeTutar:x.odemeTutar}:{})}));
     if(ciftler.some(([h,k])=>js(h)!==js(k))||p.s.iptal!==true||db.hareketler.length!==yedek.hr+p.hrk.length)throw new Error('kayıtlar beklenen duruma getirilemedi');
     p.geriAl=()=>{geriYukle();db._t=yedek.t;
       {const a=JSON.parse(yedek.ayarM);if(a===null)delete db._ayarM;else db._ayarM=a;}{const t=JSON.parse(yedek.tomb);if(t===null)delete db._tomb;else db._tomb=t;}
@@ -7171,7 +7192,7 @@ function _alimBorc(c,tutar,pb){pb=pbGecerli(pb)?pb:'TL';cariBakEkle(c,pb,+tutar|
 function rKasa(){
   const toplam=toplamElimizde();
   const bekleyenCek=db.cekler.filter(c=>c.tip==='alinan'&&c.durum==='portfoyde'&&cekPB(c)==='TL').reduce((a,c)=>a+c.tutar,0); /* v190: TL; döviz çekleri kendi para biriminde */
-  const bugun=new Date().toDateString(),_tlHr=x=>hesapPB(hesap(x.hesapId))==='TL'&&x.tur!=='Döviz Bozdurma'; /* v190: kasa hareketi hesabının para biriminde — TL toplamlarına yalnız TL hesaplar; v191: döviz bozdurma gelir / gider değil (transfer gibi) */
+  const bugun=new Date().toDateString(),_tlHr=x=>hesapPB(hesap(x.hesapId))==='TL'&&x.tur!=='Döviz Bozdurma'&&_hrGecerli(x); /* v190: kasa hareketi hesabının para biriminde — TL toplamlarına yalnız TL hesaplar; v191: döviz bozdurma gelir / gider değil (transfer gibi) */
   const giren=(db.hareketler||[]).filter(x=>x.yon==='in'&&x.tur!=='Transfer'&&_tlHr(x)&&new Date(x.tarih).toDateString()===bugun).reduce((a,x)=>a+x.tutar,0);
   const cikan=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_tlHr(x)&&new Date(x.tarih).toDateString()===bugun).reduce((a,x)=>a+x.tutar,0);
   const nakit=hesapTurToplam('nakit'),banka=hesapTurToplam('banka'),pos=hesapTurToplam('pos');
@@ -7223,16 +7244,31 @@ function gunSonuHesap(gun,lokId){
   const veresiye=Math.max(0,satTop-odenenTop-kesikTop);
   /* v191: kasa hareketi BAĞLI HESABIN para biriminde — her para birimi kendi nakit kanalına (USD tutar TL nakde karışmaz; çevrim yok) */
   const hpb=h=>{const hs=h.hesapId!=null?hesap(h.hesapId):null;return hs?hesapPB(hs):(h.sema===2&&pbGecerli(h.pb)?h.pb:'TL');},pbTop=(arr,pb)=>arr.filter(h=>hpb(h)===pb).reduce((a,h)=>a+(+h.tutar||0),0);
-  const tahsil=(db.hareketler||[]).filter(h=>h.tip==='tahsilat'&&(h.yon||'in')==='in'&&inGun(h.tarih)&&hLok(h)),tahsilN=tahsil.filter(h=>!h.tur||/nakit|kasa/i.test(h.tur));
+  const tahsil=(db.hareketler||[]).filter(h=>h.tip==='tahsilat'&&(h.yon||'in')==='in'&&_hrGecerli(h)&&inGun(h.tarih)&&hLok(h)),tahsilN=tahsil.filter(h=>!h.tur||/nakit|kasa/i.test(h.tur));
   const tahsilNakit=pbTop(tahsilN,'TL'),tahsilDiger=pbTop(tahsil,'TL')-tahsilNakit;
-  const cikis=(db.hareketler||[]).filter(h=>h.yon==='out'&&h.tur!=='Transfer'&&h.tur!=='Satış İptali'&&inGun(h.tarih)&&hLok(h)),gider=pbTop(cikis,'TL');
+  const cikis=(db.hareketler||[]).filter(h=>h.yon==='out'&&h.tur!=='Transfer'&&h.tur!=='Satış İptali'&&_hrGecerli(h)&&inGun(h.tarih)&&hLok(h)),gider=pbTop(cikis,'TL');
   const bozGiris=(db.hareketler||[]).filter(h=>h.yon==='in'&&h.tur==='Döviz Bozdurma'&&inGun(h.tarih)&&hLok(h));   /* bozdurmanın çıkış tarafı gider listesinde, giriş tarafı burada */
   const iadePB=s=>s.hesapPB&&pbGecerli(s.hesapPB)?s.hesapPB:'TL',iadeTop=pb=>iade.filter(s=>s.nakit&&iadePB(s)===pb).reduce((a,s)=>a+(pb==='TL'?(+s.tutar||0)*(+s.satisKur||1):(+s.hesapTutar||0)),0);
   const iadeNakit=iadeTop('TL');
   kn.nakitTL+=tahsilNakit-gider-iadeNakit+pbTop(bozGiris,'TL');
   for(const pb of ['USD','EUR'])kn['nakit'+pb]+=pbTop(tahsilN,pb)-pbTop(cikis,pb)-iadeTop(pb)+pbTop(bozGiris,pb);
+  /* v196 (K20): beklenen NAKİT = bu mağazanın nakit kasalarına o gün giren − çıkan (hesabın kendi para biriminde). Kasa hesabın lokasyonuyla bulunur
+     (hareketin lokId'si çoğu kayıtta boş: tahsilat, kapora, transfer, bozdurma). Satış, tahsilat, kapora, gider, transfer, bozdurma, iade ve iptal
+     ayrı ayrı tahmin edilmez: hepsi zaten kasaya hareket yazar. İptal edilen kayıt da ters kaydı da sayılır (net 0). Yukarıdaki satış / tahsilat
+     dökümü yalnız bilgi içindir. Mağazada nakit kasa tanımlı değilse eski tahmin kalır. */
+  const nkPB={};(db.hesaplar||[]).forEach(x=>{if(_nakitMi(x)&&(!lf||(x.lokId||ANA_LOK)===lf))nkPB[String(x.id)]=hesapPB(x);});
+  const kasaKaynak=Object.keys(nkPB).length?'hareket':'tahmin';
+  /* satıştan gelen harekette ödeme etiketi (odemeTur / odemePB / odemeTutar) vardır: banka seçilmemiş HAVALE nakit kasaya yazılmış olsa da çekmecede
+     değildir; döviz kasası yoksa TL kasaya kurla yazılan $ / € çekmecede kendi biriminde durur. Etiketsiz (eski) harekette kasanın birimi esas. */
+  if(kasaKaynak==='hareket'){const t={TL:0,USD:0,EUR:0};(db.hareketler||[]).forEach(h=>{const pb=nkPB[String(h.hesapId)];if(!pb||!inGun(h.tarih))return;
+      if(h.odemeTur&&h.odemeTur!=='Nakit')return;const sg=(h.yon||'in')==='out'?-1:1,opb=h.odemePB&&pbGecerli(h.odemePB)&&h.odemePB!==pb?h.odemePB:pb;
+      t[opb]=(t[opb]||0)+sg*(opb!==pb?(+h.odemeTutar||0):(+h.tutar||0));});
+    /* eski kayıtlı (ödeme satırı olmayan, tek ödeme hesaplı) satış o gün İPTAL edildiyse kasa hareketsiz düşer (sunucu denetimi de böyle bekler:
+       js/bulut2/satis.mjs kasaHareketsiz) → burada ayrıca düşülür */
+    (db.satislar||[]).forEach(x=>{if(!x||!x.iptal||!x.iptalTarih||!inGun(x.iptalTarih)||(x.odemeler&&x.odemeler.length)||!(+x.odenen>0)||x.odemeCekId)return;const pb=nkPB[String(x.odemeHesapId)];if(pb)t[pb]=(t[pb]||0)-(+x.odenen||0)*satisDiv(x);});
+    kn.nakitTL=t.TL;kn.nakitUSD=t.USD;kn.nakitEUR=t.EUR;}
   Object.keys(kn).forEach(k=>kn[k]=+kn[k].toFixed(2));
-  return {gun,lf,sat,iade,satTop,tip,usd,eur,odenenTop,veresiye,kesikTop,tahsilNakit,tahsilDiger,gider,iadeNakit,beklenenNakit:kn.nakitTL,cekN,kn};
+  return {gun,lf,sat,iade,satTop,tip,usd,eur,odenenTop,veresiye,kesikTop,tahsilNakit,tahsilDiger,gider,iadeNakit,beklenenNakit:kn.nakitTL,cekN,kn,kasaKaynak};
 }
 function gunSonuAc(gun,lokId){_gsGun=gun||gunGun0(Date.now());_gsLok=lokId||(lokListe().length>1?aktifLok:'hepsi');gunSonuCiz();}
 function gunSonuCiz(){
@@ -7262,7 +7298,7 @@ function gunSonuCiz(){
       <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><input id="gs-${k.k}" type="number" inputmode="decimal" placeholder="${k.ph}" value="${r}" oninput="gsFark()" style="flex:1;margin:0"><span class="mini" style="width:16px">${k.pb==='USD'?'$':k.pb==='EUR'?'€':'₺'}</span></div>
       <div id="gsf-${k.k}" class="mini" style="margin-top:4px"></div></div>`;}).join('')}
       <div id="gs-fark" style="margin-top:10px;font-weight:800"></div>
-      <div class="mini" style="margin-top:6px">💵 Nakit ₺ beklenen = TL nakit satış + nakit tahsilat − gider${g.iadeNakit?' − nakit iade':''}. 💳 POS'u günün <b>slip / Z raporu</b> toplamıyla, 🏷️ çeki cüzdandaki çeklerle karşılaştır.</div>
+      <div class="mini" style="margin-top:6px">${g.kasaKaynak==='hareket'?'💵 Nakit beklenen = bu mağazanın nakit kasalarına bugün giren − çıkan (her para birimi kendi kasasında; satış, tahsilat, kapora, gider, transfer, bozdurma, iade ve iptal dahil).':'💵 Nakit ₺ beklenen = TL nakit satış + nakit tahsilat − gider'+(g.iadeNakit?' − nakit iade':'')+' (bu mağazada nakit kasa tanımlı değil — tahmin).'} 💳 POS'u günün <b>slip / Z raporu</b> toplamıyla, 🏷️ çeki cüzdandaki çeklerle karşılaştır.</div>
     </div>
     <button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>${_finansYonetici()&&bulut2Aktif()?`<button class="btn ghost" style="margin-top:8px" onclick="gunSonuMutabakatAc(${_gsLok==='hepsi'?'aktifLok':"'"+jsq(_gsLok)+"'"})">🧮 Mağaza mutabakatı (kasa · cari · POS · çek · stok)</button>`:''}`;
   const ge=(db.gunSonu||[]).filter(x=>x.tip!=='kapanis'&&(x.key||'hepsi')===_gsLok).sort((a,b)=>b.gun-a.gun).slice(0,6);
@@ -7400,8 +7436,8 @@ function hesapDetay(id){const h=hesap(id);
   const hrs=(db.hareketler||[]).filter(x=>x.hesapId===id).sort((a,b)=>b.tarih-a.tarih);
   const rows=hrs.length?hrs.map(x=>{const c=x.cariId?cari(x.cariId):null;const isTah=x.tip==='tahsilat';const yon=x.yon||(isTah?'in':'out');
     const lbl=x.aciklama||(c?c.ad:'')||x.tur||(isTah?'Tahsilat':'Ödeme');
-    const silinir=x.tur==='Gelir'||x.tur==='Gider'||x.tur==='Ortak Harcama';
-    return `<div class="exrow"><div class="exl"><b>${esc(lbl)}</b><small>${tstr(x.tarih)}${c&&x.aciklama?' · '+esc(c.ad):''}${x.tur&&x.tur!==lbl?' · '+esc(x.tur):''}</small></div><div class="exb ${yon==='in'?'pos':'neg'}">${yon==='in'?'+':'−'}${TL(x.tutar)}</div>${silinir?`<span onclick="event.stopPropagation();silHareket(${x.id})" style="cursor:pointer;color:var(--sub);padding-left:8px;font-weight:800">✕</span>`:''}</div>`}).join(''):emp('🏦','Hareket yok');
+    const silinir=(x.tur==='Gelir'||x.tur==='Gider'||x.tur==='Ortak Harcama')&&!x.iptal&&x.tip!=='iptal';
+    return `<div class="exrow"${x.iptal?' style="opacity:.55;text-decoration:line-through"':''}><div class="exl"><b>${esc(lbl)}</b><small>${tstr(x.tarih)}${c&&x.aciklama?' · '+esc(c.ad):''}${x.tur&&x.tur!==lbl?' · '+esc(x.tur):''}</small></div><div class="exb ${yon==='in'?'pos':'neg'}">${yon==='in'?'+':'−'}${TL(x.tutar)}</div>${silinir?`<span onclick="event.stopPropagation();silHareket(${x.id})" style="cursor:pointer;color:var(--sub);padding-left:8px;font-weight:800">✕</span>`:''}</div>`}).join(''):emp('🏦','Hareket yok');
   open_(h.ad,`
     <div class="total"><div><div class="l">Bakiye${hesapPB(h)!=='TL'?' ('+hesapPB(h)+')':''}</div><div class="v ${h.bakiye<0?'neg':''}">${money(h.bakiye,hesapPB(h))}</div></div><div style="text-align:right"><div class="l">Tür</div><div class="v" style="font-size:15px">${h.tur==='nakit'?'💵 Nakit':h.tur==='pos'?'💳 POS':'🏦 Banka'}</div></div></div>
     ${lokListe().length>1?`<div class="card" style="padding:9px 13px;margin-top:8px;display:flex;justify-content:space-between;align-items:center"><span>${lokIc(h.lokId||ANA_LOK)} <b>${esc(lokAd(h.lokId||ANA_LOK))}</b> kasası</span><button class="btn ghost sm" style="width:auto;margin:0;padding:6px 12px" onclick="hesapLokDegistir(${id})">🏬 Değiştir</button></div>`:''}
@@ -7415,12 +7451,18 @@ function silHesap(id){const h=hesap(id);if(!h)return;if(Math.abs(h.bakiye)>0.5)r
   if(hrk)return askKritik(`Bu hesabın ${hrk} geçmiş hareketi var. Silersen o kayıtlar hesapsız kalır (kasa geçmişi bozulur). Yine de silinsin mi?`,yap,'Yine de Sil','Hesap Sil');
   askKritik('Hesap silinsin mi?',yap,'Sil','Hesap Sil');}
 function silHareket(hid){const x=(db.hareketler||[]).find(h=>h.id===hid);if(!x)return;
-  askKritik('Bu kayıt silinsin mi? Hesap bakiyesi geri düzeltilecek.',()=>{
+  if(x.iptal||x.tip==='iptal')return toast('Bu kayıt zaten iptal edilmiş');
+  askKritik('Bu kayıt iptal edilsin mi? Hesap bakiyesi geri düzeltilir; kayıt SİLİNMEZ, çizili kalır ve ters kayıt eklenir.',()=>{
+    if(x.iptal)return toast('Bu kayıt zaten iptal edilmiş');
     const h=hesap(x.hesapId);if(h)h.bakiye+=(x.yon==='in'?-x.tutar:x.tutar);
     if(x.tur==='Gider'&&/ · düzenli$/.test(x.aciklama||'')){const _ad=(x.aciklama||'').replace(/ · düzenli$/,'');const _g=(db.duzenliGider||[]).find(z=>(z.ad||'')===_ad);if(_g&&_g.sonAy===ayKodu(x.tarih))_g.sonAy='';} // silinen düzenli gider o ay tekrar işlenebilsin
     if(x.tur==='Ortak Harcama')db.ortakHarcama=db.ortakHarcama.filter(o=>o.hareketId?o.hareketId!==hid:(o.tarih!==x.tarih||o.tutar!==x.tutar)); // id ile (eski kayıtlarda tarih+tutar)
-    db.hareketler=db.hareketler.filter(h=>h.id!==hid);save();closeM();rKasa();toast('Kayıt silindi, bakiye düzeltildi ✓');
-  },'Sil','Kasa Kaydı Sil');
+    /* v196 (K20): eskiden kayıt FİZİKSEL siliniyordu → geçmiş günün kasa toplamı sonradan değişiyordu. Şimdi iptal işareti + bugüne ters kayıt. */
+    x.iptal=true;x.iptalTarih=Date.now();x.iptalEden=_kulAdi();
+    db.hareketler.push({id:nid('hr'),tip:'iptal',iptalEdilen:hid,tarih:Date.now(),hesapId:x.hesapId,yon:x.yon==='in'?'out':'in',tutar:x.tutar,...(x.pb?{pb:x.pb}:{}),tur:x.tur,aciklama:'İptal: '+(x.aciklama||x.tur||''),cariId:null,lokId:x.lokId||null,kul:_kulAdi()});
+    if(bulut2Aktif())b2Etiket({tur:'genel',id:'hsl-'+_b2Parca(hid),aciklama:'Kasa kaydı iptali #'+hid});
+    save();closeM();rKasa();toast('Kayıt iptal edildi, bakiye düzeltildi ✓ (kayıt çizili duruyor)');
+  },'İptal Et','Kasa Kaydı İptali');
 }
 function formHarcama(){open_('Ortak Harcaması',`<label>Kim</label><select id="oh-k"><option>Sen (Birol)</option><option>Ortak (Murat)</option></select><label>Tutar</label><input id="oh-t" type="number"><label>Açıklama</label><input id="oh-a" placeholder="araba, ev, tatil..."><label>Hangi hesaptan</label><select id="oh-h">${db.hesaplar.map(h=>`<option value="${h.id}">${esc(h.ad)}</option>`).join('')}</select><button class="btn" onclick="kaydetHarcama()">Kaydet</button>`)}
 function kaydetHarcama(){const t=+$('oh-t').value;if(!t||t<=0)return toast('Tutar girin');const h=hesap(+$('oh-h').value);const ort=$('oh-k').value,ac=$('oh-a').value.trim();
@@ -10599,9 +10641,9 @@ function rapCtx(){
   const tahOran=ciroGross?Math.round(tahsil/ciroGross*100):0;
   const acikAlacak=db.cariler.filter(c=>c.tip==='musteri'&&c.bakiye>0).reduce((a,c)=>a+c.bakiye,0);
   const kdv=sat.reduce((a,s)=>a+(+s.kdvTutar||0)*satisDiv(s),0);
-  const giderTop=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&inRange(x.tarih)).reduce((a,x)=>a+(+x.tutar||0),0);
+  const giderTop=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_hrGecerli(x)&&inRange(x.tarih)).reduce((a,x)=>a+(+x.tutar||0),0);
   // K-Z için işletme gideri: tedarik/fason ödemeleri HARİÇ (maliyet zaten COGS'ta) — çift sayım önlenir
-  const isletmeGider=(db.hareketler||[]).filter(x=>x.yon==='out'&&(x.tur==='Gider'||x.tur==='Ortak Harcama')&&inRange(x.tarih)).reduce((a,x)=>a+(+x.tutar||0),0);
+  const isletmeGider=(db.hareketler||[]).filter(x=>x.yon==='out'&&(x.tur==='Gider'||x.tur==='Ortak Harcama')&&_hrGecerli(x)&&inRange(x.tarih)).reduce((a,x)=>a+(+x.tutar||0),0);
   const cogs=ciro-brutKar; // satılan malın maliyeti (net ciro − brüt kâr)
   const netKar=brutKar-isletmeGider;
   const gy=rapGecenYilAralik();
@@ -10760,7 +10802,7 @@ function rapPara(R){let h='';
   return h;
 }
 function rapGider(R){let h='';
-  const gGrup={};(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&R.inRange(x.tarih)).forEach(x=>{
+  const gGrup={};(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_hrGecerli(x)&&R.inRange(x.tarih)).forEach(x=>{
     const k=x.tur==='Ortak Harcama'?'Ortak Harcama':(x.tur==='odeme'||x.tip==='odeme')?'Fason / Tedarik':((x.aciklama||x.tur||'Diğer').split('·')[0].trim()||'Diğer');
     gGrup[k]=(gGrup[k]||0)+(+x.tutar||0);
   });
