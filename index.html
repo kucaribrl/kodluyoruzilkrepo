@@ -1279,6 +1279,7 @@ function bulut2GecisSor(){const dn=bulut2GecisDenetimi(db);if(dn.engel.length)re
 function save(){if(!_kurtarmaYazabilir())return _kurtarmaKayitEngeli(); /* R2.2b.4: karar beklenirken ertele, kilitte belleği geri al + KurtarmaKilidiHatasi */
   try{stokProjKaydet()}catch(e){} // aktif lokasyon stoğunu loklar'a flush et
   try{if(!bulutMusteriMod)_damgala()}catch(e){} // müşteri modunda damgalama/mezar taşı üretilmez
+  try{telIzinTetik()}catch(e){} /* v195: müşteri telefonları değiştiyse kayıt izin listesini yayınla (yalnız yönetici cihazı) */
   db._t=Date.now(); // kayıt zamanı — açılışta localStorage/IndexedDB'den hangisi yeni, ona bakılır
   try{idbYaz()}catch(e){}
   try{const _j=JSON.stringify(db);localStorage.setItem(KEY,_j);_kurtarma.sonKayit=_j;_b2Yakala();return true;}catch(e){console.error('save failed',e);_b2Yakala();
@@ -1502,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-194'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-195'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1541,6 +1542,15 @@ function _magazaDoc(){
 }
 // Kayıtlı müşteri telefonlarının HASH izin listesi (gizlilik: numara açık yazılmaz) → {hash:cariId}
 // Müşteri cihazı girdiği numarayı bununla eşler: eşleşirse kayıt olabilir + carisi otomatik bağlanır.
+/* v195: kayıt izin listesi (telIzin) müşteri eklenince / telefonu değişince / iptal edilince de yayınlanır. Eskiden YALNIZ katalog yayınında
+   güncelleniyordu → son yayından sonra eklenen müşteri kendi telefonundan kayıt olurken "kayıtlı müşterimiz değil" görüyordu.
+   Yalnız yönetici cihazı yazar (kurallar: magaza belgesi adminMi); telefonlar açık değil, yalnız özet. save() içinden çağrılır → TDZ'ye karşı
+   bütün gövde try içinde; durum window / localStorage'da (let değişkeni yok). */
+function _telIzinImza(){return (db.cariler||[]).filter(c=>c&&c.tip==='musteri'&&!c.iptal).map(c=>c.id+':'+telNorm(c.tel)).sort().join(',');}
+function telIzinTetik(){try{if(bulutMusteriMod||typeof bulutVar!=='function'||!bulutVar())return;if(!bulutKul||bulutKul.rol!=='admin')return;
+  if(_telIzinImza()===(localStorage.getItem('iq_telIzinImza')||''))return;if(window._telIzinT)clearTimeout(window._telIzinT);window._telIzinT=setTimeout(telIzinYayinla,4000);}catch(e){}}
+async function telIzinYayinla(){window._telIzinT=null;try{if(!bulutBaslat()||!bulutGirisli()||!bulutAdminMi())return;const im=_telIzinImza();
+  await _fb.collection('magaza').doc(MAGAZA_ID).set({telIzin:await telIzinMapYap()},{merge:true});localStorage.setItem('iq_telIzinImza',im);}catch(e){console.warn('telIzin',e&&e.code);}}
 async function telIzinMapYap(){const map={};try{for(const c of (db.cariler||[])){if(c&&c.tip==='musteri'&&!c.iptal){const n=telNorm(c.tel);if(n.length>=10){const h=(await sifreOzet('tel|'+n)).slice(0,16);map[h]=c.id;}}}}catch(e){}return map;}
 // OTOMATİK yayın: ürün/fiyat/stok/kupon değişince arka planda sessizce katalogu güncelle
 let _otoYayinT=null,_otoYayinBusy=false;
@@ -1551,7 +1561,7 @@ function otoYayinTetik(){
     if(!db.otoYayin||_otoYayinBusy||bulutMusteriMod)return;
     if(!bulutBaslat()||!bulutGirisli())return;
     _otoYayinBusy=true;
-    try{const _d=_magazaDoc();try{_d.telIzin=await telIzinMapYap()}catch(e){}await _fb.collection('magaza').doc(MAGAZA_ID).set(_d);db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+    try{const _d=_magazaDoc(),_im=_telIzinImza();try{_d.telIzin=await telIzinMapYap()}catch(e){}await _fb.collection('magaza').doc(MAGAZA_ID).set(_d);try{localStorage.setItem('iq_telIzinImza',_im)}catch(e){}db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
     catch(e){console.warn('oto-yayın',e&&e.code);}finally{_otoYayinBusy=false;}
   },20000); // son değişiklikten 20 sn sonra
 }
@@ -1560,8 +1570,8 @@ async function bulutYayinla(){if(!bulutBaslat())return toast('☁️ Bulut ayarl
   try{
     const doc0=_magazaDoc();const urunler=doc0.urunler;
     // Not: müşteri şifreleri GÜVENLİK için buluta yazılmaz. Telefonlar da AÇIK yazılmaz; yalnız HASH izin listesi (kim kayıt olabilir).
-    try{doc0.telIzin=await telIzinMapYap()}catch(e){}
-    await _fb.collection('magaza').doc(MAGAZA_ID).set(doc0);db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
+    const _im=_telIzinImza();try{doc0.telIzin=await telIzinMapYap()}catch(e){}
+    await _fb.collection('magaza').doc(MAGAZA_ID).set(doc0);try{localStorage.setItem('iq_telIzinImza',_im)}catch(e){}db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
     // Girişli müşterilere özel veri (bakiye + geçmiş) — yalnız o müşteri okuyabilir (kurallar)
     let mn=0;if(!portalSunucuAcik())try{const users=await bulutTumKullanicilar();const jobs=[];
       users.filter(u=>u.rol==='musteri'&&u.onay&&u.cariId).forEach(u=>{const c=cari(u.cariId);if(!c)return;
@@ -1676,6 +1686,7 @@ async function bulutProfilYukle(){
   try{const d=await _fb.collection('kullanicilar').doc(u.uid).get();
     bulutKul=d.exists?{uid:u.uid,...d.data()}:{uid:u.uid,mail:u.email,rol:'?',onay:false};
   }catch(e){bulutKul={uid:u.uid,rol:'?',onay:false}}
+  if(bulutKul&&bulutKul.rol==='admin'&&!window._telIzinAralik){window._telIzinAralik=setInterval(telIzinTetik,120000);setTimeout(telIzinTetik,3000);}
   return bulutKul;
 }
 async function bulutCikisPortal(){try{siparisDinlemeDur();siparisMusDur();}catch(e){}try{await firebase.auth().signOut()}catch(e){}bulutKul=null;}
@@ -9474,20 +9485,43 @@ async function fiyatListesiResimGonder(){
   });
 }
 // müşteri portal giriş bilgileri (kullanıcı adı / şifre)
-function portalKullanicilar(){open_('👤 Müşteri Giriş Bilgileri',`<div class="mini">Her müşteriye portal için <b>kullanıcı adı ve şifre</b> verin. Müşteri bunlarla girip yalnızca kendi siparişlerini ve cari durumunu görür.<br><b>☁️ Buluta taşı:</b> müşteri kendi telefonundan <b>telefon + şifre</b> ile girer; telefon değişse bile siparişleri/bakiyesi kayıtlı kalır (önce 🎲 ile şifre üret, sonra buluta taşı). Bunun için senin bir kez <b>admin bulut girişi</b> yapmış olman gerekir.</div><input id="pk-ara" placeholder="🔍 müşteri ara" oninput="cizPortalKul(this.value)" style="margin-top:10px"><div id="pk-list" style="margin-top:10px;max-height:60vh;overflow:auto"></div>`);cizPortalKul('')}
-function cizPortalKul(q){const el=$('pk-list');if(!el)return;q=(q||'').trim().toLowerCase();
-  const ms=db.cariler.filter(c=>c.tip==='musteri'&&(!q||(c.ad||'').toLowerCase().includes(q)));
-  el.innerHTML=ms.length?ms.map(m=>`<div class="card" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center"><b>${esc(m.ad)}</b>${m.kullanici?`<span class="tag" style="background:var(--good-s);color:var(--good)">✓ tanımlı</span>`:`<span class="tag">giriş yok</span>`}</div>
-    <div class="g2" style="margin-top:8px"><div><label style="font-size:11px">Kullanıcı adı</label><input value="${esc(m.kullanici||'')}" placeholder="ör. yilmaz" autocapitalize="off" oninput="cariKulSet(${m.id},'kullanici',this.value)" style="margin:2px 0 0"></div><div><label style="font-size:11px">Şifre</label><input value="${esc(m.sifre||'')}" placeholder="${m.sifreH?'•••• (gönderildi)':'şifre'}" oninput="cariKulSet(${m.id},'sifre',this.value)" style="margin:2px 0 0"></div></div>
-    <div style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost sm" style="margin:0" onclick="cariKulUret(${m.id})">🎲 Otomatik oluştur</button>${m.kullanici?`<button class="btn ghost sm" style="margin:0" onclick="cariKulPaylas(${m.id})">📤 Bilgileri Gönder</button>${m.bulutUid?`<span class="tag" style="background:var(--ind-s);color:var(--ind);align-self:center">☁️ bulutta</span>`:`<button class="btn ghost sm" style="margin:0" onclick="cariBulutHesap(${m.id})">☁️ Buluta taşı</button>`}<button class="btn ghost sm danger" style="margin:0;flex:0 0 auto" onclick="cariKulSil(${m.id})">✕</button>`:''}</div></div>`).join(''):'<div class="mini" style="text-align:center;padding:20px">Müşteri bulunamadı</div>';}
+/* v195: giriş bilgisi ile BULUT HESABI ayrı şeylerdir — kullanıcı adı / şifre yalnız işletme cihazlarında geçerlidir (müşterinin telefonunda müşteri
+   listesi yoktur). Müşteri kendi telefonundan ancak bulut hesabıyla (telefon + şifre) girer ve "Bulut Kullanıcıları"nda ancak o zaman görünür. */
+let pkGrup='',pkSecili=new Set();
+function portalKullanicilar(){pkGrup='';pkSecili=new Set();open_('👤 Müşteri Giriş Bilgileri',`<div class="mini">Her müşteriye portal için giriş bilgisi verin. <b>☁️ Bulut hesabı</b> olan müşteri kendi telefonundan <b>telefon + şifre</b> ile girer ve "👥 Bulut Kullanıcıları"nda görünür. Bulut hesabı olmayan giriş bilgisi <b>yalnız işletme cihazlarında</b> çalışır.<br>Yönetici bulut girişiyle <b>🎲 Otomatik oluştur</b> bulut hesabını da açar. Bir gruba ya da seçtiklerinize toplu hesap açmak için kutuları işaretleyin.</div>
+  ${_pkBulutUyari()}
+  <div class="g2" style="margin-top:10px"><input id="pk-ara" placeholder="🔍 müşteri ara" oninput="cizPortalKul(this.value)" style="margin:0"><select id="pk-grup" onchange="pkGrup=this.value;cizPortalKul(($('pk-ara')||{}).value||'')" style="margin:0"><option value="">Bütün gruplar</option>${MUS_GRUP.map(g=>`<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select></div>
+  <div id="pk-toplu" style="margin-top:8px"></div><div id="pk-list" style="margin-top:8px;max-height:56vh;overflow:auto"></div>`);cizPortalKul('')}
+function _pkBulutUyari(){if(typeof bulutBaslat!=='function'||!bulutBaslat())return '<div class="warnbox" style="margin-top:8px">⚠️ Bulut ayarlı değil — verilen giriş bilgileri yalnız işletme cihazlarında çalışır; müşteri kendi telefonundan giremez.</div>';
+  if(!bulutGirisli()||!bulutAdminMi())return `<div class="warnbox" style="margin-top:8px">⚠️ Yönetici bulut girişi yok — bulut hesabı açılamaz; verilen giriş bilgileri yalnız işletme cihazlarında çalışır. <button class="btn ghost sm" style="margin:6px 0 0" onclick="bulutGirisIste('kullanici')">☁️ Bulut girişi yap</button></div>`;return '';}
+function _pkListe(q){q=(q||'').trim().toLowerCase();return db.cariler.filter(c=>c.tip==='musteri'&&(!pkGrup||(c.grup||'')===pkGrup)&&(!q||(c.ad||'').toLowerCase().includes(q)));}
+function pkSec(id,v){if(v)pkSecili.add(id);else pkSecili.delete(id);_pkTopluCiz();}
+function pkHepsiniSec(){_pkListe(($('pk-ara')||{}).value||'').filter(c=>!c.bulutUid).forEach(c=>pkSecili.add(c.id));cizPortalKul(($('pk-ara')||{}).value||'');}
+function pkSecimiTemizle(){pkSecili=new Set();cizPortalKul(($('pk-ara')||{}).value||'');}
+function _pkTopluCiz(){const el=$('pk-toplu');if(!el)return;const bekl=_pkListe(($('pk-ara')||{}).value||'').filter(c=>!c.bulutUid).length;
+  el.innerHTML=`<div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center"><button class="btn ghost sm" style="margin:0" onclick="pkHepsiniSec()">☑️ Listedekileri seç (${bekl} bulutsuz)</button>${pkSecili.size?`<button class="btn ghost sm" style="margin:0" onclick="pkSecimiTemizle()">Seçimi temizle</button><button class="btn g sm" style="margin:0" onclick="musteriTopluHesap()">☁️ Seçilen ${pkSecili.size} müşteriye bulut hesabı aç</button>`:''}</div>`;}
+function cizPortalKul(q){const el=$('pk-list');if(!el)return;
+  const ms=_pkListe(q);
+  el.innerHTML=ms.length?ms.map(m=>`<div class="card" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><label style="display:flex;align-items:center;gap:8px;margin:0;font-size:14px">${m.bulutUid?'':`<input type="checkbox" style="width:auto;margin:0" ${pkSecili.has(m.id)?'checked':''} onchange="pkSec(${+m.id},this.checked)">`}<b>${esc(m.ad)}</b>${m.grup?`<span class="mini">· ${esc(m.grup)}</span>`:''}</label>${m.bulutUid?`<span class="tag" style="background:var(--ind-s);color:var(--ind)">☁️ bulut hesabı</span>`:m.kullanici?`<span class="tag" style="background:var(--warn-s,#fff4e5);color:var(--warn,#b26a00)">yalnız bu cihaz</span>`:`<span class="tag">giriş yok</span>`}</div>
+    ${m.bulutUid?'':`<div class="g2" style="margin-top:8px"><div><label style="font-size:11px">Kullanıcı adı</label><input value="${esc(m.kullanici||'')}" placeholder="ör. yilmaz" autocapitalize="off" oninput="cariKulSet(${+m.id},'kullanici',this.value)" style="margin:2px 0 0"></div><div><label style="font-size:11px">Şifre</label><input value="${esc(m.sifre||'')}" placeholder="${m.sifreH?'•••• (gönderildi)':'şifre'}" oninput="cariKulSet(${+m.id},'sifre',this.value)" style="margin:2px 0 0"></div></div>`}
+    ${(m.tel||'').replace(/\D/g,'').length<10&&!m.bulutUid?'<div class="mini" style="color:var(--bad);margin-top:4px">📵 Telefon yok / eksik — bulut hesabı için cariye telefon ekleyin</div>':''}
+    <div style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap">${m.bulutUid?'':`<button class="btn ghost sm" style="margin:0" onclick="cariKulUret(${+m.id})">🎲 Otomatik oluştur</button>`}${m.kullanici&&m.sifre?`<button class="btn ghost sm" style="margin:0" onclick="cariKulPaylas(${+m.id})">📤 Bilgileri Gönder</button>`:''}${m.kullanici&&!m.bulutUid?`<button class="btn ghost sm" style="margin:0" onclick="cariBulutHesap(${+m.id})">☁️ Bulut hesabı aç</button>`:''}${m.kullanici&&!m.bulutUid?`<button class="btn ghost sm danger" style="margin:0;flex:0 0 auto" onclick="cariKulSil(${+m.id})">✕</button>`:''}</div></div>`).join(''):'<div class="mini" style="text-align:center;padding:20px">Müşteri bulunamadı</div>';
+  _pkTopluCiz();}
 // 🔐 Portal şifresi: SHA-256 özeti (sifreH) ile doğrulanır; düz metin yalnız müşteriye gönderilene kadar tutulur, sonra silinir
 async function sifreOzet(s){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('iq|'+s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return 'djb:'+pinHash(s)}}
-function cariKulSet(id,f,v){const c=cari(id);if(!c)return;c[f]=(v||'').trim();if(f==='sifre'){const s=c.sifre;if(s)sifreOzet(s).then(h=>{if(c.sifre===s){c.sifreH=h;save();}});else{c.sifreH='';}}save()}
-function cariKulUret(id){const c=cari(id);if(!c)return;const tr={'ç':'c','ğ':'g','ı':'i','ö':'o','ş':'s','ü':'u'};
+function cariKulSet(id,f,v){const c=cari(id);if(!c)return;c[f]=(v||'').trim();if(f==='sifre'){const s=c.sifre;if(s)sifreOzet(s).then(h=>{const g=cari(id)||c;if(g.sifre===s){g.sifreH=h;save();}});else{c.sifreH='';}}save()}
+function _kulUret(c){const tr={'ç':'c','ğ':'g','ı':'i','ö':'o','ş':'s','ü':'u'};
   let base=(c.ad||'m').toLowerCase().replace(/[çğıöşü]/g,x=>tr[x]).replace(/[^a-z0-9]/g,'').slice(0,10)||'musteri';
-  // benzersiz kullanıcı adı
-  let kad=base,n=1;while(db.cariler.some(x=>x.id!==id&&(x.kullanici||'').toLowerCase()===kad)){kad=base+(++n)}
-  c.kullanici=kad;c.sifre=(()=>{const A='abcdefghjkmnpqrstuvwxyz23456789';let r='';const b=new Uint8Array(8);try{crypto.getRandomValues(b)}catch(e){for(let i=0;i<8;i++)b[i]=Math.random()*256}for(let i=0;i<8;i++)r+=A[b[i]%A.length];return r})();c.sifreH='';sifreOzet(c.sifre).then(h=>{c.sifreH=h;save();});delete c.portalTok;save();cizPortalKul(($('pk-ara')||{}).value||'');toast('Giriş bilgisi oluşturuldu ✓ — "Bilgileri Gönder" ile ilet')}
+  let kad=c.kullanici||base,n=1;if(!c.kullanici)while(db.cariler.some(x=>x.id!==c.id&&(x.kullanici||'').toLowerCase()===kad)){kad=base+(++n)} /* benzersiz kullanıcı adı */
+  c.kullanici=kad;c.sifre=(()=>{const A='abcdefghjkmnpqrstuvwxyz23456789';let r='';const b=new Uint8Array(8);try{crypto.getRandomValues(b)}catch(e){for(let i=0;i<8;i++)b[i]=Math.random()*256}for(let i=0;i<8;i++)r+=A[b[i]%A.length];return r})();c.sifreH='';const s=c.sifre,id=c.id;sifreOzet(s).then(h=>{const g=cari(id)||c;if(g.sifre===s||!g.sifre){g.sifreH=h;save();}});delete c.portalTok;}
+async function cariKulUret(id){const c=cari(id);if(!c)return;
+  /* bulut hesabının şifresi buradan değiştirilemez — yeni şifre üretmek müşteriye YANLIŞ şifre göndertirdi */
+  if(c.bulutUid)return toast('☁️ Bu müşterinin bulut hesabı var — şifresi buradan değişmez; müşteri mevcut şifresiyle girer');
+  _kulUret(c);save();cizPortalKul(($('pk-ara')||{}).value||'');
+  if(!_bulutHesapAcilabilir())return toast('Giriş bilgisi oluşturuldu — ⚠️ YALNIZ işletme cihazlarında geçerli; müşterinin kendi telefonundan girmesi için yönetici bulut girişiyle "☁️ Bulut hesabı aç"',4200);
+  toast('☁️ Giriş bilgisi oluşturuldu, bulut hesabı açılıyor…');
+  const r=await _musteriBulutHesapAc(c);cizPortalKul(($('pk-ara')||{}).value||'');
+  toast(r.d==='acildi'?'☁️ Bulut hesabı hazır — "📤 Bilgileri Gönder" ile telefon + şifreyi iletin':'⚠️ Giriş bilgisi oluşturuldu ama bulut hesabı AÇILMADI: '+r.m,4200);}
 function cariKulSil(id){const c=cari(id);if(!c)return;askConfirm(esc(c.ad)+' portal girişini silmek istiyor musun?',()=>{c.kullanici='';c.sifre='';c.sifreH='';delete c.portalTok;save();cizPortalKul(($('pk-ara')||{}).value||'');toast('Giriş bilgisi silindi')},'Sil')}
 function cariKulPaylas(id){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2b.4 kurtarma kilidi */const c=cari(id);if(!c||!c.kullanici)return;const url=location.href.split('#')[0]+'#siparis';
   if(!c.sifre)return toast('Şifre daha önce gönderildi ve silindi — "🎲 Otomatik oluştur" ile yeni şifre üretip gönder');
@@ -9499,7 +9533,7 @@ function cariKulPaylas(id){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2
   if(c.sifreH){c.sifre='';save();setTimeout(()=>cizPortalKul(($('pk-ara')||{}).value||''),400);}}
 // ☁️ Patron, atadığı şifreyle müşteri için BULUT hesabı açar — müşteri her cihazdan telefon+şifre ile girer, verisi bulutta kalır.
 // Patron oturumu bozulmasın diye hesap İKİNCİL Firebase uygulamasında oluşturulur.
-// ☁️ Satış/tahsilat sonrası: 'Buluta taşı' ile bulut hesabı olan müşterinin geçmişini+bakiyesini ANINDA güncelle
+// ☁️ Satış/tahsilat sonrası: bulut hesabı olan müşterinin geçmişini+bakiyesini ANINDA güncelle
 /* müşterinin bulut özel belgesi (yalnız o müşteri + yönetici okur — firestore.rules musteri_veri): bakiye, iptal edilmemiş son 20 satış ve
    AÇIK siparişleri (istenen / teslim edilen / ayrılan — kısmi teslim görünür; fiyat ve iç not gönderilmez). Bekleyen siparişler: v184 */
 function musVeriBelge(c){const gecmis=(db.satislar||[]).filter(s=>s.mid===c.id&&s.tip!=='iade'&&!s.iptal).sort((a,b)=>b.tarih-a.tarih).slice(0,20)
@@ -9525,41 +9559,70 @@ async function musVeriGuncelle(cariId){
     const belge=musVeriBelge(c);await Promise.all(uidler.map(u=>_fb.collection('musteri_veri').doc(u).set(belge)));
   }catch(e){console.warn('musVeriGuncelle',e&&e.code);}
 }
-async function cariBulutHesap(id){
-  const c=cari(id); if(!c)return;
-  if(!bulutBaslat())return toast('☁️ Bulut ayarlı değil');
-  if(!bulutGirisli())return bulutGirisIste('kullanici');
-  try{await bulutProfilYukle()}catch(e){}
-  if(!bulutAdminMi())return toast('Bu işlem için yönetici (admin) bulut girişi gerekli');
+function _bulutHesapAcilabilir(){return typeof bulutBaslat==='function'&&bulutBaslat()&&bulutGirisli()&&bulutAdminMi();}
+/* v195: müşteriye bulut hesabı açar ve SONUCU döndürür (sessiz kalmaz). d: acildi | var | bulutyok | girisyok | telyok | sifreyok | kayitli | sinir | yarim | hata.
+   Telefonla daha önce açılmış hesap OTOMATİK bağlanmaz: telefon doğrulanmadığından başkası o numarayla kayıt olmuş olabilir → yönetici "Bulut Kullanıcıları"ndan kontrol eder.
+   Bekleme (await) sırasında buluttan gelen güncelleme db.cariler nesnelerini YENİLERİYLE değiştirebilir → sonuç cariye id ile yeniden bulunarak yazılır
+   (eskiden eski nesneye yazılıyordu: hesap açılıp onaylanıyor ama kartta "bulutta" işareti kayboluyordu). */
+async function _musteriBulutHesapAc(c){
+  if(!c)return {d:'hata',m:'Cari bulunamadı'};
+  if(c.bulutUid)return {d:'var',m:'Zaten bulut hesabı var'};
+  if(typeof bulutBaslat!=='function'||!bulutBaslat())return {d:'bulutyok',m:'Bulut ayarlı değil'};
+  if(!bulutGirisli()||!bulutAdminMi())return {d:'girisyok',m:'Yönetici (admin) bulut girişi gerekli'};
   const tel=(c.tel||'').replace(/\D/g,'');
-  if(tel.length<10)return toast('Bulut hesabı için cari telefonu gerekli — önce cariyi düzenleyip telefon ekle');
+  if(tel.length<10)return {d:'telyok',m:'Cari telefonu yok / eksik (en az 10 hane) — cariyi düzenleyip telefon ekleyin'};
   const pw=c.sifre||'';
-  if(pw.length<6)return toast('Önce "🎲 Otomatik oluştur" ile şifre üret (en az 6 hane), sonra buluta taşı');
-  const authMail=kimlikMail(tel);
-  toast('☁️ Bulut hesabı açılıyor…');
-  const secName='iqb-sec';
-  if(_ortamHatasi(FB_CONFIG))return toast('⛔ '+_ortamHatasi(FB_CONFIG));
-  let sec; try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return toast('Bulut başlatılamadı: '+(e.code||e.message));}
+  if(pw.length<6)return {d:'sifreyok',m:'Şifre yok (gönderilince silinir) — "🎲 Otomatik oluştur" ile yeni şifre üretin'};
+  const ayni=db.cariler.filter(x=>x.id!==c.id&&x.tip==='musteri'&&(x.tel||'').replace(/\D/g,'')===tel).map(x=>x.ad);
+  if(_ortamHatasi(FB_CONFIG))return {d:'hata',m:_ortamHatasi(FB_CONFIG)};
+  const authMail=kimlikMail(tel),secName='iqb-sec';
+  let sec;try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return {d:'hata',m:'Bulut başlatılamadı: '+(e.code||e.message)};}
   let uid=null;
-  try{
-    const cred=await sec.auth().createUserWithEmailAndPassword(authMail,pw);
-    uid=cred.user.uid;
+  try{const cred=await sec.auth().createUserWithEmailAndPassword(authMail,pw);uid=cred.user.uid;
     await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',istenenRol:'musteri',ad:c.ad||'',tel:c.tel||'',onay:false,cariId:0,istenenCari:c.id,girisMail:authMail,olusturma:Date.now()});
-  }catch(e){
-    try{await sec.auth().signOut()}catch(_){}
-    if(e.code==='auth/email-already-in-use')return toast('Bu telefonla zaten bulut hesabı var — müşteri o şifresiyle girsin ya da "👥 Bulut Kullanıcıları"ndan bu cariye bağla.');
-    return toast('Bulut hesabı açılamadı: '+(e.code||e.message));
-  }
+  }catch(e){try{await sec.auth().signOut()}catch(_){}
+    if(e.code==='auth/email-already-in-use')return {d:'kayitli',m:'Bu telefonla zaten bir bulut hesabı var'+(ayni.length?' (aynı telefon: '+ayni.join(', ')+')':'')+' — "👥 Bulut Kullanıcıları"ndan kontrol edip bu cariye bağlayın'};
+    if(e.code==='auth/too-many-requests'||e.code==='auth/quota-exceeded')return {d:'sinir',m:'Bulut kısa sürede çok hesap açılmasını sınırladı — biraz sonra yeniden deneyin'};
+    if(e.code==='auth/network-request-failed')return {d:'hata',m:'İnternet bağlantısı yok'};
+    return {d:'hata',m:'Bulut hesabı açılamadı: '+(e.code||e.message)};}
   try{await sec.auth().signOut()}catch(_){}
   const ok=await bulutKullaniciOnayla(uid,'musteri',c.id);
-  if(!ok)return toast('Hesap açıldı ama onay yazılamadı — "👥 Bulut Kullanıcıları"ndan elle onayla');
-  try{
-    await _fb.collection('musteri_veri').doc(uid).set(musVeriBelge(c));
-  }catch(e){console.warn('musteri_veri',e&&e.code);}
-  c.bulutUid=uid; save();
+  if(!ok)return {d:'yarim',m:'Hesap açıldı ama onay yazılamadı — "👥 Bulut Kullanıcıları"ndan elle onaylayın'};
+  const g=cari(c.id)||c;g.bulutUid=uid;save();
+  try{await _fb.collection('musteri_veri').doc(uid).set(musVeriBelge(cari(c.id)||g));}catch(e){console.warn('musteri_veri',e&&e.code);}
+  return {d:'acildi',m:'Bulut hesabı açıldı'};}
+async function cariBulutHesap(id){const c=cari(id);if(!c)return;
+  if(typeof bulutBaslat==='function'&&bulutBaslat()&&!bulutGirisli())return bulutGirisIste('kullanici');
+  try{await bulutProfilYukle()}catch(e){}
+  toast('☁️ Bulut hesabı açılıyor…');
+  const r=await _musteriBulutHesapAc(c);
   try{cizPortalKul(($('pk-ara')||{}).value||'')}catch(e){}
-  toast('☁️ Bulut hesabı hazır — müşteri TELEFON + şifre ile her cihazdan girebilir');
-}
+  toast(r.d==='acildi'?'☁️ Bulut hesabı hazır — müşteri TELEFON + şifre ile her cihazdan girebilir':'⚠️ '+r.m,r.d==='acildi'?2400:4200);}
+/* toplu: seçilen müşterilere SIRAYLA hesap açar (bulut aynı anda çok hesap açılmasını sınırlar); sonuç müşteri başına listelenir */
+let _pkTopluCalisiyor=false;
+function musteriTopluHesap(){if(_pkTopluCalisiyor)return toast('Toplu hesap açma sürüyor…');
+  const L=[...pkSecili].map(id=>cari(id)).filter(c=>c&&!c.bulutUid);if(!L.length)return toast('Bulut hesabı olmayan müşteri seçin');
+  if(typeof bulutBaslat==='function'&&bulutBaslat()&&!bulutGirisli())return bulutGirisIste('kullanici');
+  const yeni=L.filter(c=>!c.sifre).length;
+  askConfirm(`${L.length} müşteriye bulut hesabı açılsın mı?\n\nŞifresi olmayan ${yeni} müşteriye YENİ şifre üretilir (daha önce gönderilmiş giriş bilgisi değişir). Sonunda her müşteri için sonuç ve "📤 Gönder" düğmesi gösterilir; şifreler otomatik gönderilmez.`,()=>{_musteriTopluHesapCalis(L);},'Hesap Aç');}
+async function _musteriTopluHesapCalis(L){_pkTopluCalisiyor=true;const sonuc=[];
+  try{try{await bulutProfilYukle()}catch(e){}
+    let dur=null;
+    for(let i=0;i<L.length;i++){const c=cari(L[i].id)||L[i]; /* güncel nesne (await sırasında senkron değiştirmiş olabilir) */
+      if(dur){sonuc.push({c:{id:c.id,ad:c.ad},r:dur});continue;}
+      toast(`☁️ Bulut hesabı açılıyor… ${i+1} / ${L.length}`,60000);
+      if(!c.sifre&&(c.tel||'').replace(/\D/g,'').length>=10){_kulUret(c);save();}
+      const r=await _musteriBulutHesapAc(c);sonuc.push({c:{id:c.id,ad:c.ad},r});
+      if(r.d==='girisyok'||r.d==='bulutyok'||r.d==='sinir')dur={d:r.d,m:r.m+' (bu müşteriye denenmedi)'};
+      if(r.d==='acildi')pkSecili.delete(c.id);}
+  }finally{_pkTopluCalisiyor=false;}
+  _pkTopluSonuc(sonuc);}
+function _pkTopluSonuc(sonuc){const ok=sonuc.filter(x=>x.r.d==='acildi').length;
+  open_('☁️ Toplu Bulut Hesabı — Sonuç',`<div class="${ok===sonuc.length?'okbox':'warnbox'}">${ok} / ${sonuc.length} müşteriye bulut hesabı açıldı.${ok<sonuc.length?' Açılmayanların nedeni aşağıda.':''}</div>
+    <div class="mini" style="margin-top:6px">Şifreler otomatik gönderilmedi: her müşteri için "📤 Gönder" ile telefon + şifreyi iletin (gönderince şifre bu cihazdan silinir).</div>
+    ${sonuc.map(({c,r})=>`<div class="card" style="padding:9px 12px;margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${r.d==='acildi'?'✅':'⚠️'} ${esc(c.ad||'')}</b>${r.d==='acildi'&&(cari(c.id)||{}).sifre?`<button class="btn ghost sm" style="margin:0" onclick="cariKulPaylas(${+c.id})">📤 Gönder</button>`:''}</div><div class="mini" style="margin-top:3px">${esc(r.m||'')}</div></div>`).join('')}
+    <button class="btn ghost" style="margin-top:12px" onclick="portalKullanicilar()">← Giriş bilgilerine dön</button>`);
+  toast(ok+' / '+sonuc.length+' bulut hesabı açıldı',2600);}
 // 🔗 Davet linki & QR — rol (+cari) seç, hazır link/QR üret
 let davetGenRol='musteri';
 function bulutDavetLinki(){davetGenRol='musteri';open_('🔗 Davet Linki & QR',`
@@ -9761,8 +9824,9 @@ async function portalBulutKayit(){
   if(pw.length<6)return toast('En az 6 haneli şifre girin');
   // 📞 Telefon eşleştirme: izin listesi yayınlandıysa yalnız kayıtlı müşterilerimiz kayıt olabilir; carisi otomatik bağlanır
   if(rol==='musteri'&&!davetRol){const izin=db.telIzin||{};if(izin&&Object.keys(izin).length){
-    const h=(await sifreOzet('tel|'+telNorm(tel))).slice(0,16);const esCari=izin[h];
-    if(!esCari)return toast('Bu numara kayıtlı müşterimiz değil — sipariş için önce bizimle iletişime geçin.');
+    const h=(await sifreOzet('tel|'+telNorm(tel))).slice(0,16);let esCari=izin[h];
+    if(!esCari&&bulutBaslat()){try{const d=await _fb.collection('magaza').doc(MAGAZA_ID).get();if(d.exists){db.telIzin=(d.data()||{}).telIzin||{};esCari=db.telIzin[h];}}catch(e){}} /* sayfa açıldıktan sonra güncellenmiş olabilir */
+    if(!esCari)return toast('Bu numara müşteri listemizde bulunamadı — bizde kayıtlı telefonunuzu girin. Yeni eklendiyseniz birkaç dakika sonra tekrar deneyin ya da bizi arayın.',5200);
     davetCari=davetCari||esCari;}}
   toast('Hesap oluşturuluyor…');
   // Kimlik = telefon (e-posta opsiyonel); girişte telefonla girecek
