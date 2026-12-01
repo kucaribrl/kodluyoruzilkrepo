@@ -162,7 +162,7 @@ await K('K1', 'Ürün, renk, beden, seri: yeni ürün 2 renk, S-M-L-XL seri, Ana
 });
 
 // ---------------- K2 (v194) ----------------
-const islemSay = () => liste(KOK + '/islemler').length; let K2D = null;
+const islemSay = () => liste(KOK + '/islemler').length; let K2D = null, SK2 = null;
 await K('K2', 'Kırık seri (v194): Merkez 1 seriyi bozar; İLK SATIŞTA 1 M parça satar; kesinleşmiş satışın kırık düzeltmesi TALEP olur, yönetici onaylar; satış düzenleme talebi reddedilir; ekranı atlayan doğrudan yazım kurallarca reddedilir', 'Merkez mağaza, Yönetici', async () => {
   await lokSec(M1, 'L-merkez');
   await adim('Merkez mağaza 1 tam seri Gömlek Siyah\'ı bozar → S, M, L, XL birer parça', async () => { await M1.p.evaluate(() => { const u = urun(9301); const ri = renkObjs(u).findIndex(r => r.ad === 'Siyah'); seriDonustur(9301, ri, 'L-merkez', 1, 'boz'); try { closeM(); } catch (e) {} }); },

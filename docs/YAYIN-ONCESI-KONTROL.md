@@ -161,6 +161,12 @@ NO-GO: bunlardan biri eksikse ya da mutabakatta açıklanamayan bir fark varsa.
   - Kurallar v193 cihazlar açıkken yayınlanırsa: v193 mağaza / depo cihazının aynalı satışa yazımı (depo işareti, sipariş aşaması) reddedilir. Aynasız yazan v193 yönetici cihazının yazımı da reddedilir (koruma sessizce kalkmasın diye).
   - Sonuç: yönetici / ortak olmayan kullanıcı mevcut satışın tutarını ya da kalemlerini değiştiremez; işlem **bütünüyle** reddedilir. v193 ve önceki cihazlar kırık düzeltmesini iki işleme bölen eski yolu kullanır — `enAzSurum` onları kapatır.
 - ☐ Personele anlatıldı: tek parça satışı satış formunda "✂️ Tek parça" ile yapılır. Kesinleşmiş satışın tutar / kalem / ödeme değişikliği mağazada **düzeltme talebi** olur; yönetici Panel → "📝 düzeltme talebi" kartından onaylar ya da reddeder.
+- Davranış özeti (personel için):
+  - Mağaza / depo satışın **yalnız sevkiyat notu, teslim durumu, depo işareti, fotoğrafı** gibi para ve stok etkisi olmayan alanlarını doğrudan düzenler.
+  - Müşteri, tutar, iskonto / vade farkı / KDV / taşıma / ekstra, ödeme, kesik ve kalem değişikliği **talep** olur.
+  - Talepten sonra satış değiştiyse (taksit tahsilatı, başka bir onaylı düzeltme, sevkiyat / teslim / depo durumu), yönetici o talebi onaylayamaz. Uygulama "talepten sonra değişmiş" der; talep reddedilir ve mağaza yeniden ister. Böylece eski veri yeni değişikliğin üzerine yazılmaz.
+- **Bilinen sınırlar:**
+  - Talepler satış kaydının içinde tutulur. Aynı satışa iki cihaz aynı anda talep yazarsa kayıt düzeyinde son yazan kazanır ve taleplerden biri düşebilir; hiçbir para / stok değişmez, yalnız talep yeniden istenir. Kalıcı çözüm ayrı bir talep listesidir.
 - **Bilinen sınır (ücretsiz plan):**
   - Kurallar satış belgesinin JSON içeriğini okuyamaz; belge ile bakiye / stok arasındaki tutarlılığı yalnız ayna alanları üzerinden denetler.
   - Kurcalanmış bir istemciye karşı tam koruma ve aynası olmayan **eski (v194 öncesi)** satış belgelerinin korunması ancak güvenilir sunucu kipinde (Cloud Functions, `yetki.mjs`) sağlanır.

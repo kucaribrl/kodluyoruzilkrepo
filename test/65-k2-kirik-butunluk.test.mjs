@@ -6,7 +6,9 @@
 // K4 yönetici onayı TEK işlem · K5 ret · K6 eski / kurcalanmış istemcinin doğrudan yazımı sunucuda reddedilir (yeniden gönderim de) · K7 iki cihaz aynı son
 // parçayı satar (çevrimdışı) → biri kabul, öteki bütünüyle reddedilir, yetim satış belgesi kalmaz · K8 çevrimdışı tek parça satışı bir kez işlenir ·
 // K9 USD tek parça satışı · K10 her kullanıcı eylemi TEK işlem · K11 iki yönetici aynı talebi onaylar → bir kez · K12 tek parça + bütün tam seriler → kayıt yok ·
-// K13 ilk satıştaki tek parça satırı depo düzeltmesine karışmaz.
+// K13 ilk satıştaki tek parça satırı depo düzeltmesine karışmaz · K14 talepten sonra değişmiş satışta eski talep uygulanmaz · K15 mağazanın para / stok
+// etkisi olmayan düzenlemesi doğrudan kaydedilir · K16 düzenleme 'ilk' işaretini korur · K17 yeniden istenen talep başka cihazda onaylanır ·
+// K18 lokasyonsuz eski satışta bilgi düzenlemesi talepsiz · K19 fotoğraf buluta taşınsa da talep onaylanır.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { bellekSunucu } from '../js/bulut2/bellek-sunucu.mjs';
@@ -202,7 +204,9 @@ await onayla(M); await sakin(); await bekle(600);
   for (const C of [A, A2]) { C.istemci.agAc(); await C.p.evaluate(() => window.__b2Baglanti && window.__b2Baglanti(true)); }
   await sakin(); await bekle(800); await sakin();
   const s = sk('satislar', S3), st = stok(), ops = OPS.slice(n0).filter(o => o.op.tur === 'satisDuzelt');
-  T('K11 çift onay: satış 1 S parça (100 TL), cari YALNIZ BİR KEZ −300, tam seri +1 / S −1 bir kez', +s.tutar === 100 && so(`c|${C1}|bakiye`) === o11.cari - 30000 && st.tam === o11.st.tam && st.S === o11.st.S
+  /* onay: 1 tam seri geri gelir; S tek parçası yoksa 1 seri bozulur (tam −1, her beden +1) ve S −1. Çift uygulamada tam / beden sayıları farklı çıkar */
+  const b11 = o11.st.S > 0 ? { tam: o11.st.tam + 1, S: o11.st.S - 1, M: o11.st.M, L: o11.st.L, XL: o11.st.XL } : { tam: o11.st.tam, S: o11.st.S, M: o11.st.M + 1, L: o11.st.L + 1, XL: o11.st.XL + 1 };
+  T('K11 çift onay: satış 1 S parça (100 TL), cari YALNIZ BİR KEZ −300, stok değişimi tek onayınki kadar', +s.tutar === 100 && so(`c|${C1}|bakiye`) === o11.cari - 30000 && JSON.stringify(st) === JSON.stringify(b11)
     && s.kalemler.filter(k => k.kirik).length === 1 && (s.duzeltmeTalep.find(x => x.id === tid) || {}).durum === 'onaylandi', { tutar: s.tutar, st, o11: o11.st, cari: so(`c|${C1}|bakiye`) - o11.cari });
   T('K11 iki cihazın onay işlemi AYNI kimlikte: biri kabul, öteki "zaten" (ikinci kez uygulanmadı)', ops.length === 2 && ops[0].op.id === ops[1].op.id && ops.filter(o => o.r.sonuc === 'tamam').length === 1, ops.map(o => [o.cihaz, o.op.id, o.r.sonuc]));
   const yerel = await Promise.all([A, A2, M].map(C => C.p.evaluate(() => Math.round((cari(9101).bakiye || 0) * 100))));
@@ -216,15 +220,68 @@ await onayla(M); await sakin(); await bekle(600);
     && JSON.stringify(stok()) === JSON.stringify(st) && so(`c|${C1}|bakiye`) === o12.cari, { t: r.t, ops: opSay() - n0, st: stok() }); }
 
 // ---------- K13: ilk satışta satılan tek parça satırı, sonraki depo kırık düzeltmesine KARIŞMAZ ----------
-{ const st0 = stok(); const kb = ['S', 'M', 'L', 'XL'].find(x => st0[x] > 0); const c0 = so(`c|${C1}|bakiye`);
-  await satis(A, { mid: C1, uid: P, renk: 'Siyah', tam: 1, kirik: { [kb]: 1 }, odemeler: [] }); await onayla(A); const id = await son(A); await sakin();
+let S13; { const st0 = stok(); const kb = ['S', 'M', 'L', 'XL'].find(x => st0[x] > 0); const c0 = so(`c|${C1}|bakiye`);
+  await satis(A, { mid: C1, uid: P, renk: 'Siyah', tam: 1, kirik: { [kb]: 1 }, odemeler: [] }); await onayla(A); const id = await son(A); S13 = id; await sakin();
   const ilkOnce = JSON.stringify((sk('satislar', id).kalemler || []).find(k => k.ilk));
   const db = st0.S > 0 ? 'M' : 'S';
   await A.p.evaluate(([id, b]) => { depoKirikGir(id, 9301, 'Siyah'); $('dk-tam').value = '0'; $('dk-b-' + _depoKirikCtx.bd.indexOf(b)).value = '1'; depoKirikOzet(); depoKirikKaydet(); try { closeM(); } catch (e) {} }, [id, db]);
   await onayla(A); await sakin(); await bekle(300);
-  const s = sk('satislar', id), ilk = s.kalemler.filter(k => k.ilk), dk = s.kalemler.filter(k => k.kirik && !k.ilk);
-  T('K13 ilk satış satırı (' + kb + ') AYNEN kaldı; depo düzeltmesi ayrı satır (' + db + '); tutar 2 parça = 200; cari toplam +200', !!ilkOnce && ilk.length === 1 && JSON.stringify(ilk[0]) === ilkOnce && dk.length === 1
-    && (dk[0].renkler[0].beden || {})[db] === 1 && +s.tutar === 200 && so(`c|${C1}|bakiye`) === c0 + 20000 && !s.kalemler.some(k => !k.kirik && k.mik > 0), { kal: s.kalemler, tutar: s.tutar, cari: so(`c|${C1}|bakiye`) - c0 }); }
+  const s = sk('satislar', id), ilk = s.kalemler.filter(k => k.ilk), dk = s.kalemler.filter(k => k.kirik && !k.ilk), ki = s.kalemler.findIndex(k => k.ilk);
+  T('K13 ilk satış satırı (' + kb + ') AYNEN kaldı ve "toplandı" işaretlenmedi; depo düzeltmesi ayrı satır (' + db + '); tutar 2 parça = 200; cari toplam +200', !!ilkOnce && ilk.length === 1 && JSON.stringify(ilk[0]) === ilkOnce && dk.length === 1
+    && (dk[0].renkler[0].beden || {})[db] === 1 && !(s.depoCheck || {})[ki + '_0'] && +s.tutar === 200 && so(`c|${C1}|bakiye`) === c0 + 20000 && !s.kalemler.some(k => !k.kirik && k.mik > 0), { kal: s.kalemler, depoCheck: s.depoCheck, tutar: s.tutar, cari: so(`c|${C1}|bakiye`) - c0 }); }
+
+// ---------- K14 / K15: mağaza fiyat düzeltmesi TALEP eder; sonra yalnız sevkiyat notunu değiştirir (para / stok yok → doğrudan kaydedilir);
+// yönetici eski talebi onaylamak isterse satış talepten sonra değiştiği için ESKİ VERİ YAZILMAZ ----------
+let S14; { await satis(M, { mid: C1, uid: P, renk: 'Siyah', tam: 1, odemeler: [] }); await onayla(M); S14 = await son(M); await sakin(); }
+{ n0 = opSay(); await M.p.evaluate((id) => { formSatis(0, id); sepet[0].fiyat = 80; cizSepet(); kaydetSatis(); }, S14); await onayla(M); await sakin(); await bekle(300);
+  const s = sk('satislar', S14);
+  T('K14 hazırlık: mağazanın fiyat düzeltmesi talep oldu; satış 400 TL kaldı', +s.tutar === 400 && (s.duzeltmeTalep || []).some(x => x.tip === 'duzenle' && x.durum === 'bekliyor'), { tutar: s.tutar, t: s.duzeltmeTalep }); }
+{ const o15 = { st: stok(), cari: so(`c|${C1}|bakiye`), s: sk('satislar', S14) }; n0 = opSay(); await toastYakala(M);
+  await M.p.evaluate((id) => { formSatis(0, id); $('s-sevk').value = 'Kargo K15'; kaydetSatis(); }, S14); await onayla(M); await sakin(); await bekle(300);
+  const s = sk('satislar', S14), t = await toastlar(M), ops = OPS.slice(n0);
+  T('K15 mağazanın para / stok etkisi olmayan düzenlemesi (sevkiyat notu) kaydedildi: talep YOK, tutar / ödenen / stok / cari aynı; tek işlem, para / stok anahtarı yok, kabul',
+    s.sevkiyat === 'Kargo K15' && +s.tutar === +o15.s.tutar && +s.odenen === +o15.s.odenen && (s.duzeltmeTalep || []).length === (o15.s.duzeltmeTalep || []).length && JSON.stringify(stok()) === JSON.stringify(o15.st)
+    && so(`c|${C1}|bakiye`) === o15.cari && ops.length === 1 && ops[0].op.anahtarlar.length === 0 && ops[0].r.sonuc === 'tamam' && !/yalnız yönetici/.test(t), { sevk: s.sevkiyat, t, ops: ops.map(o => [o.op.tur, o.op.anahtarlar.length, o.r.sonuc]) }); }
+{ await bekle(300); const tid = (sk('satislar', S14).duzeltmeTalep || []).find(x => x.tip === 'duzenle' && x.durum === 'bekliyor').id; const o14 = { st: stok(), cari: so(`c|${C1}|bakiye`) }; n0 = opSay(); await toastYakala(A);
+  await A.p.evaluate(([sid, t]) => duzeltmeTalebiOnayla(sid, t), [S14, tid]); await onayla(A); await sakin(); await bekle(300);
+  const s = sk('satislar', S14), t = await toastlar(A);
+  T('K14 talepten sonra değişmiş satışta eski talep UYGULANMADI ("talepten sonra değişmiş"); tutar 400, sevkiyat korunur, stok / cari aynı, talep bekliyor, işlem yok',
+    /talepten sonra değişmiş/.test(t) && +s.tutar === 400 && s.sevkiyat === 'Kargo K15' && JSON.stringify(stok()) === JSON.stringify(o14.st) && so(`c|${C1}|bakiye`) === o14.cari
+    && (s.duzeltmeTalep.find(x => x.id === tid) || {}).durum === 'bekliyor' && opSay() === n0, { t, tutar: s.tutar, ops: opSay() - n0 }); }
+
+// ---------- K16: yönetici ilk satış tek parçalı satışı düzenler (yalnız sevkiyat) → 'ilk' işareti KORUNUR ----------
+{ await A.p.evaluate((id) => { formSatis(0, id); $('s-sevk').value = 'K16 not'; kaydetSatis(); }, S13); await onayla(A); await sakin(); await bekle(300);
+  const s = sk('satislar', S13);
+  T('K16 yönetici düzenlemesinden sonra ilk satış tek parça satırı hâlâ "ilk" işaretli; tutar 200 aynı', s.sevkiyat === 'K16 not' && s.kalemler.filter(k => k.ilk).length === 1 && +s.tutar === 200, s.kalemler); }
+
+// ---------- K17: eski talep reddedilir; mağaza AYNI düzeltmeyi yeniden ister; yönetici (başka cihaz, senkronlanmış kayıt) onaylar → uygulanır ----------
+{ const t0 = (sk('satislar', S14).duzeltmeTalep || []).find(x => x.tip === 'duzenle' && x.durum === 'bekliyor').id;
+  await A.p.evaluate(([sid, t]) => duzeltmeTalebiReddet(sid, t), [S14, t0]); await onayla(A); await sakin(); await bekle(300);
+  await M.p.evaluate((id) => { formSatis(0, id); sepet[0].fiyat = 80; cizSepet(); kaydetSatis(); }, S14); await onayla(M); await sakin(); await bekle(400);
+  const tid = (sk('satislar', S14).duzeltmeTalep || []).find(x => x.tip === 'duzenle' && x.durum === 'bekliyor')?.id; const o17 = { st: stok(), cari: so(`c|${C1}|bakiye`) }; n0 = opSay();
+  await A.p.evaluate(([sid, t]) => duzeltmeTalebiOnayla(sid, t), [S14, tid]); await onayla(A); await sakin(); await bekle(300);
+  const s = sk('satislar', S14);
+  T('K17 yeni talep başka cihazda onaylandı: seri fiyatı 400 → 80: tutar 400 → 80, cari −320, stok aynı, sevkiyat korunur, talep "onaylandı", TEK işlem (satisDuzelt)', !!tid && +s.tutar === 80 && so(`c|${C1}|bakiye`) === o17.cari - 32000
+    && JSON.stringify(stok()) === JSON.stringify(o17.st) && s.sevkiyat === 'Kargo K15' && (s.duzeltmeTalep.find(x => x.id === tid) || {}).durum === 'onaylandi'
+    && opSay() - n0 === 1 && OPS[n0].op.tur === 'satisDuzelt' && OPS[n0].r.sonuc === 'tamam', { tid, tutar: s.tutar, cari: so(`c|${C1}|bakiye`) - o17.cari, ops: OPS.slice(n0).map(o => [o.op.tur, o.r.sonuc]) }); }
+
+// ---------- K18: lokasyonu yazılmamış ESKİ satış — mağaza yalnız sevkiyat notunu değiştirir → talep açılmaz, kaydedilir ----------
+{ await A.p.evaluate((id) => { const s = db.satislar.find(x => x.id === id); delete s.lokId; b2Etiket({ tur: 'genel', aciklama: 'eski kayıt benzetimi' }); save(); }, S14); await sakin(); await bekle(400);
+  const o18 = sk('satislar', S14); n0 = opSay();
+  await M.p.evaluate((id) => { formSatis(0, id); $('s-sevk').value = 'K18 not'; kaydetSatis(); }, S14); await onayla(M); await sakin(); await bekle(300);
+  const s = sk('satislar', S14);
+  T('K18 lokasyonsuz eski satışta bilgi düzenlemesi talepsiz kaydedildi; lokasyon / tutar / talep sayısı aynı', o18.lokId === undefined && s.sevkiyat === 'K18 not' && s.lokId === undefined && +s.tutar === +o18.tutar
+    && (s.duzeltmeTalep || []).length === (o18.duzeltmeTalep || []).length && opSay() - n0 === 1 && OPS[n0].r.sonuc === 'tamam', { sevk: s.sevkiyat, lok: s.lokId, ops: OPS.slice(n0).map(o => [o.op.tur, o.r.sonuc]) }); }
+
+// ---------- K19: talep ile onay arasında satış fotoğrafı cihazdan buluta taşınır (adres değişir) → talep yine onaylanabilir ----------
+{ await A.p.evaluate((id) => { const s = db.satislar.find(x => x.id === id); s.foto = 'data:image/png;base64,iVBORw0KGgo='; b2Etiket({ tur: 'genel', aciklama: 'foto' }); save(); }, S14); await sakin(); await bekle(400);
+  await M.p.evaluate((id) => { formSatis(0, id); sepet[0].fiyat = 70; cizSepet(); kaydetSatis(); }, S14); await onayla(M); await sakin(); await bekle(400);
+  const tid = (sk('satislar', S14).duzeltmeTalep || []).find(x => x.tip === 'duzenle' && x.durum === 'bekliyor')?.id;
+  await A.p.evaluate((id) => { const s = db.satislar.find(x => x.id === id); s.foto = 'https://ornek.invalid/foto-k19.jpg'; b2Etiket({ tur: 'genel', aciklama: 'foto taşındı' }); save(); }, S14); await sakin(); await bekle(400);
+  const o19 = so(`c|${C1}|bakiye`); n0 = opSay();
+  await A.p.evaluate(([sid, t]) => duzeltmeTalebiOnayla(sid, t), [S14, tid]); await onayla(A); await sakin(); await bekle(300);
+  const s = sk('satislar', S14);
+  T('K19 fotoğraf adresi değişse de talep onaylandı: tutar 80 → 70, cari −10, talep "onaylandı"', !!tid && +s.tutar === 70 && so(`c|${C1}|bakiye`) === o19 - 1000 && (s.duzeltmeTalep.find(x => x.id === tid) || {}).durum === 'onaylandi', { tid, tutar: s.tutar, cari: so(`c|${C1}|bakiye`) - o19 }); }
 
 T('Z sayfa hatası yok', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 await br.close(); srv.close();
