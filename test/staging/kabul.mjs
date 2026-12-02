@@ -491,17 +491,20 @@ await K('K20', 'Gün sonu sayımı (Merkez): TL, USD, EUR nakit ayrı; fark gös
 });
 
 // ---------------- K22 ----------------
-await K('K22', 'Eski sürüm cihaz: enAzSurum 194 iken işlem reddedilir, geri alınır, "Eski işlemler"de görünür; 193\'e dönünce normal', 'Merkez mağaza; bayrak: staging veritabanı (sahip)', async () => {
-  await sakin(); isletmeYaz({ enAzSurum: 194 }); await bekle(4000);
-  await adim('enAzSurum = 194: Merkez mağaza 10 TL nakit tahsilat yapar → sunucu reddeder ("surumEski"), hiçbir bakiye değişmez', async () => { await tah(M1, C_TL, { hesap: H.mTL, borcPB: 'TL', tutar: 10 }); await onayla(M1); await sakin(M1); await bekle(3000); }, () => []);
+await K('K22', 'Eski sürüm cihaz: enAzSurum cihazın sürümünden BÜYÜK iken işlem reddedilir, geri alınır, "Eski işlemler"de görünür; eski değere dönünce normal', 'Merkez mağaza; bayrak: staging veritabanı (sahip)', async () => {
+  /* v198: eşik cihazın KENDİ sürümünün bir üstü (eskiden sabit 194 — cihazlar 194'ü geçince test eskidi); sonunda başlangıç değerine döner */
+  const SURUM = await M1.p.evaluate(() => _uygNo()), ENAZ0 = +((((rest('GET', KOK) || {}).fields || {}).enAzSurum || {}).integerValue || 0);
+  not('cihaz sürümü ' + SURUM + ', başlangıç enAzSurum ' + ENAZ0 + ' → deneme eşiği ' + (SURUM + 1));
+  await sakin(); isletmeYaz({ enAzSurum: SURUM + 1 }); await bekle(4000);
+  await adim('enAzSurum = cihaz sürümü + 1: Merkez mağaza 10 TL nakit tahsilat yapar → sunucu reddeder ("surumEski"), hiçbir bakiye değişmez', async () => { await tah(M1, C_TL, { hesap: H.mTL, borcPB: 'TL', tutar: 10 }); await onayla(M1); await sakin(M1); await bekle(3000); }, () => []);
   const d = await durum(M1), eski = await M1.p.evaluate(() => _b2EskiModelListe().map(x => ({ id: x.id, durum: x.durum || 'bekliyor' })));
   const yerel = await M1.p.evaluate(() => Math.round((cari(9101).bakiye || 0) * 100)), sunucu = ozetHepsi().get(CK(C_TL)) || 0;
   kontrol('red sebebi "surumEski"; işlem cihazda geri alındı (yerel = sunucu) ve "♻️ Eski işlemler" listesinde saklandı', d.k.some(x => /surumEski/.test(x)) && yerel === sunucu && eski.length >= 1, { d, eski, yerel, sunucu });
   const ekran = await M1.p.evaluate(() => { try { eskiIslemEkrani(); } catch (e) { return 'hata:' + e.message; } return (document.getElementById('ov') || {}).innerText || ''; }); await kapat(M1);
   kontrol('"♻️ Eski işlemler" ekranı işlemi gösteriyor', /10/.test(ekran) && ekran.length > 20, ekran.slice(0, 300));
-  isletmeYaz({ enAzSurum: 193 }); await bekle(4000);
+  isletmeYaz({ enAzSurum: ENAZ0 }); await bekle(4000);
   await M1.p.evaluate(() => { _b2.m.durum().kuyruk.filter(x => x.durum === 'reddedildi').forEach(x => _b2.m.vazgec(x.id)); });
-  await adim('enAzSurum = 193\'e geri alındı: aynı tahsilat yeniden yapılır → normal işlenir', async () => { await tah(M1, C_TL, { hesap: H.mTL, borcPB: 'TL', tutar: 10 }); await onayla(M1); }, () => [[HK(H.mTL), MONEY(10)], [CK(C_TL), -MONEY(10)]]);
+  await adim('enAzSurum başlangıç değerine geri alındı: aynı tahsilat yeniden yapılır → normal işlenir', async () => { await tah(M1, C_TL, { hesap: H.mTL, borcPB: 'TL', tutar: 10 }); await onayla(M1); }, () => [[HK(H.mTL), MONEY(10)], [CK(C_TL), -MONEY(10)]]);
 });
 
 // ---------------- K21 ----------------
