@@ -129,6 +129,45 @@ Her test turundan önce veri sıfırlanır (bölüm 5) ve gün başında yöneti
 ## 6b. Staging test düzeneği (v194)
 `test/staging/` — K1–K22'yi staging'de gerçek ekranlarla çalıştıran, beklenenleri bağımsız defterde hesaplayan betik; canlı koruma (`koruma.mjs`) ve yedek / geri yükleme (`yedek.mjs`). Parola / anahtar depoda yoktur (hesaplar `staging/test-hesaplari.local.md`, yetki `FIREBASE_TOKEN`). Çalıştırma: `test/staging/OKU.md`. Testler staging verisine yazar: önce yedek, sonra geri yükleme.
 
+## 6c. Staging sonuç kaydı — v198, K20 doğrulaması (2026-12-02)
+Staging sitesi: `iq-basics-staging.web.app`, `APP_SURUM 2026.07.24-198` / `iqbasics-v198` (siteden okundu). Canlı projeye istek: 0. Ücretli işlem / deploy yok.
+
+**Hazırlık**
+- Test hesapları dosyası (`staging/test-hesaplari.local.md`) önceki oturumla kaybolmuştu. Sahibin onayıyla staging'deki 8 test hesabının (yönetici, ortak, Merkez / Bölge mağaza, depocu,
+  fason takipçi, Portal Müşteri 1 / 2) **yalnız şifresi** yenilendi (rol, onay, lokasyon, cari bağı değişmedi; her hesapla giriş denendi). Yeni şifreler yalnız git dışı yerel dosyada.
+- Yedek: 85 belge; yedek ↔ staging karşılaştırması 0 fark.
+- `test/staging/kabul.mjs` için `node_modules/playwright` global kurulumdan bağlandı (git dışı).
+
+**Çalıştırma:** `node test/staging/kabul.mjs K20` (S0, Y, K1–K16, K18, K19, K17, K20, SON). Sonuç **117 PASS, 1 FAIL**.
+
+| Bölüm | Sonuç | Bölüm | Sonuç | Bölüm | Sonuç |
+|---|---|---|---|---|---|
+| S0 | 8/8 | K6 | 2/2 | K13 | 9/9 |
+| Y | 5/5 | K7 | 3/3 | K14 | 5/5 |
+| K1 | 4/4 | K8 | 1/1 | K15 | 3/3 |
+| K2 | 13/13 | K9 | 3/3 | K16 | 7/7 |
+| K3 | 5/5 | K10 | 3/3 | K18 | 3/3 |
+| K4 | 7/7 | K11 | 6/6 | K19 | 4/4 |
+| K5 | 3/3 | K12 | 2/2 | K17 | **9/10** |
+| K20 | **3/3** | SON | 9/9 (37 stok / cari / kasa anahtarı bağımsız defterle aynı) | | |
+
+**K20 (Merkez gün sonu) — GEÇTİ**
+- Beklenen nakit (uygulama `gunSonuHesap`): TL 510, USD 21, EUR 0. Bağımsız defter (o gün Merkez nakit kasalarına giren / çıkan): TL 510, USD 21, EUR 0 — birebir aynı.
+  v196 öncesi staging'de aynı tabloda uygulama TL 490 / USD 0 buluyordu; düzeltme gerçek ortamda doğrulandı.
+- Para birimleri ayrı: kayıtta `beklenen` = `{nakitTL: 510, nakitUSD: 21, nakitEUR: 0, pos: 500, havale: 0, cek: 0}`; POS (500) nakde karışmadı. Ekranda Nakit ₺ / Dolar / Euro ayrı satırda.
+- 1 USD eksik sayım: kayıt `sayim = {nakitTL: 510, nakitUSD: 20, nakitEUR: 0}`, `fark = −40`. Fark TL karşılığıdır: `gsFarkTL` → (20 − 21) × `pbKur('USD')`.
+  Kullanılan kur, işletmede kayıtlı `kurUSD` = 40 (staging `ayar/kurUSD`, test boyunca değişmedi) → −40 TL doğru. Ekran metni (koddan, `gsFark`; bu turda ekranda ayrıca okunmadı): dolar satırı "$1 eksik", toplam "40 TL eksik".
+- Not (hata değil, bilgi): fark, gün sonu kaydedildiği andaki **kayıtlı** kurla hesaplanır; o gün işlemlerde elle girilen kurlar (41, 42) kullanılmaz ve kayıtta kur
+  saklanmaz. Kayıtlı kur güncellenmezse (staging'de `kurTarih` = 0) TL karşılığı eski kurla çıkar.
+
+**K17 — 1 kontrol başarısız (K20'yi etkilemez)**
+- Başarısız: "portal siparişi yöneticiye düştükten sonra 30 sn içinde Portal Müşteri 1'in carisine (9104) bağlandı" → bağlanmadı (`mid 0`).
+- Sonuç yine doğru: onay anındaki taze kontrol ("Müşteri hesabı doğrulanıyor…") satışı 9104'e yazdı (200 TL, TL, Merkez); bekleyen sipariş de 9104'te; Portal Müşteri 2 göremedi.
+- Etkisi: onaydan önce yönetici listesinde sipariş carisiz görünür. Önceki tam çalıştırmada (K11 düzeltmesi, 129 PASS) bu kontrol geçmişti → zamanlamaya bağlı olabilir; ayrıca incelenmeli.
+
+**Geri yükleme:** `yedek.mjs geriyukle` → 140 silme, 19 yazma; ardından başlangıç yedeğiyle karşılaştırma **0 fark** (eklenen 0, silinen 0, değişen 0).
+Çalıştırılmayanlar: K22, K21 (bu tur yalnız K20'ye kadar); K21 M3 Cloud Functions ister (Spark'ta yok).
+
 ## 7. Dosyalar
 - `staging/paketle.mjs` — dağıtım paketi (deploy etmez).
 - `staging/staging-firebase.ornek.json` — doldurulacak şablon.
