@@ -305,7 +305,8 @@ await K('K11', 'Çek: 1 000 TL çek (30 gün); dövizli çek kendi para birimind
   kontrol('çek portföyde: 1 000 TL, TL', c1.length === 1 && (c1[0].pb || 'TL') === 'TL', c1.map(c => ({ tutar: c.tutar, pb: c.pb, vade: c.vade })));
   await adim('Merkez, Deneme Müşteri USD: 1 seri Gömlek Siyah = 10 USD, tamamı USD çek (60 gün)', async () => { await satis(M1, { mid: C_USD, pb: 'USD', kalemler: [{ uid: U_G, renk: 'Siyah', adet: 1 }], odemeler: [{ tur: 'Çek', tutar: 10, pb: 'USD', vade: vade(60) }] }); await onayla(M1); SK11 = await sonSatis(M1); },
     () => [[SK(U_G, R.gSiyah, 'L-merkez'), -ADET(1)]]);
-  const cu = await bekleK(async () => { const x = skHepsi('cekler').filter(c => c.cariId === C_USD && +c.satisId === +SK11); return x.length ? x : null; }, 30000) || []; CEK11U = cu[0];
+  /* Uygulama açık çeke satış numarası yazmaz; bağ satışın ödeme satırındaki _cekId'dir (iptalde çeke satisId eklenir). */
+  const cu = await bekleK(async () => { const s = SK11 && sk('satislar', SK11); const ids = ((s && s.odemeler) || []).filter(l => l && l.tur === 'Çek' && l._cekId).map(l => l._cekId); const x = ids.map(id => sk('cekler', id)).filter(c => c && c.cariId === C_USD); return x.length ? x : null; }, 30000) || []; CEK11U = cu[0];
   kontrol('dövizli çek portföyde KENDİ para biriminde: 10 USD', cu.length === 1 && cu[0].pb === 'USD' && +cu[0].tutar === 10, cu.map(c => ({ tutar: c.tutar, pb: c.pb })));
   await adim('yönetici bu çekli satışı İPTAL eder → stok +1 seri', async () => { await bekleK(() => A.p.evaluate((id) => !!db.satislar.find(s => s.id === id), SK11)); await A.p.evaluate((id) => silSatis(id), SK11); await onayla(A); }, () => [[SK(U_G, R.gSiyah, 'L-merkez'), ADET(1)]]);
   const c2 = CEK11U && await bekleK(async () => { const x = sk('cekler', CEK11U.id); return x && x.durum === 'iptal' ? x : null; }, 30000) || (CEK11U && sk('cekler', CEK11U.id)), s2 = SK11 && sk('satislar', SK11);
