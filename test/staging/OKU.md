@@ -37,3 +37,21 @@ node test/staging/yedek.mjs geriyukle "$Y"                          # test veris
 | SON | Sunucudaki bütün stok / cari / kasa anahtarları = başlangıç + bağımsız defter; canlıya istek 0; sayfa hatası yok |
 
 Sonuçlar `$IQ_STAGING_CIKTI/kabul/kabul-sonuc.json` dosyasına yazılır (her kontrol: ad, sonuç, sapma ayrıntısı; her adım: beklenen ve gerçekleşen değişim).
+
+## K17'ye özel kısa doğrulama — `k17.mjs` (v199)
+Staging sitesine **deploy etmeden** depodaki uygulamayı doğrular: `staging/paketle.mjs` ile staging paketi (ORTAM_ZORLA = staging, canlı kimlik reddedilir)
+geçici klasörde üretilir ve yalnız bu makinede `127.0.0.1` üzerinde sunulur; staging'in herkese açık web ayarı staging sitesinden okunur. Yalnız 3 hesap
+(Yönetici, Portal Müşteri 1 / 2). Staging verisine yazar → önce yedek, sonra geri yükleme (yukarıdaki `yedek.mjs` adımları).
+```bash
+IQ_STAGING_CIKTI=$(mktemp -d) node test/staging/k17.mjs          # IQ_K17_SIPARIS=5 (varsayılan): Portal Müşteri 1'in sipariş sayısı
+```
+| Kontrol | İçerik |
+|---|---|
+| Bağlantı | 3 hesap yerel uygulamadan staging'e; sürüm = depodaki `APP_SURUM`; yönetici Portal ekranında değil (orada eşleme yeniden denenir) |
+| Her sipariş | Yönetici cihazının hatırladığı eşleme silinir → hesap her siparişte AĞDAN okunur (hatanın yolu). Onay ÖNCESİ yönetici cihazında cari 9104, Firestore `k_bekleyenPortal` kaydında 9104; 25 ms aralıklı geçmişte 9104'ten geri dönüş yok (eski yankı eşlemeyi silmez) |
+| Onay | Bir sipariş onaylanır: Merkez Tişört Beyaz −1, 9104 cari +100 TL, başka değer değişmez (bağımsız hesap); tek satış 9104 / 100 TL / TL / Merkez / portal; kalan siparişler 9104'te bekler |
+| Gizlilik | Portal Müşteri 2, Müşteri 1'in sipariş / bekleyen / satış / bakiye kayıtlarını okuyamaz |
+| Son | Bütün stok / cari / kasa = başlangıç + defter; kuyruk boş; canlıya istek 0; sayfa hatası yok |
+
+Yönetici girişi yerel adresten reddedilirse (alan adı / referer kısıtı) test **hiçbir şey yazmadan** `DUR` ile çıkar (çıkış 3); güvenlik ayarı değiştirilmez.
+Sonuç: `$IQ_STAGING_CIKTI/k17/k17-sonuc.json` (her sipariş: eşleme süresi, yerel / bulut cari, mid geçmişi).

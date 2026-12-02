@@ -168,6 +168,33 @@ Staging sitesi: `iq-basics-staging.web.app`, `APP_SURUM 2026.07.24-198` / `iqbas
 **Geri yükleme:** `yedek.mjs geriyukle` → 140 silme, 19 yazma; ardından başlangıç yedeğiyle karşılaştırma **0 fark** (eklenen 0, silinen 0, değişen 0).
 Çalıştırılmayanlar: K22, K21 (bu tur yalnız K20'ye kadar); K21 M3 Cloud Functions ister (Spark'ta yok).
 
+## 6d. Staging sonuç kaydı — v199, K17 doğrulaması (2026-12-02)
+Düzeltme: v199 `portalCariCoz` (commit 0dac39d) — onay öncesi cari eşlemesi kaydediliyor (eskiden yalnız bellekte kalıp ilk yazımın yankısıyla siliniyordu).
+**Staging sitesine deploy YOK** (sitede v198 duruyor): `test/staging/k17.mjs` depodaki v199'u `staging/paketle.mjs` ile staging paketi yapıp yalnız bu makinede
+`127.0.0.1` üzerinde sundu; uygulama gerçek staging Firestore / Auth'a bağlandı (yerel adresten giriş kabul edildi). Hesaplar: Yönetici, Portal Müşteri 1 / 2. Canlıya istek: 0.
+
+**Sonuç: 15 PASS, 0 FAIL**
+- Yedek: 85 belge, staging ile 0 fark; K20 turunun başlangıç yedeğiyle birebir aynı.
+- 5 sipariş (Portal Müşteri 1, her biri 1 Tişört Beyaz). Her siparişten önce yönetici cihazının hatırladığı eşleme silindi → hesap her seferinde **ağdan** okundu (hatanın yolu).
+
+| Sipariş | Eşleme süresi | Onay öncesi yerel | Onay öncesi Firestore (`k_bekleyenPortal`) | Cari geçmişi (25 ms) |
+|---|---|---|---|---|
+| 1 | 304 ms | 9104 | 9104 | 0 → 9104 |
+| 2 | 908 ms | 9104 | 9104 | 0 → 9104 |
+| 3 | 908 ms | 9104 | 9104 | 0 → 9104 |
+| 4 | 910 ms | 9104 | 9104 | 0 → 9104 |
+| 5 | 303 ms | 9104 | 9104 | 0 → 9104 |
+
+- Eski yankılar geldikten sonra hiçbir siparişte 9104'ten geri dönüş yok (v198'de staging'de sipariş 30 sn carisiz kalmıştı).
+- Onay (sipariş 1): Merkez Tişört Beyaz −1 adet, 9104 cari +100 TL; başka hiçbir stok / cari / kasa değeri değişmedi (bağımsız hesap). Tek satış: 9104, 100 TL, TL, Merkez, portal.
+  Onaylanmayan 4 sipariş 9104'e bağlı bekliyor. Bütün değerler = başlangıç + bağımsız defter; yönetici kuyruğu boş; sayfa hatası yok.
+- Portal Müşteri 2: Müşteri 1'in sipariş / bekleyen / satış / bakiye kayıtlarını okuyamadı (izin reddi); ekranında Müşteri 1'e ait bir şey yok.
+- Düzenek notları: ilk denemede katalog yayınlanmadığı için müşteri sepeti stok 0 sanıp kırptı (test kurulum eksiği; yönetici artık kabul testindeki gibi
+  önce `bulutYayinla()` yapar). İkinci denemede 2–5. siparişler hatırlanan eşlemeyle anında bağlandı (ağ yolu denenmedi) → test her siparişte eşlemeyi
+  silecek şekilde düzeltildi; yukarıdaki tablo bu üçüncü çalıştırmadır. Her denemeden sonra staging yedekten geri yüklendi.
+
+**Geri yükleme:** `yedek.mjs geriyukle` → 27 silme, 3 yazma; ardından başlangıç yedeğiyle ayrı karşılaştırma **0 fark** (eklenen 0, silinen 0, değişen 0).
+
 ## 7. Dosyalar
 - `staging/paketle.mjs` — dağıtım paketi (deploy etmez).
 - `staging/staging-firebase.ornek.json` — doldurulacak şablon.
