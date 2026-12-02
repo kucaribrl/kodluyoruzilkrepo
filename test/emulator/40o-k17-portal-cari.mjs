@@ -255,6 +255,28 @@ const MA = null;
   T('P6 onaylı ÇALIŞAN hesabının müşteri adına siparişi engellenmedi: eski yoldan müşteri B\'ye (9002) satış', !!bp && s && s.mid === 9002 && o1.sat === o0.sat + 1 && !/onaylanamaz/.test(t), { bp, s, o0, o1, t });
   await kapat(M); }
 
+// P7 — v199 (staging K17, 2026-12-02): hesap okuması Bulut 2 yazımının yankısından ÖNCE dönerse eşleme yalnız bellekte kalıyordu (save yok) →
+// ilk yazımın (mid 0) yankısı eşlemeyi siliyordu. Okuma, gerçek emülatör belgesi önceden alınıp ANINDA döndürülerek bu sıraya zorlanır.
+{ const M = await (async () => { const c = await baglam(); await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth, P.storage]); const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate(() => localStorage.clear()); await h.close();
+    const p = await c.newPage(); await p.goto(U + '/#siparis'); await p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof bulutSiparisGonder === 'function' && bulutMusteriMod, null, { timeout: 20000 });
+    await p.evaluate(async ([e, s]) => { await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); }, [KUL.musA.e, SIFRE]); return { ctx: c, p }; })();
+  const ekran = await A.p.evaluate(() => { go('panel'); return cur; }); /* portal ekranı AÇIK DEĞİL (orada eşleme yeniden denenir, hatayı gizlerdi) */
+  const hazir = await A.p.evaluate(async (uid) => { delete _kulCariCache[uid]; delete _kulDogru[uid];
+    const D = Object.getPrototypeOf(_fb.collection('kullanicilar').doc(uid)); const get0 = D.get; const snap = await get0.call(_fb.collection('kullanicilar').doc(uid));
+    window.__p7 = { D, get0, say: 0 }; D.get = function () { if (this.path === 'kullanicilar/' + uid) { window.__p7.say++; return Promise.resolve(snap); } return get0.apply(this, arguments); };
+    return snap.exists && +snap.data().cariId; }, KUL.musA.uid);
+  const o0 = await ozetA(A); await siparisYaz(M, 'Sentetik Müşteri A', '5550000001', 1); const bp = await bekleBP(KUL.musA.uid);
+  await sakin(A); await bekle(1500);
+  const yerel = await A.p.evaluate((id) => { const o = db.bekleyenPortal.find(x => x.id === id); return { mid: o && o.mid, okuma: window.__p7.say }; }, bp && bp.id);
+  const r = bp ? await istek(P.firestore, `${KOK}/k_bekleyenPortal/${bp.id}`) : { s: 0 };
+  const sunucu = r.s === 200 ? JSON.parse((JSON.parse(r.b).fields.j || {}).stringValue || '{}').mid : null;
+  await A.p.evaluate(() => { window.__p7.D.get = window.__p7.get0; });
+  T('P7 hesap okuması yankıdan ÖNCE dönse de onay öncesi eşleme KALICI: yerelde 9001 (yankılar geldikten sonra), bulut kaydında 9001', ekran !== 'portal' && hazir === 9001 && !!bp && yerel.okuma >= 1 && yerel.mid === 9001 && sunucu === 9001, { ekran, hazir, bp, yerel, sunucu, s: r.s });
+  await A.p.evaluate(() => { window.__t = []; }); await A.p.evaluate((id) => portalOnay(id), bp && bp.id); await bekle(1500); await onaylaA(); await sakin(A);
+  const s = await A.p.evaluate(() => { const x = db.satislar.slice(-1)[0]; return x && { mid: x.mid, tutar: x.tutar, kaynak: x.kaynak }; }), o1 = await ozetA(A);
+  T('P7 onaydan sonra satış yine hesabın KENDİ carisine (9001) 100; yeni cari yok', s && s.mid === 9001 && +s.tutar === 100 && o1.cari === o0.cari && o1.sat === o0.sat + 1, { s, o0, o1, t: await toastlar(A) });
+  await kapat(M); }
+
 T('P9 sayfa hatası yok', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 await kapat(A);
 
