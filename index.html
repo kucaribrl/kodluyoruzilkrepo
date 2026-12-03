@@ -698,7 +698,7 @@ const CANLI_DOMEN={
   satis:['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'],
   cek:['cekler'],
   uretim:['isemirleri','maliyetler','uretimPlan'],
-  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','cldName','cldPreset','waOtoMod','durakSablon'],
+  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','kurTarihUSD','kurTarihEUR','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','cldName','cldPreset','waOtoMod','durakSablon'],
   yonetim:['rolAyar'] // rol izin matrisi — yalnız admin/ortak yazar (firestore.rules), personel okur
 };
 // Rol → hangi alanları OKUR / YAZAR (veri seviyesinde sınır; arayüz gizlemesiyle birlikte)
@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-199'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-200'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -7304,14 +7304,20 @@ function gunSonuHesap(gun,lokId){
 function gunSonuAc(gun,lokId){_gsGun=gun||gunGun0(Date.now());_gsLok=lokId||(lokListe().length>1?aktifLok:'hepsi');gunSonuCiz();}
 function gunSonuCiz(){
   const g=gunSonuHesap(_gsGun,_gsLok);g.kayit=(db.gunSonu||[]).find(x=>x.gun===_gsGun&&(x.key||'hepsi')===_gsLok)||null;
+  /* v200: GEÇMİŞ güne ait kayıt DONUK açılır — sayım, beklenen, fark ve kur kaydedildiği andaki değerlerdir (sonradan yapılan iptal / düzeltme /
+     geriye tarihli işlem ve bugünkü kur kaydı değiştirmez; yeniden hesaplanmaz). Bugünün kaydı ve kaydı olmayan gün CANLI hesaplanır. */
+  const kay=g.kayit&&_gsGun<gunGun0(Date.now())?g.kayit:null;
+  const kz=kay&&kay.kurZaman||{},ku=kay?(kay.kur&&+kay.kur.USD>0?{USD:+kay.kur.USD,EUR:+kay.kur.EUR||0,t:{USD:+kz.USD||0,EUR:+kz.EUR||0}}:null):_gsKurSimdi();
+  const KN=kay?(kay.beklenen||{nakitTL:+kay.beklenenNakit||0}):g.kn,SAY=kay?(kay.sayim||(kay.sayilanNakit!=null?{nakitTL:kay.sayilanNakit}:{})):(g.kayit&&g.kayit.sayim)||{};
   const dd=new Date(_gsGun).toLocaleDateString('tr-TR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
-  const kur=+db.kurUSD||0,kurE=+db.kurEUR||0,cokLok=lokListe().length>1;
+  const kur=ku?ku.USD:0,kurE=ku?ku.EUR:0,cokLok=lokListe().length>1;
   const satir=(ic,ad,v,extra='')=>v>0?`<div class="kv"><span class="k">${ic} ${ad}${extra}</span><span class="v">${TL(v)}</span></div>`:'';
   let h=`<div class="g2"><div><label>Gün</label><input type="date" id="gs-tar" value="${_isoTar(_gsGun)}" onchange="_gsGun=gunGun0(+new Date(this.value+'T12:00:00'));gunSonuCiz()"></div>
     ${cokLok?`<div><label>Mağaza</label><select id="gs-lok" onchange="_gsLok=this.value;gunSonuCiz()"><option value="hepsi" ${_gsLok==='hepsi'?'selected':''}>🏬 Tümü</option>${lokListe().map(l=>`<option value="${l.id}" ${_gsLok===l.id?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select></div>`:'<div></div>'}</div>
     <div class="mini" style="margin-top:6px">${esc(dd)}${g.lf?' · '+esc(lokAd(g.lf)):' · tüm mağazalar'}</div>
     <div class="total" style="margin-top:10px"><div><div class="l">Satış (${g.sat.length})</div><div class="v">${TL(g.satTop)}</div></div><div style="text-align:right"><div class="l">Tahsil Edilen</div><div class="v pos">${TL(g.odenenTop)}</div></div></div>
-    <div class="sec">💰 Tahsilat Dökümü · ödeme tipi</div><div class="card" style="padding:4px 13px">
+    ${kay?`<div class="infobox" id="gs-donuk" style="margin-top:10px">🔒 <b>Kayıtlı gün sonu</b> (${esc(_gsZaman(kay.tarih))}). Sayım, beklenen ve fark kaydedildiği andaki değerlerdir; sonradan yapılan işlemler bu kaydı değiştirmez. Geçmiş günün kaydı değiştirilemez.</div>`:''}
+    <div class="sec">💰 Tahsilat Dökümü · ödeme tipi${kay?' <span class="mini" style="text-transform:none;font-weight:600">— bugünkü kayıtlardan (sonradan yapılan iptal / düzeltme yansır)</span>':''}</div><div class="card" style="padding:4px 13px">
       ${satir('💵','Nakit',g.tip['Nakit']||0)}
       ${satir('💳','Kredi Kartı (POS)',g.tip['Kredi Kartı']||0)}
       ${satir('🏦','Havale / EFT',g.tip['Havale']||0)}
@@ -7323,36 +7329,68 @@ function gunSonuCiz(){
       ${g.veresiye>0?`<div class="kv" style="border-top:1px solid var(--ln)"><span class="k">🧾 Veresiye (açık · ödenmeyen)</span><span class="v" style="color:var(--warn)">${TL(g.veresiye)}</span></div>`:''}
       ${g.kesikTop>0?`<div class="kv"><span class="k">✂️ Kesik (müşteri kırdı)</span><span class="v" style="color:var(--bad)">${TL(g.kesikTop)}</span></div>`:''}
     </div>
-    <div class="sec">🧮 Gün Sonu Sayımı <span class="mini" style="text-transform:none;font-weight:600">— elindekini her kalem için ayrı gir (boş bıraktığın sayılmaz)</span></div>
-    <div class="card" style="padding:6px 13px">${GS_KANAL.map(k=>{const r=(g.kayit&&g.kayit.sayim&&g.kayit.sayim[k.k]!=null)?g.kayit.sayim[k.k]:'';return `<div style="padding:8px 0;border-bottom:1px solid var(--ln)">
-      <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-weight:700;font-size:13.5px">${k.ic} ${k.ad}</span><span class="mini">beklenen <b>${gsPara(g.kn[k.k],k.pb)}</b></span></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><input id="gs-${k.k}" type="number" inputmode="decimal" placeholder="${k.ph}" value="${r}" oninput="gsFark()" style="flex:1;margin:0"><span class="mini" style="width:16px">${k.pb==='USD'?'$':k.pb==='EUR'?'€':'₺'}</span></div>
+    <div class="sec">🧮 Gün Sonu Sayımı <span class="mini" style="text-transform:none;font-weight:600">— ${kay?'kaydedilen sayım':'elindekini her kalem için ayrı gir (boş bıraktığın sayılmaz)'}</span></div>
+    <div class="card" style="padding:6px 13px">${GS_KANAL.map(k=>{const r=SAY[k.k]!=null?SAY[k.k]:'';return `<div style="padding:8px 0;border-bottom:1px solid var(--ln)">
+      <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-weight:700;font-size:13.5px">${k.ic} ${k.ad}</span><span class="mini">beklenen <b>${KN[k.k]!=null?gsPara(KN[k.k],k.pb):'—'}</b></span></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><input id="gs-${k.k}" type="number" inputmode="decimal" placeholder="${kay?'sayılmadı':k.ph}" value="${r}" oninput="gsFark()" style="flex:1;margin:0"${kay?' disabled':''}><span class="mini" style="width:16px">${k.pb==='USD'?'$':k.pb==='EUR'?'€':'₺'}</span></div>
       <div id="gsf-${k.k}" class="mini" style="margin-top:4px"></div></div>`;}).join('')}
       <div id="gs-fark" style="margin-top:10px;font-weight:800"></div>
-      <div class="mini" style="margin-top:6px">${g.kasaKaynak==='hareket'?'💵 Nakit beklenen = bu mağazanın nakit kasalarına bugün giren − çıkan (her para birimi kendi kasasında; satış, tahsilat, kapora, gider, transfer, bozdurma, iade ve iptal dahil).':'💵 Nakit ₺ beklenen = TL nakit satış + nakit tahsilat − gider'+(g.iadeNakit?' − nakit iade':'')+' (bu mağazada nakit kasa tanımlı değil — tahmin).'} 💳 POS'u günün <b>slip / Z raporu</b> toplamıyla, 🏷️ çeki cüzdandaki çeklerle karşılaştır.</div>
+      ${_gsKurHtml(kay,ku)}
+      <div class="mini" style="margin-top:6px">${kay?'💵 Beklenen tutarlar kaydedildiği andaki hesaptır.':g.kasaKaynak==='hareket'?'💵 Nakit beklenen = bu mağazanın nakit kasalarına bugün giren − çıkan (her para birimi kendi kasasında; satış, tahsilat, kapora, gider, transfer, bozdurma, iade ve iptal dahil).':'💵 Nakit ₺ beklenen = TL nakit satış + nakit tahsilat − gider'+(g.iadeNakit?' − nakit iade':'')+' (bu mağazada nakit kasa tanımlı değil — tahmin).'} 💳 POS'u günün <b>slip / Z raporu</b> toplamıyla, 🏷️ çeki cüzdandaki çeklerle karşılaştır.</div>
     </div>
-    <button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>${_finansYonetici()&&bulut2Aktif()?`<button class="btn ghost" style="margin-top:8px" onclick="gunSonuMutabakatAc(${_gsLok==='hepsi'?'aktifLok':"'"+jsq(_gsLok)+"'"})">🧮 Mağaza mutabakatı (kasa · cari · POS · çek · stok)</button>`:''}`;
+    ${kay?'':'<button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>'}${_finansYonetici()&&bulut2Aktif()?`<button class="btn ghost" style="margin-top:8px" onclick="gunSonuMutabakatAc(${_gsLok==='hepsi'?'aktifLok':"'"+jsq(_gsLok)+"'"})">🧮 Mağaza mutabakatı (kasa · cari · POS · çek · stok)</button>`:''}`;
   const ge=(db.gunSonu||[]).filter(x=>x.tip!=='kapanis'&&(x.key||'hepsi')===_gsLok).sort((a,b)=>b.gun-a.gun).slice(0,6);
   if(ge.length)h+=`<div class="sec">Son Gün Sonu Kayıtları</div><div class="card" style="padding:4px 13px">`+ge.map(x=>`<div class="kv" onclick="_gsGun=${x.gun};gunSonuCiz()" style="cursor:pointer"><span class="k">${new Date(x.gun).toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'2-digit'})}</span><span class="v ${Math.abs(x.fark)<1?'pos':x.fark<0?'neg':''}">${x.fark>0?'+':''}${TL(x.fark)} ${Math.abs(x.fark)<1?'✓':x.fark<0?'eksik':'fazla'}</span></div>`).join('')+`</div>`;
   open_('🧾 Gün Sonu Kasa',h);
-  window._gsBekNakit=g.beklenenNakit;window._gsKn=g.kn;gsFark();
+  window._gsBekNakit=g.beklenenNakit;window._gsKn=KN;window._gsKayit=kay;window._gsKur=ku;gsFark();
 }
+/* v200: gün sonu farkında kullanılan kur — ekranın açıldığı andaki kayıtlı dolar / euro kuru ve HER BİRİNİN son başarılı güncelleme zamanı
+   (kurZamani; bilinmiyorsa 0). Ekran ne gösterdiyse kayda o yazılır. Kur yoksa (0) çarpan 1'dir (eski davranış) ve kayda da 1 yazılır. */
+function _gsKurSimdi(){return {USD:+pbKur('USD')||1,EUR:+pbKur('EUR')||1,t:{USD:kurZamani('USD'),EUR:kurZamani('EUR')}};}
+const GS_PB=[['USD','$','Dolar'],['EUR','€','Euro']];
+function _gsZaman(t){return t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'bilinmiyor';}
+function _gsSure(ms){const dk=Math.max(0,Math.round(ms/60000));return dk<60?dk+' dk':dk<2880?Math.round(dk/60)+' saat':Math.round(dk/1440)+' gün';}
+function _gsKurSayi(v){return (+v||0).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:4});}
+function _gsKurHtml(kay,ku){
+  if(kay&&!ku)return `<div class="infobox" id="gs-kur" style="margin-top:8px">💱 Bu eski kayıtta kullanılan <b>kur saklanmamış</b>. Toplam fark kaydedildiği gibi gösterilir; geçmiş kur tahmin edilmez.</div>`;
+  if(kay)return `<div class="infobox" id="gs-kur" style="margin-top:8px">💱 Bu kayıtta kullanılan kur:`+GS_PB.map(([pb,sem])=>{const t=ku.t[pb];
+      return `<div id="gs-kur-${pb}" style="margin-top:4px">${sem} <b>${_gsKurSayi(ku[pb])}</b> — kurun son güncellenme zamanı: <b>${esc(_gsZaman(t))}</b>${!t?' (kayıt anında bilinmiyordu)':kurEski(t,kay.tarih)?` (kayıt anında ${_gsSure(kay.tarih-t)} eskiydi)`:''}</div>`;}).join('')+`</div>`;
+  const eski=GS_PB.filter(([pb])=>kurEski(ku.t[pb]));
+  return `<div class="infobox" id="gs-kur" style="margin-top:8px${eski.length?';border-color:var(--warn)':''}">💱 Döviz farkı TL'ye bu kurlarla çevrilir (son başarılı kur güncellemesi):`+GS_PB.map(([pb,sem])=>{const t=ku.t[pb],e=kurEski(t);
+      return `<div id="gs-kur-${pb}" style="margin-top:4px">${sem} <b>${_gsKurSayi(ku[pb])}</b> — <b>${esc(_gsZaman(t))}</b>${t?' ('+_gsSure(Date.now()-t)+' önce)':''}${e?` <span style="color:var(--warn);font-weight:700">⚠️ ${t?'3 saatten eski':'zamanı bilinmiyor'}</span>`:''}</div>`;}).join('')+`
+    ${eski.length?`<div id="gs-kur-uyari" style="margin-top:6px;color:var(--warn);font-weight:700">⚠️ ${eski.map(x=>x[2]).join(' ve ')} kuru güncel değil. Fark bu kurla hesaplanır; istersen yenile.</div>`:''}
+    <button class="btn ghost" style="margin-top:6px" onclick="gsKurYenile()">🔄 Kuru yenile</button><div id="gs-kur-durum" class="mini" style="margin-top:4px"></div></div>`;
+}
+/* kuru yenile: alınan kurla ekran yeniden çizilir (girilen sayımlar korunur); alınamayan para birimi / tamamen başarısızlık açıkça söylenir,
+   kaydetme engellenmez */
+async function gsKurYenile(){const d=$('gs-kur-durum');if(d)d.textContent='Kur alınıyor…';let ok=false;try{ok=await kurCek();}catch(e){ok=false;}
+  if(!$('gs-kur'))return;
+  if(ok){const say=gsOku();gunSonuCiz();GS_KANAL.forEach(k=>{const e=$('gs-'+k.k);if(e&&!e.disabled)e.value=say[k.k]!=null?say[k.k]:'';});gsFark();
+    const eksik=GS_PB.filter(([pb])=>!ok[pb]).map(x=>x[2]);
+    if(!eksik.length){toast('Güncel kur alındı ✓');return;}
+    const d3=$('gs-kur-durum');if(d3)d3.innerHTML=`<b style="color:var(--bad)">❌ ${eksik.join(' ve ')} kuru güncellenemedi</b> — eski ${eksik.join(' / ')} kuru ve zamanı kullanılır; günü yine kaydedebilirsin.`;
+    toast('⚠️ '+eksik.join(' ve ')+' kuru alınamadı');return;}
+  const d2=$('gs-kur-durum');if(d2)d2.innerHTML='<b style="color:var(--bad)">❌ Kur güncellenemedi</b> (internet ya da kur servisi yanıt vermedi). Fark yukarıdaki kayıtlı kurla hesaplanır; günü yine kaydedebilirsin. Kuru Ayarlar › Kur\'dan elle de girebilirsin.';
+  toast('⚠️ Kur güncellenemedi — kayıtlı kurla devam');}
 const GS_KANAL=[{k:'nakitTL',ic:'💵',ad:'Nakit ₺',pb:'TL',ph:'kasadaki TL'},{k:'nakitUSD',ic:'💵',ad:'Nakit Dolar',pb:'USD',ph:'kasadaki $'},{k:'nakitEUR',ic:'💶',ad:'Nakit Euro',pb:'EUR',ph:'kasadaki €'},
   {k:'pos',ic:'💳',ad:'POS / Kredi Kartı (slip)',pb:'TL',ph:'slip / Z raporu toplamı'},{k:'havale',ic:'🏦',ad:'Havale / EFT',pb:'TL',ph:'bankaya gelen'},{k:'cek',ic:'🏷️',ad:'Çek',pb:'TL',ph:'alınan çeklerin toplamı'}];
 function gsPara(v,pb){v=+v||0;return pb==='USD'?'$'+v.toLocaleString('tr-TR',{maximumFractionDigits:2}):pb==='EUR'?'€'+v.toLocaleString('tr-TR',{maximumFractionDigits:2}):TL(v);}
 function gsOku(){const o={};GS_KANAL.forEach(k=>{const el=$('gs-'+k.k);if(el&&el.value!=='')o[k.k]=+el.value||0;});return o;}
-function gsFarkTL(say,kn){let t=0;Object.keys(say).forEach(k=>{const kk=GS_KANAL.find(x=>x.k===k);t+=(say[k]-(+kn[k]||0))*(kk?pbKur(kk.pb)||1:1);});return t;}
-function gsFark(){const kn=window._gsKn||{};const say=gsOku();
+function gsFarkTL(say,kn,ku){let t=0;Object.keys(say).forEach(k=>{const kk=GS_KANAL.find(x=>x.k===k);t+=(say[k]-(+kn[k]||0))*(kk&&kk.pb!=='TL'?(+ku[kk.pb]||1):1);});return t;}
+function gsFark(){const kn=window._gsKn||{},kay=window._gsKayit||null;const say=gsOku();
   GS_KANAL.forEach(k=>{const el=$('gsf-'+k.k);if(!el)return;if(say[k.k]==null){el.innerHTML='';return;}const f=say[k.k]-(+kn[k.k]||0);
     el.innerHTML=Math.abs(f)<(k.pb==='TL'?1:0.01)?'<b style="color:var(--good)">✓ tutuyor</b>':f<0?`<b style="color:var(--bad)">⚠️ ${gsPara(-f,k.pb)} eksik</b>`:`<b style="color:var(--thr)">▲ ${gsPara(f,k.pb)} fazla</b>`;});
   const el=$('gs-fark');if(!el)return;if(!Object.keys(say).length){el.innerHTML='';return;}
-  const f=gsFarkTL(say,kn);el.innerHTML=Math.abs(f)<1?'<span style="color:var(--good)">✓ Sayılanların hepsi tutuyor</span>':f<0?`<span style="color:var(--bad)">⚠️ Toplam ${TL(-f)} eksik</span>`:`<span style="color:var(--thr)">▲ Toplam ${TL(f)} fazla</span>`;
+  if(kay&&kay.fark==null){el.innerHTML='<span>Bu kayıtta toplam fark saklanmamış.</span>';return;}
+  const f=kay?+kay.fark||0:gsFarkTL(say,kn,window._gsKur||_gsKurSimdi());el.innerHTML=Math.abs(f)<1?'<span style="color:var(--good)">✓ Sayılanların hepsi tutuyor</span>':f<0?`<span style="color:var(--bad)">⚠️ Toplam ${TL(-f)} eksik</span>`:`<span style="color:var(--thr)">▲ Toplam ${TL(f)} fazla</span>`;
 }
-function gunSonuKaydet(){const say=gsOku();if(!Object.keys(say).length)return toast('Önce saydığın tutarları gir (en az bir kalem)');const kn=window._gsKn||{};
+function gunSonuKaydet(){if(window._gsKayit)return toast('Geçmiş günün kaydı değiştirilemez');
+  const say=gsOku();if(!Object.keys(say).length)return toast('Önce saydığın tutarları gir (en az bir kalem)');const kn=window._gsKn||{},ku=window._gsKur||_gsKurSimdi();
   db.gunSonu=db.gunSonu||[];const key=_gsLok;
   let r=db.gunSonu.find(x=>x.gun===_gsGun&&(x.key||'hepsi')===key);
-  const fark=+gsFarkTL(say,kn).toFixed(2);
-  const rec={id:r?r.id:nid('gs'),gun:_gsGun,key,lokId:key==='hepsi'?null:key,sayim:say,beklenen:{...kn},sayilanNakit:say.nakitTL!=null?say.nakitTL:null,beklenenNakit:+kn.nakitTL||0,fark,tarih:Date.now()};
+  const fark=+gsFarkTL(say,kn,ku).toFixed(2);
+  const rec={id:r?r.id:nid('gs'),gun:_gsGun,key,lokId:key==='hepsi'?null:key,sayim:say,beklenen:{...kn},sayilanNakit:say.nakitTL!=null?say.nakitTL:null,beklenenNakit:+kn.nakitTL||0,fark,
+    kur:{USD:ku.USD,EUR:ku.EUR},kurZaman:{USD:ku.t.USD||0,EUR:ku.t.EUR||0},tarih:Date.now()};
   if(r)Object.assign(r,rec);else db.gunSonu.push(rec);
   save();closeM();toast(Math.abs(fark)<1?'✓ Gün kapandı — hepsi tutuyor':(fark<0?'Gün kaydedildi — ⚠️ toplam eksik '+TL(-fark):'Gün kaydedildi — toplam fazla '+TL(fark)));
   if(bulut2Aktif()&&_finansYonetici())gunSonuKapanisAl(key==='hepsi'?null:key,true); /* v192: yönetici günü kaydedince mutabakat için kapanış görüntüsü */
@@ -11108,19 +11146,29 @@ function formFirma(){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2b.4 ku
 function firmaLogoSec(input){const f=input.files&&input.files[0];if(!f)return;resizeImg(f,d=>{db.firmaLogo=d;save();closeM();formFirma()},400,0.85)}
 function kaydetFirma(){db.firma=$('f-ad').value.trim()||db.firma;db.firmaSlogan=$('f-slo').value.trim();db.firmaAdres=$('f-adr').value.trim();db.firmaTel=$('f-tel').value.trim();db.firmaWp=$('f-wp').value.trim();db.firmaTelegram=($('f-tg')?.value||'').trim();db.firmaSite=($('f-site')?.value||'').trim();db.satici=$('f-sat').value.trim();save();closeM();render();toast('Firma bilgileri kaydedildi ✓')}
 function formKur(){open_('Günün Kuru',`<button class="btn g" style="margin-top:0" onclick="kurGuncelle()">🔄 Otomatik Güncel Kuru Al</button>${db.kurTarih?`<div class="mini" style="text-align:center;margin-top:8px">Son güncelleme: ${kurYas()}</div>`:''}<div class="mini" style="text-align:center;margin:10px 0 4px">— veya elle gir —</div><div class="g2"><div><label>USD ($)</label><input id="k-usd" type="number" step="0.01" value="${db.kurUSD}"></div><div><label>EUR (€)</label><input id="k-eur" type="number" step="0.01" value="${db.kurEUR}"></div></div><div class="infobox">Dolar-endeksli ürünlerin TL fiyatı bu kura göre hesaplanır.</div><button class="btn" onclick="kaydetKur()">Elle Kaydet</button>`)}
-function kaydetKur(){db.kurUSD=+$('k-usd').value||db.kurUSD;db.kurEUR=+$('k-eur').value||db.kurEUR;db.kurTarih=Date.now();save();closeM();render();toast('Kur güncellendi ✓')}
-async function kurCek(){
-  const upd=(usd,eur)=>{if(usd>0){db.kurUSD=+usd.toFixed(2);if(eur>0)db.kurEUR=+eur.toFixed(2);db.kurTarih=Date.now();save();return true}return false};
-  try{const r=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'});const d=await r.json();
-    if(d&&d.rates&&d.rates.TRY)return upd(d.rates.TRY, d.rates.EUR?d.rates.TRY/d.rates.EUR:0);}catch(e){}
-  try{const r=await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json',{cache:'no-store'});const d=await r.json();
-    if(d&&d.usd&&d.usd.try)return upd(+d.usd.try, d.usd.eur?(+d.usd.try)/(+d.usd.eur):0);}catch(e){}
-  return false;
+/* v200: kurun PARA BİRİMİ BAŞINA son başarılı güncelleme zamanı: db.kurTarihUSD / db.kurTarihEUR. Yalnız o para biriminin kuru gerçekten
+   alındığında / elle girildiğinde yazılır. Alan yoksa (v200 öncesi veri) zaman BİLİNMİYOR (0) sayılır — ortak db.kurTarih tahmin için kullanılmaz.
+   db.kurTarih (eski cihazlar, kurOtomatik, kur şeridi) eskisi gibi DOLAR kuru güncellenince yazılır. */
+function kurZamani(pb){return +db['kurTarih'+pb]||0;}
+function kurEski(t,simdi){return !t||(simdi||Date.now())-t>3*3600000;}
+/* açılışta otomatik güncelleme kararı: para birimi zamanı bilinmiyorsa eski davranış (ortak db.kurTarih) — yalnız bu KARAR için, gösterim için değil */
+function kurOtoGuncellensinMi(){return ['USD','EUR'].some(pb=>kurEski(kurZamani(pb)||+db.kurTarih||0));}
+function kaydetKur(){const t=Date.now(),u=+$('k-usd').value,e=+$('k-eur').value;if(!(u>0)&&!(e>0))return toast('Geçerli bir kur gir');
+  if(u>0){db.kurUSD=u;db.kurTarihUSD=t;db.kurTarih=t;}if(e>0){db.kurEUR=e;db.kurTarihEUR=t;}save();closeM();render();toast('Kur güncellendi ✓')}
+/* sonuç: false (hiçbiri alınamadı) ya da {USD, EUR} (hangisi alındı). Bir kaynak yalnız doları verirse euro için sonraki kaynak denenir. */
+async function kurCek(){const t=Date.now(),al={USD:false,EUR:false};
+  const yaz=(pb,v)=>{v=+v;if(al[pb]||!(v>0)||!isFinite(v))return;db['kur'+pb]=+v.toFixed(2);db['kurTarih'+pb]=t;al[pb]=true;};
+  const kaynaklar=[async()=>{const r=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'});const d=await r.json();const tr=d&&d.rates&&+d.rates.TRY;
+      if(tr>0){yaz('USD',tr);if(+d.rates.EUR>0)yaz('EUR',tr/(+d.rates.EUR));}},
+    async()=>{const r=await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json',{cache:'no-store'});const d=await r.json();const tr=d&&d.usd&&+d.usd.try;
+      if(tr>0){yaz('USD',tr);if(+d.usd.eur>0)yaz('EUR',tr/(+d.usd.eur));}}];
+  for(const k of kaynaklar){if(al.USD&&al.EUR)break;try{await k();}catch(e){}}
+  if(!al.USD&&!al.EUR)return false;if(al.USD)db.kurTarih=t;save();return al;
 }
 async function kurGuncelle(){
   toast('Kur alınıyor...');
   const ok=await kurCek();
-  if(ok){render();toast('Güncel kur alındı ✓ $'+db.kurUSD.toFixed(2))}
+  if(ok){render();toast(ok.USD&&ok.EUR?'Güncel kur alındı ✓ $'+db.kurUSD.toFixed(2):ok.USD?'Dolar kuru alındı ✓ — Euro alınamadı (eski Euro kuru duruyor)':'Euro kuru alındı ✓ — Dolar alınamadı (eski Dolar kuru duruyor)')}
   else{toast('Otomatik alınamadı — elle girebilirsin');formKur()}
 }
 function kurYas(){if(!db.kurTarih)return '';const dk=Math.round((Date.now()-db.kurTarih)/60000);return dk<1?'az önce':dk<60?dk+' dk önce':Math.round(dk/60)+' saat önce'}
@@ -11194,8 +11242,8 @@ function _ekranToparla(){try{
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(_ekranToparla,80);});
 window.addEventListener('pageshow',()=>setTimeout(_ekranToparla,80));
 window.addEventListener('focus',()=>setTimeout(_ekranToparla,120));
-// açılışta kur eskiyse (yok veya 3 saatten eski) sessizce güncelle
-if(!db.kurTarih || Date.now()-db.kurTarih > 3*3600000){
+// açılışta dolar ya da euro kuru eskiyse (zamanı bilinmiyor ya da 3 saatten eski) sessizce güncelle
+if(kurOtoGuncellensinMi()){
   kurCek().then(ok=>{if(ok&&cur==='panel')render()});
 }
 window.addEventListener('error',e=>{console.log('APPERR:',e.message)});
