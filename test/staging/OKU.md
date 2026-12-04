@@ -55,3 +55,21 @@ IQ_STAGING_CIKTI=$(mktemp -d) node test/staging/k17.mjs          # IQ_K17_SIPARI
 
 Yönetici girişi yerel adresten reddedilirse (alan adı / referer kısıtı) test **hiçbir şey yazmadan** `DUR` ile çıkar (çıkış 3); güvenlik ayarı değiştirilmez.
 Sonuç: `$IQ_STAGING_CIKTI/k17/k17-sonuc.json` (her sipariş: eşleme süresi, yerel / bulut cari, mid geçmişi).
+
+## Gün sonu kuru — `k20-kur.mjs` (v200)
+Staging sitesine **deploy etmeden** depodaki uygulamayı doğrular (`k17.mjs` gibi yerel staging paketi). Cihazlar: A ve D = Yönetici (iki ayrı oturum),
+B = Merkez mağaza (depodaki sürüm); C = Yönetici, staging sitesinde yayında olan **eski sürüm**. Kur servisinin yanıtlarını test verir ya da engeller.
+Staging verisine yazar → önce yedek, sonra geri yükleme (yukarıdaki `yedek.mjs` adımları).
+```bash
+IQ_STAGING_CIKTI=$(mktemp -d) node test/staging/k20-kur.mjs
+```
+| Aşama | İçerik |
+|---|---|
+| 1 | Eski veri: para birimi zamanı yok → "zamanı bilinmiyor" + uyarı; açılış kuru değiştirmez |
+| 2–5 | Kısmi güncelleme (yalnız dolar / yalnız euro), iki cihaz arası korunma, eşzamanlı güncelleme — öbür para biriminin değeri ve zamanı ezilmez |
+| 6 | Gün sonu kaydı: fark, kur, para birimi zamanları bağımsız defterle aynı; A ve D'de kayıt sunucuyla alan alan aynı (alan sırasından bağımsız). Mağaza (B) kaydı almaz, doğrudan okuması reddedilir |
+| 8 | Eski sürüm cihaz kuru değiştirir → depodaki sürüm bu kuru eski zamanla "güncel" göstermemeli |
+| 7 | Saat 1 gün ileri: o günün satışı iptal + kur değişir → kayıt bit bit aynı; A ve D'de kilitli görünüm kayıttaki değerler |
+| SON | Kuyruk boş; canlıya istek 0; sayfa hatası yok |
+
+Sonuç: `$IQ_STAGING_CIKTI/k20kur/k20kur-sonuc.json`. Son sonuç kaydı: `docs/STAGING.md` bölüm 6e.

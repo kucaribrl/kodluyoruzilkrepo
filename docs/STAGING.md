@@ -195,6 +195,41 @@ Düzeltme: v199 `portalCariCoz` (commit 0dac39d) — onay öncesi cari eşlemesi
 
 **Geri yükleme:** `yedek.mjs geriyukle` → 27 silme, 3 yazma; ardından başlangıç yedeğiyle ayrı karşılaştırma **0 fark** (eklenen 0, silinen 0, değişen 0).
 
+## 6e. Staging sonuç kaydı — v200, K20-KUR doğrulaması (2026-12-04)
+Doğrulanan: v200 (commit 6a70751) — gün sonu kaydı kullanılan kuru ve para birimi başına son güncelleme zamanını saklar; kısmi kur güncellemesi
+öbür para birimine dokunmaz; 3 saatlik uyarı para birimi başına; geçmiş gün kayıtlı değerlerle kilitli açılır.
+**Staging sitesine deploy YOK** (sitede v198 duruyor): `test/staging/k20-kur.mjs` depodaki v200'ü `staging/paketle.mjs` ile staging paketi yapıp yalnız bu
+makinede `127.0.0.1` üzerinde sundu. Cihazlar: A ve D = Yönetici (iki ayrı oturum, v200), B = Merkez mağaza (v200), C = Yönetici (staging sitesindeki
+**eski sürüm v198**). Kur servisi yanıtları testten (sabit değer ya da engel); sonuç gerçek kura bağlı değil. Canlıya istek: 0.
+Yalnız Yönetici ve Merkez mağaza test hesaplarının staging parolaları yenilendi (parolalar depoda / raporda yok).
+
+**Sonuç (son çalıştırma): 37 PASS, 2 FAIL** — iki FAIL gerçek bir v200 açığı (aşağıda, aşama 8); v201'de düzeltilecek.
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Eski veri | Para birimi zamanı yok → iki cihazda "zamanı bilinmiyor" + uyarı; açılış kuru değiştirmedi — PASS |
+| 2 Kısmi güncelleme | Servis yalnız dolar (41) → "Euro kuru güncellenemedi"; euro (45) ve euro zamanı değişmedi — PASS |
+| 3 İki cihaz | B dolar kurunu ve zamanını aynen aldı; euro "bilinmiyor" — PASS |
+| 4 Ters yön | B elle yalnız euro (46) → dolar, dolar zamanı ve ortak zaman ezilmedi — PASS |
+| 5 Eşzamanlı | A dolar 42 (servis), B euro 47 (elle) aynı anda → dört değer de korundu, iki cihaz aynı — PASS |
+| 6 Gün sonu kaydı | Fark +42, kur {USD 42, EUR 47}, zamanlar ayrı; D'de ve A'da kayıt sunucuyla alan alan aynı — PASS |
+| 6 Güvenlik | Merkez mağaza (B) gün sonu kaydını almadı, kasa ekranı yetkisi yok, doğrudan okuma `permission-denied` — PASS (beklenen davranış) |
+| 8 Eski sürüm cihaz | C (v198) dolar 40 / euro 48 yazdı; v200 aldı — PASS. **v200 bu kurları eski damgayla "1 dk önce" gösterdi — 2 FAIL** |
+| 7 Geçmiş gün | Saat 1 gün ileri; kartlı satış iptal, kur 43: kayıt bit bit aynı; A ve D'de kilitli görünüm ₺100 / POS 300 / +42 / $42 / €47 — PASS |
+| SON | Dört cihazda bekleyen / reddedilen işlem yok; canlıya istek 0; sayfa hatası yok — PASS |
+
+- **Gerçek açık (aşama 8):** eski sürüm para birimi zamanlarını bilmez, yalnız ortak `kurTarih`'i günceller. v200, eski cihazın yazdığı kuru (40 / 48)
+  aşama 5'teki **başka bir değere ait** para birimi zamanıyla "güncel" gösterdi; uyarı ve otomatik yenileme çalışmadı. Ekip içinde eski sürümde cihaz
+  kaldıkça ve o cihaz kur girdikçe olur. Düzeltme v201 için planlanıyor (risk analizi ayrı); `enAzSurum` değiştirilmedi.
+- **Düzenek notları (ilk çalıştırma 30 PASS / 5 FAIL):** 3 FAIL test betiğindendi, uygulamadan değil — (1) kayıt karşılaştırması alan sırasına
+  bakıyordu (sunucu alanları sıralı saklar), artık sıradan bağımsız; (2–3) mağaza cihazından gün sonu kaydı bekleniyordu, oysa mağaza rolü kasa bölümünü
+  güvenlik kuralı gereği okuyamaz (v200 öncesinden beri) → artık bu engel doğrulanıyor, iki cihaz görünümü ikinci Yönetici oturumuyla (D) ölçülüyor.
+  İkinci çalıştırmada betik girişte uygulamanın personel girişindeki "ekran rolü" adımını atladığı için mağaza cihazı kasa yetkisi var sandı
+  (`kabul.mjs` ile aynı adım eklendi). Her çalıştırmadan önce yedek alındı, sonra geri yüklendi.
+
+**Geri yükleme:** her çalıştırmadan sonra `yedek.mjs geriyukle` (20 silme, 6 yazma) → **0 fark**; ilk başlangıç yedeğiyle (85 belge) ayrı karşılaştırma da
+**0 fark** (eklenen 0, silinen 0, değişen 0).
+
 ## 7. Dosyalar
 - `staging/paketle.mjs` — dağıtım paketi (deploy etmez).
 - `staging/staging-firebase.ornek.json` — doldurulacak şablon.
