@@ -34,7 +34,8 @@ telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır
 - **Firestore → Rules** → bu depodaki **`firestore.rules`** içeriğini yapıştır → **Publish**
 
 ### 3) Proje anahtarı
-- Zaten `index.html` içindeki `FB_CONFIG` dolu (iq-basics). Başka projede kullanacaksan
+- v193: bağlantı bilgileri `index.html` başındaki `FB_ORTAMLAR` içinde (canlı `iq-basics` + staging). Canlı adres her zaman canlı projeyi kullanır;
+  staging (test) ortamı için `docs/STAGING.md`. Zaten `FB_ORTAMLAR.canli` dolu (iq-basics). Başka projede kullanacaksan
   ⚙️ **Project settings → Your apps → Web** bilgileriyle değiştir. (Bu bilgiler gizli değildir.)
 
 ### 4) Kendini yönetici yap (tek seferlik)
