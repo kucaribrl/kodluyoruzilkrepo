@@ -82,7 +82,7 @@ Finansal / güvenlik testlerini veya test sonucunun güvenilirliğini etkileyen 
 4. Push: görev yetkisine göre (yukarıda). Canlı yayın her zaman ayrı onay; sonra hangi sürümün yayında olduğunu söyle.
 
 ## Testler (ayrıntılı kurallar: `test/OKU.md` "Test yazma ve çalıştırma kuralları")
-- Tam takım: `node test/calistir.mjs` (paralel; CI ile aynı değerlendirme) · CI gibi sıralı: `--sira` · seçili: `node test/calistir.mjs 68 29`.
+- Tam takım: `node test/calistir.mjs` (paralel; GitHub CI aynı çalıştırıcıyı `--ci` ile kullanır) · sıralı: `--sira` · seçili: `node test/calistir.mjs 68 29`.
 - Test 29 BİLİNÇLİ KIRMIZI: yalnız kesin imzasıyla kabul (çalıştırıcı ve CI denetler). Genel hata muafiyeti YOK; başka her FAIL raporlanır.
 - **Başarısızlık raporu:** başarısız olanları (dosya + test adı + hata) bildir; önceden var olanla yeni değişiklikten
   kaynaklananı AYIR (şüphede değişikliği geri alıp aynı testi temiz kodda çalıştır).
