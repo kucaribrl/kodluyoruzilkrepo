@@ -1,0 +1,30 @@
+# DURUM — kısa not (en fazla 40 satır)
+Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .claude/hooks/oturum-basla.mjs`). Bu dosya yalnız önemli bir şey değişince güncellenir.
+
+- Çalışma dalı: `claude/busy-einstein-wxx9a9` (yayın dalı `claude/textile-wholesale-app-4zqrky` ve `main`e kendiliğinden dokunulmaz)
+- Çalışma düzeni: kullanıcı görevleri sohbette doğrudan verir; değişiklik → ilgili testler → kısa sonuç (CLAUDE.md "Çalışma düzeni").
+- Staging işlemleri KAPALI (staging verisi ve kuralları v202 testi öncesindeki hâlinde; değiştirilmedi).
+
+## Test durumu
+- Tam takım: yalnız test 29 BİLİNÇLİ KIRMIZI (kesin imza; test 31 T40 doğrular). Başka FAIL = gerçek hata.
+- Yerel: `node test/calistir.mjs` (paralel, ~5 dk) · seçili: `node test/calistir.mjs 68 70` · sıralı: `--sira`.
+- GitHub CI: her dal push'unda aynı çalıştırıcı `--ci` ile, paralel (3 kol), ~5 dk.
+
+## Tamamlanan (son görevler)
+- v200: gün sonu kaydında kullanılan kur + para birimi başına zaman; geçmiş gün kayıtlı değerlerle kilitli.
+- v201: kur zamanı kur değerine bağlı damga (`kurDamgaUSD/EUR`); eski sürüm cihazın yazdığı kur güncel görünmez.
+- v202: gerekçeli gün sonu değişikliği + yalnız eklenebilir geçmiş (`js/gunsonu-gecmis.mjs`; Firestore `isletme/{iid}/gunSonuGuncel` + `gunSonuGecmis`,
+  kurallar `firestore.rules` ve `firestore.v2.rules` v202 bloğu, ikisinde aynı). Yerel tam takım + emülatör (gerçek kurallar) + GitHub CI başarılı.
+- Paralel test çalıştırıcı ve paralel GitHub CI; test 30 / 38 sabit sürüm numarası yok.
+- Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
+
+## Bekleyen
+- Canlıya alma: `docs/CANLIYA-ALMA-v202.md` (canlı = yayın dalı v171; önce eski bulut düzeniyle v202, Bulut 2 geçişi ayrı iş).
+- v202 kuralları HİÇBİR ortamda yayınlı değil. v202 canlıya alınmadan önce canlıda yayındaki kural dosyasının v202 hâli yayınlanmalı
+  (kullanıcı Console'da); yoksa bulut kullanan cihazlarda gün sonu kaydı taslakta bekler (veri kaybolmaz).
+- `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
+
+## Ortam notları
+- Emülatör testleri (CI dışı): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs` (araçlar depo dışında).
+- Staging betikleri `test/staging/` duruyor ama kullanılmıyor; hesaplar `staging/test-hesaplari.local.md` (git'e girmez). Parola / anahtar hiçbir belgeye yazılmaz.
+- `node_modules/playwright` yoksa başlangıç betiği bildirir.
