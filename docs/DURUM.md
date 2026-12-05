@@ -19,9 +19,9 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
-- Canlıya alma: `docs/CANLIYA-ALMA-v202.md` (canlı = yayın dalı v171; önce eski bulut düzeniyle v202, Bulut 2 geçişi ayrı iş).
-- v202 kuralları HİÇBİR ortamda yayınlı değil. v202 canlıya alınmadan önce canlıda yayındaki kural dosyasının v202 hâli yayınlanmalı
-  (kullanıcı Console'da); yoksa bulut kullanan cihazlarda gün sonu kaydı taslakta bekler (veri kaybolmaz).
+- CANLI = v202 (05.12.2026, kucaribrl/kodluyoruzilkrepo#1 birleşti; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- Canlı Firestore kuralı v202'ye GÜNCELLENMEDİ (buradaki Firebase yetkisi canlı projeye erişemiyor): canlıya `firestore.rules` (v202) Console'dan
+  yayınlanmalı; o zamana kadar bulutta gün sonu kaydı taslakta bekler (veri kaybolmaz).
 - `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
 
 ## Ortam notları
