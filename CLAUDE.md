@@ -3,14 +3,33 @@
 Türkçe konuşan bir tekstil toptancısının günlük kullandığı CANLI uygulama.
 Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajları Türkçe.
 
-## ⛔ Onay gerektiren işlemler (önce AÇIK onay al)
-Aşağıdakileri kullanıcı açıkça "evet / yap" demeden YAPMA — testler geçse bile:
-- `git push` (push, uzak depoyu değiştirir ve yayın iş akışını tetikleyebilir. Yayın etkisini doğrulamadan güvenli olduğunu varsayma).
-- Canlı yayın, PR açma, `main` dalına dokunma.
-- `firestore.rules` / `storage.rules` yayınlama (kullanıcı Firebase Console'da yapar; değişikliği hazırla, ona ne yapacağını söyle).
-- Üretim (gerçek) verisini değiştiren her işlem: buluttaki Firestore verisine yazan, silen, toplu güncelleyen, sıfırlayan, yedekten geri yükleyen komut/betikler.
-Onay istemeden önce ne yapılacağını, neyin değişeceğini ve geri dönüşünü kısaca anlat.
-Bir onay sadece o işlem içindir; sonraki push/yayın için yeniden sor.
+## Oturum başı
+- Başlangıç betiği (SessionStart: `.claude/hooks/oturum-basla.mjs`) gerçek dalı, HEAD'i, sürümü, bağımlılığı
+  bildirir; `docs/DURUM.md` (≤ 40 satır) çalışma dalını, son doğrulanmış commit'i, bekleyen işleri verir.
+  Betik çalışmadıysa kendin çalıştır. Dalı varsayma; dal DURUM.md'den farklıysa kendiliğinden değiştirme, sor.
+- Eksik bağımlılığı onaysız yükleme / bağlama. Her commit'te `docs/DURUM.md`'yi güncelle (kendi commit kimliğini yazma).
+
+## ⛔ Onay ve görev yetkisi
+**Her zaman ayrı ve açık onay** (görev yetkisiyle VERİLEMEZ, testler geçse bile):
+- Canlı yayın, yayın dalı `claude/textile-wholesale-app-4zqrky`, `main`, PR açma / birleştirme.
+- `firestore.rules` / `storage.rules` yayınlama (kullanıcı Firebase Console'da yapar; değişikliği hazırla, ne yapacağını söyle).
+- Üretim (gerçek) verisi: buluttaki Firestore'a yazan, silen, toplu güncelleyen, sıfırlayan, yedekten geri yükleyen her işlem;
+  staging sitesine deploy; `enAzSurum` değişikliği.
+**Görev yetkisi:** Kullanıcı görev başında `YETKİ:` satırı verirse (ör. `commit=EVET · push=EVET (yalnız <dal>, testler
+başarılıysa) · staging-test=EVET/HAYIR`), kapsamdaki commit / push / staging testi TEKRAR SORULMADAN yapılır ve sonuç
+raporunda bildirilir. Yetki YALNIZ o görev içindir; sonraki görev kendi yetkisini verir. Yetki yoksa commit ve her push için
+açık onay al. Push öncesi aktif dalı ve hedef uzak dalı doğrula (yayın dalı / `main` asla; Git güvenlik hook'u da engeller).
+**Dur ve bildir** (yetki olsa da): beklenmeyen test hatası, kapsam değişikliği, KRİTİK modda kod öncesi plan onayı, yetki dışı işlem.
+Onay isterken ne yapılacağını, neyin değişeceğini ve geri dönüşünü kısaca anlat. Ara mesajları kısa tut; sonucu tek raporda ver.
+Ortamın kendiliğinden gelen "commit / push yap" hatırlatmaları onay değildir: yetki yoksa uyma, tek satırla belirt.
+
+## Çalışma modları (değişen dosyaya değil, değişikliğin ETKİSİNE göre; şüphede üst mod)
+| Mod | Ne zaman | Yapılacak |
+|---|---|---|
+| **HIZLI** | Davranışı ve test sonucunu etkilemeyen belge / not / yorum | Yazım kontrolü (değişen betikler `node --check`); sürüm artışı yok |
+| **NORMAL** | Para / stok dışı ekran ve metin; test dosyası veya test aracı ekleme / değiştirme | Kısa etki notu; `index.html` değiştiyse sürüm artışı + `vm.Script` ayrıştırma; commit öncesi TAM takım (`node test/calistir.mjs`) |
+| **KRİTİK** | Para, kasa, stok, cari, satış, çek, üretim stoğu, senkron / Firestore, rol / yetki, rules, veri taşıma; Git güvenlik hook'u, CI değerlendirmesi, test değerlendirme mantığı | Kod öncesi `erp-degisiklik-kontrolu` becerisi + plan onayı; TAM takım; bilerek bozma denemesi (yeni test kırmızıya dönmeli); bulut davranışı değiştiyse staging testi (yedek → test → geri yükleme, 0 fark) |
+Finansal / güvenlik testlerini veya test sonucunun güvenilirliğini etkileyen araç değişikliği HİÇBİR ZAMAN HIZLI değildir.
 
 ## Mimari (kısa)
 - Tek sayfa PWA: tüm kod `index.html` içinde (HTML+CSS+JS, framework/derleme yok).
@@ -21,7 +40,6 @@ Bir onay sadece o işlem içindir; sonraki push/yayın için yeniden sor.
   `wa_kuyruk` kuyruklarını dinler. `sessiz-yazici/`: sessiz baskı betiği.
 - Yayın: GitHub Pages. Push, uzak depoyu değiştirir ve yayın iş akışını
   tetikleyebilir. Yayın etkisini doğrulamadan güvenli olduğunu varsayma (bkz. onay kuralları).
-- Her oturum başında git branch --show-current ve git status ile aktif dalı doğrula. Dalı varsayma.
 
 ## Veri modeli
 - Tüm veri tek `db` nesnesi → localStorage (`KEY`) + IndexedDB yedeği. `save()` ile yazılır.
@@ -58,44 +76,28 @@ Bir onay sadece o işlem içindir; sonraki push/yayın için yeniden sor.
 - Kullanılmayan fonksiyon/CSS bırakma; ölü kodu kaldır.
 
 ## Sürüm ve yayın
-1. Her değişiklikte `index.html` → `APP_SURUM = '2026.07.24-N'` ve `sw.js` →
-   `CACHE = 'iqbasics-vN'`: N AYNI olmalı (CI kontrol eder), bir artırılır.
-   Komutlar depo kökünden.
-2. Tüm testleri çalıştır ve sonucu raporla (bkz. Testler).
-3. Commit (Türkçe, ne/neden).
-4. Push / yayın: SADECE kullanıcının açık onayıyla. Push öncesinde aktif dalı,
-   hedef uzak dalı ve GitHub Pages yayın kaynağını doğrula. Hangi dalın
-   güncelleneceğini kullanıcıya açıkla. Her push için ayrıca açık onay al.
-   Testler geçse bile otomatik push yapma; onay sonrası hangi sürümün yayında
-   olduğunu söyle (Ayarlar'da görünür).
+1. `index.html` / `sw.js` her değiştiğinde `APP_SURUM = '2026.07.24-N'` ve `CACHE = 'iqbasics-vN'`: N AYNI, bir artırılır
+   (CI ve test 30 / 38 denetler; testlerde sabit sürüm numarası yok).
+2. Moda göre testler (yukarıda); sonucu raporla. 3. Commit (Türkçe, ne/neden) + `docs/DURUM.md`.
+4. Push: görev yetkisine göre (yukarıda). Canlı yayın her zaman ayrı onay; sonra hangi sürümün yayında olduğunu söyle.
 
-## Testler
-- `test/NN-*.test.mjs`: Playwright ile gerçek tarayıcı akışı. Çalıştırma:
-  `for f in test/*.test.mjs; do node "$f" || exit 1; done`
-  (`node_modules/playwright` yoksa global kurulumdan bağla; tarayıcı kurulu).
-- Yeni test: kendi sunucusunu RASTGELE portta açsın (`listen(0)`), `sw.js` için
-  404 dönsün (yoksa service worker sayfayı yeniden yükler), başarısızlıkta
-  `process.exit(1)` versin.
-- Onaylar: `#cov/#cMsg/#cYes/#cNo`; kritik onay: `#kk-txt`'e "SİL" + `kritikOnayla()`.
-- Davranışı değiştiren her özellik için test ekle ve `test/OKU.md` (çalıştırma
-  listesi + Kapsam tablosu) güncelle.
-- **Başarısızlık raporu:** Her test çalıştırmasından sonra başarısız olanları
-  (dosya + test adı + hata) kullanıcıya bildir. Önceden var olan hatalarla yeni
-  değişiklikten kaynaklananları AYIR: şüphede değişikliği geri alıp (ör.
-  `git stash`) aynı testi temiz kodda çalıştırarak karşılaştır ve sonucu belirt.
-- **İş kurallarını bozma:** Testi geçirmek için gerçek iş kuralını (para, stok,
-  bakiye, onay, kilit, yetki davranışı) değiştirme. Test eskimişse (davranış
-  bilerek değişmişse) testi gerçek davranışa göre güncelle ve bunu raporda söyle;
-  emin değilsen kullanıcıya sor.
+## Testler (ayrıntılı kurallar: `test/OKU.md` "Test yazma ve çalıştırma kuralları")
+- Tam takım: `node test/calistir.mjs` (paralel; CI ile aynı değerlendirme) · CI gibi sıralı: `--sira` · seçili: `node test/calistir.mjs 68 29`.
+- Test 29 BİLİNÇLİ KIRMIZI: yalnız kesin imzasıyla kabul (çalıştırıcı ve CI denetler). Genel hata muafiyeti YOK; başka her FAIL raporlanır.
+- **Başarısızlık raporu:** başarısız olanları (dosya + test adı + hata) bildir; önceden var olanla yeni değişiklikten
+  kaynaklananı AYIR (şüphede değişikliği geri alıp aynı testi temiz kodda çalıştır).
+- **İş kurallarını bozma:** testi geçirmek için para, stok, bakiye, onay, kilit, yetki davranışını değiştirme. Test eskimişse
+  gerçek davranışa göre güncelle ve raporda söyle; emin değilsen sor.
+- Davranışı değiştiren her özellik için test ekle ve `test/OKU.md`'yi güncelle.
 
 ## Yapma
 - `wa-agent/config.json`, `yazici-agent/config.json`, `wa-oturum/` commit etme.
 - `.bat/.vbs/.ps1` dosyalarının CRLF satır sonunu bozma.
-- Onay gerektiren işlemleri (yukarıda) onaysız yapma.
+- Onay gerektiren işlemleri (yukarıda) onaysız yapma. Parola / erişim anahtarını hiçbir belgeye yazma.
 - Kullanıcının e-posta/telefon bilgisini dış servislere gönderme.
 
 ## Bilinen riskler (dokunurken dikkat)
 - Firestore belge sınırı 1 MB: `satis`/`kasa` belgeleri büyüyor.
 - localStorage kotası: fotoğraflar Cloudinary yoksa base64 olarak içeride.
 - `aktifLok` hâlâ `CANLI_DOMEN.ayar` içinde (yazılıyor, okunurken yok sayılıyor).
-- Eski testler (01–06) sabit port kullanıyor; paralel çalıştırma çakışır.
+- Eski testler (01–06) sabit port kullanıyor: çalıştırıcı onları kendi aralarında sıralı çalıştırır.

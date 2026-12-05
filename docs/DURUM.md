@@ -1,0 +1,32 @@
+# DURUM — yeni oturum için kısa durum (en fazla 40 satır)
+Gerçek dal, HEAD ve çalışma alanı bu dosyadan DEĞİL, oturum başlangıç betiğinden okunur (`node .claude/hooks/oturum-basla.mjs`).
+Bu dosya her commit'te güncellenir; kendi commit kimliğini yazmaz.
+
+- Çalışma dalı: `claude/busy-einstein-wxx9a9` (yayın dalı `claude/textile-wholesale-app-4zqrky` ve `main`e dokunulmaz)
+- Sürüm: `2026.07.24-201`
+- Son doğrulanmış uygulama commit'i: `eb595eb` (v201) — yerel tam takım, staging K20-KUR 46/46 (geri yükleme 0 fark), GitHub CI başarılı
+- Canlı sitedeki sürüm: bu dosyada tutulmaz (Ayarlar'da görünür); staging sitesi v198 (deploy edilmedi)
+
+## Test durumu
+- Tam takım: yalnız test 29 BİLİNÇLİ KIRMIZI (kesin imza `37 PASS, 9 FAIL`, T6 T7 T8 T9 T10 T11 T15 T30 T38; test 31 T40 doğrular). Başka FAIL = gerçek hata.
+- Yerel çalıştırma: `node test/calistir.mjs` (paralel, ölçülen ~4 dk 50 sn) / `--sira` (CI gibi sıralı, ~11 dk 20 sn). Ayrıntı: test/OKU.md "Test çalıştırıcı".
+- GitHub CI: her dal push'unda bütün testler sıralı (iş akışı değişmedi; paralel CI ayrı görev).
+
+## Tamamlanan (son görevler)
+- v200: gün sonu kaydında kullanılan kur + para birimi başına zaman; geçmiş gün kayıtlı değerlerle kilitli.
+- v201: kur zamanı kur değerine bağlı damga (`kurDamgaUSD/EUR`); eski sürüm cihazın yazdığı kur güncel görünmez.
+- Çalışma sistemi: CLAUDE.md çalışma modları (HIZLI / NORMAL / KRİTİK) ve görev yetkisi; oturum başlangıç betiği;
+  paralel test çalıştırıcı; test 30 / 38 sabit sürüm numarası kaldırıldı.
+
+## Bekleyen
+- v202: gerekçeli gün sonu düzeltmesi ve değişiklik geçmişi (geçmiş gün kaydı şimdilik kilitli).
+- GitHub CI'ı paralel çalıştırıcıya geçirme (yerel güvenilirlik kanıtlandıktan sonra, ayrı görev).
+- `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
+
+## Görev yetkisi
+- Geçerli yetki: YOK. Her görev kendi `YETKİ:` satırıyla başlar; önceki görevin yetkisi kullanılmaz (CLAUDE.md "Onay ve görev yetkisi").
+
+## Ortam notları
+- Staging test hesapları: `staging/test-hesaplari.local.md` (git'e girmez); yetki `FIREBASE_TOKEN` ortam değişkeni. Parola / anahtar hiçbir belgeye yazılmaz.
+- Staging testi önce yedek, sonunda geri yükleme ister: test/staging/OKU.md.
+- `node_modules/playwright` yoksa başlangıç betiği bildirir; bağlama / yükleme kullanıcı onayıyla.
