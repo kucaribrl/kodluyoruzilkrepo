@@ -19,6 +19,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
+- Canlıya alma: `docs/CANLIYA-ALMA-v202.md` (canlı = yayın dalı v171; önce eski bulut düzeniyle v202, Bulut 2 geçişi ayrı iş).
 - v202 kuralları HİÇBİR ortamda yayınlı değil. v202 canlıya alınmadan önce canlıda yayındaki kural dosyasının v202 hâli yayınlanmalı
   (kullanıcı Console'da); yoksa bulut kullanan cihazlarda gün sonu kaydı taslakta bekler (veri kaybolmaz).
 - `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
