@@ -3,14 +3,15 @@
 // BUGÜNKÜ kayıtlarla yeniden hesaplıyordu. GERÇEK index.html, yerel (bulut yok), dış ağ KAPALI (kur servisi yalnız testin verdiği yanıtla açılır).
 // Beklenen değerler testin KENDİ defterinden (girilen hareketler × kur) hesaplanır; uygulama fonksiyonu ölçüt olarak kullanılmaz.
 //  A canlı ekran: TL / USD / EUR beklenen, kur ve PARA BİRİMİ BAŞINA güncelleme zamanı görünür, kanal kanal ve toplam fark, kayıtta kur + kurZaman {USD, EUR}
-//  B ekran açıkken kur arkadan değişirse kayda EKRANDA GÖRÜLEN kur yazılır (gösterilen = kaydedilen)
+//  B ekran açıkken kur arkadan değişirse kayda EKRANDA GÖRÜLEN kur yazılır (gösterilen = kaydedilen); v202: kayıtlı bugün yeniden açılınca DONUK (kayıtlı kur)
 //  C eski kur uyarısı PARA BİRİMİ BAŞINA (yalnız eski olan uyarılır); zamanı bilinmeyen kur (v200 öncesi veri: yalnız ortak kurTarih) güncel sayılmaz
 //  K kur servisi yalnız doları verirse euronun kuru ve zamanı değişmez (ve tersi: elle yalnız euro); ikinci kaynak euroyu tamamlar
 //  M v201: zaman kur DEĞERİNE bağlı damgadır (db.kurDamgaUSD / EUR = {v, t}); eski sürüm cihaz farklı değer yazar / aynı değeri yazar / değer eski hâline döner /
 //    damga silinir / iki cihazın yazımı karışır → gösterilen zaman, ekrandaki değerin gerçekten doğrulandığı andan asla daha yeni değildir; uyuşmazsa "bilinmiyor"
 //  D kur yenileme BAŞARISIZ → açık mesaj, sayım korunur, kur değişmez, kaydetme engellenmez
 //  E kur yenileme BAŞARILI → yeni kurla yeniden çizim, sayım korunur, kayıtta yeni kur
-//  F geçmiş gün DONUK: sonradan eklenen (geriye tarihli) işlem ve bugünkü kur kaydı değiştirmez; düzenleme / kaydetme yok; kayıt bit bit aynı kalır
+//  (v202: bugünün kaydı da donuk; kur senaryoları her biri temiz gün üzerinde — gerekçeli değişiklik ve geçmiş test 70'te)
+//  F geçmiş gün DONUK (kaydı olmayan geçmiş güne geç kayıt gerekçe ister): sonradan eklenen (geriye tarihli) işlem ve bugünkü kur kaydı değiştirmez; düzenleme / kaydetme yok; kayıt bit bit aynı kalır
 //  G eski kayıtlar (v170–v199: kursuz; v170 öncesi: yalnız nakit ₺) değiştirilmeden açılır, kur tahmin edilmez, kayıtlı fark korunur
 //  H TL kanalları kurdan bağımsız
 import { chromium } from 'playwright';
@@ -34,6 +35,8 @@ const ev = (fn, a) => p.evaluate(fn, a);
 const bekle = ms => p.waitForTimeout(ms);
 await ev(() => bosBaslat()); await bekle(150); await ev(() => document.getElementById('cYes').click()); await bekle(250);
 /* test yardımcısı: pb'nin ŞU ANKİ kur değerine t anında doğrulanmış damga koyar (t yoksa damgayı siler) — uygulama verisinin kendisi, kısayol değil */
+/* v202: bugünün kaydı DONUK (değişiklik yalnız gerekçeyle) → kur senaryoları her biri TEMİZ bir gün üzerinde çalışır: test, bugünün kaydını kaldırır (uygulama kaydı silmez) */
+await ev(() => { window.__temizGun = () => { db.gunSonu = db.gunSonu.filter(x => !(x.tip !== 'kapanis' && x.gun === gunGun0(Date.now()))); }; });
 await ev(() => { window.__dmg = (pb, t) => { if (t == null) delete db['kurDamga' + pb]; else db['kurDamga' + pb] = { v: +db['kur' + pb], t }; }; });
 
 // ---------- defter: üç nakit kasa (TL / USD / EUR) + POS; kur 40 / 45 ----------
@@ -68,25 +71,27 @@ T('A5 kayıt: fark −5, sayım ve beklenen kanal kanal, KULLANILAN kur {USD 40,
   r.sayim.nakitUSD === 49 && r.beklenen.nakitEUR === 20 && r.beklenen.nakitTL === 1000, r);
 
 // ===== B — gösterilen kur = kaydedilen kur =====
-await ev(() => gunSonuAc()); await bekle(150);
+await ev(() => { __temizGun(); gunSonuAc(); }); await bekle(150);
 await ev(() => { db.kurUSD = 41; db.kurEUR = 46; db.kurTarih = Date.now(); __dmg('USD', db.kurTarih); __dmg('EUR', db.kurTarih); });   /* ekran açıkken arkadan kur güncellendi (ör. açılıştaki otomatik güncelleme) */
 await sayGir(SAY); await ev(() => gunSonuKaydet()); await bekle(150);
 r = await bugunKayit();
 T('B1 ekran açıkken kur arkadan değişti → kayda ekranda GÖRÜLEN kur (40 / 45, eski zaman) ve onunla hesaplanan fark (−5) yazıldı', r.kur.USD === 40 && r.kur.EUR === 45 && r.kurZaman.USD === kur0.USD && r.kurZaman.EUR === kur0.EUR && r.fark === -5, r);
-await ev(() => gunSonuAc()); await bekle(150); await sayGir(SAY); e = await ekran();
-T('B2 yeniden açınca yeni kur (41 / 46) gösterilir ve fark onunla hesaplanır: −10 − 41 + 46 = −5', /\$ 41,00/.test(e.kur) && /€ 46,00/.test(e.kur) && /5 eksik/.test(e.top), e);
+await ev(() => gunSonuAc()); await bekle(150); e = await ekran();
+T('B2 (v202) bugünün kaydı yeniden açılınca DONUK: KAYITLI kur (40 / 45) ve kayıtlı fark (−5); bugünkü 41 / 46 gösterilmez, girişler kilitli, "Günü Kaydet" yok', e.donuk && /Bu kayıtta kullanılan kur/.test(e.kur) && /\$ 40,00/.test(e.kur) && /€ 45,00/.test(e.kur) && !/41,00|46,00/.test(e.kur) && /5 eksik/.test(e.top) && e.girisKapali && !e.kaydetVar, e);
+await ev(() => { __temizGun(); gunSonuAc(); }); await bekle(150); await sayGir(SAY); e = await ekran();
+T('B3 yeni gün (kayıt yok): yeni kur (41 / 46) gösterilir ve fark onunla hesaplanır: −10 − 41 + 46 = −5', /\$ 41,00/.test(e.kur) && /€ 46,00/.test(e.kur) && /5 eksik/.test(e.top), e);
 
 // ===== C — eski kur uyarısı PARA BİRİMİ BAŞINA =====
-await ev(K => { db.kurUSD = K.USD; db.kurEUR = K.EUR; __dmg('USD', Date.now() - 4 * 3600000); __dmg('EUR', Date.now() - 30 * 60000); gunSonuAc(); }, KUR); await bekle(150); e = await ekran();
+await ev(K => { db.kurUSD = K.USD; db.kurEUR = K.EUR; __dmg('USD', Date.now() - 4 * 3600000); __dmg('EUR', Date.now() - 30 * 60000); __temizGun(); gunSonuAc(); }, KUR); await bekle(150); e = await ekran();
 T('C1 dolar 4 saatlik, euro 30 dk\'lık → yalnız DOLAR uyarılır ("3 saatten eski"), euro satırında uyarı yok; "Kuru yenile" düğmesi var', e.uyari && /Dolar/.test(e.uyariMetni) && !/Euro/.test(e.uyariMetni) &&
   /3 saatten eski/.test(e.kurUSD) && /4 saat önce/.test(e.kurUSD) && !/eski|bilinmiyor/.test(e.kurEUR) && /30 dk önce/.test(e.kurEUR) && /Kuru yenile/.test(e.kur), e);
-await ev(() => { __dmg('USD', Date.now() - 30 * 60000); __dmg('EUR', Date.now() - 5 * 3600000); gunSonuAc(); }); await bekle(150); e = await ekran();
+await ev(() => { __dmg('USD', Date.now() - 30 * 60000); __dmg('EUR', Date.now() - 5 * 3600000); __temizGun(); gunSonuAc(); }); await bekle(150); e = await ekran();
 T('C2 tersi: euro 5 saatlik, dolar 30 dk\'lık → yalnız EURO uyarılır', e.uyari && /Euro/.test(e.uyariMetni) && !/Dolar/.test(e.uyariMetni) && /3 saatten eski/.test(e.kurEUR) && !/eski|bilinmiyor/.test(e.kurUSD), e);
-await ev(() => { __dmg('USD'); __dmg('EUR'); db.kurTarih = Date.now() - 5 * 60000; gunSonuAc(); }); await bekle(150); e = await ekran();
+await ev(() => { __dmg('USD'); __dmg('EUR'); db.kurTarih = Date.now() - 5 * 60000; __temizGun(); gunSonuAc(); }); await bekle(150); e = await ekran();
 T('C3 eski veri (damga yok, yalnız ortak kurTarih, 5 dk önce): para birimi zamanları BİLİNMİYOR gösterilir, güncel gibi gösterilmez; ikisi de uyarılır', e.uyari && /bilinmiyor/.test(e.kurUSD) && /bilinmiyor/.test(e.kurEUR) && !/5 dk önce/.test(e.kur) && /Dolar ve Euro/.test(e.uyariMetni), e);
-await ev(() => { __dmg('USD'); __dmg('EUR'); db.kurTarih = 0; gunSonuAc(); }); await bekle(150); e = await ekran();
+await ev(() => { __dmg('USD'); __dmg('EUR'); db.kurTarih = 0; __temizGun(); gunSonuAc(); }); await bekle(150); e = await ekran();
 T('C4 hiçbir zaman yok (staging durumu) → iki satırda da "zamanı bilinmiyor"', e.uyari && /zamanı bilinmiyor/.test(e.kurUSD) && /zamanı bilinmiyor/.test(e.kurEUR), e);
-await ev(() => { __dmg('USD', Date.now() - 2 * 3600000); __dmg('EUR', Date.now() - 2 * 3600000); gunSonuAc(); }); await bekle(150); e = await ekran();
+await ev(() => { __dmg('USD', Date.now() - 2 * 3600000); __dmg('EUR', Date.now() - 2 * 3600000); __temizGun(); gunSonuAc(); }); await bekle(150); e = await ekran();
 T('C5 ikisi de 2 saatlik → uyarı yok', !e.uyari && !/eski|bilinmiyor/.test(e.kur), e.kur);
 T('C6 açılıştaki otomatik güncelleme kararı para birimi başına: dolar güncel + euro eski → güncelle; ikisi güncel → güncelleme; zamanı bilinmeyen + ortak zaman yok → güncelle; eski veri (yalnız ortak kurTarih 5 dk) → eski davranış, güncelleme yok', await ev(() => {
   const o = [db.kurDamgaUSD, db.kurDamgaEUR, db.kurTarih]; const r = []; db.kurTarih = 0;
@@ -96,7 +101,7 @@ T('C6 açılıştaki otomatik güncelleme kararı para birimi başına: dolar g�
 
 // ===== D — kur yenileme BAŞARISIZ (dış ağ kapalı) =====
 const eskiT = { USD: Date.now() - 5 * SAAT, EUR: Date.now() - 6 * SAAT };
-await ev(t => { __dmg('USD', t.USD); __dmg('EUR', t.EUR); db.kurTarih = t.USD; gunSonuAc(); }, eskiT); await bekle(150); await sayGir(SAY);
+await ev(t => { __dmg('USD', t.USD); __dmg('EUR', t.EUR); db.kurTarih = t.USD; __temizGun(); gunSonuAc(); }, eskiT); await bekle(150); await sayGir(SAY);
 await ev(() => gsKurYenile()); await bekle(300); e = await ekran();
 const dKur = await ev(() => ({ u: db.kurUSD, e: db.kurEUR, tU: kurZamani('USD'), tE: kurZamani('EUR'), t: db.kurTarih }));
 T('D1 kur alınamadı → ekranda açık mesaj "Kur güncellenemedi", kayıtlı kur değişmedi', /Kur güncellenemedi/.test(e.durum) && dKur.u === 40 && dKur.e === 45 && dKur.tU === eskiT.USD && dKur.tE === eskiT.EUR && dKur.t === eskiT.USD, { durum: e.durum, dKur });
@@ -106,7 +111,7 @@ T('D3 kaydetme ENGELLENMEDİ: kayıt eski kurla (40 / 45) ve o kurun gerçek (es
 
 // ===== E — kur yenileme BAŞARILI (kur servisi yanıtı testten) =====
 await ctx.route('https://open.er-api.com/**', rt => rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: 'success', rates: { TRY: 42, EUR: 0.875 } }) }));
-await ev(() => gunSonuAc()); await bekle(150); await sayGir(SAY);
+await ev(() => { __temizGun(); gunSonuAc(); }); await bekle(150); await sayGir(SAY);
 const tE0 = Date.now(); await ev(() => gsKurYenile()); await bekle(400); e = await ekran();
 const K2 = { USD: 42, EUR: 48 };   /* 42 / 0.875 */
 const fE = farkTL(SAY, DEFTER, K2);  /* −10 − 42 + 48 = −4 */
@@ -122,7 +127,7 @@ const kurDurum = () => ev(() => ({ u: db.kurUSD, e: db.kurEUR, tU: kurZamani('US
 await ev(() => { db.kurUSD = 40; db.kurEUR = 45; db.kurTarih = Date.now() - 5 * 3600000; __dmg('USD', db.kurTarih); __dmg('EUR', Date.now() - 6 * 3600000); save(); });
 let k0 = await kurDurum();
 await ctx.route(ER, rt => rt.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: 'success', rates: { TRY: 43 } }) }));   /* EUR YOK; ikinci kaynak kapalı */
-await ev(() => gunSonuAc()); await bekle(150); await sayGir(SAY);
+await ev(() => { __temizGun(); gunSonuAc(); }); await bekle(150); await sayGir(SAY);
 const tK = Date.now(); await ev(() => gsKurYenile()); await bekle(400); e = await ekran();
 let k1 = await kurDurum();
 T('K1 servis yalnız DOLAR verdi → dolar 43 ve damgası {43, yeni zaman} birlikte; EURO kuru (45) ve damgası DEĞİŞMEDİ', k1.u === 43 && k1.tU >= tK && k1.dU.v === 43 && k1.dU.t === k1.t && k1.e === 45 && k1.tE === k0.tE && JSON.stringify(k1.dE) === JSON.stringify(k0.dE) && k1.t >= tK, { k0, k1 });
@@ -156,14 +161,14 @@ T('K10 kur damgaları bulutla eşitlenir (ayar alanları: kurDamgaUSD, kurDamgaE
 // ===== M — v201: zaman, kur DEĞERİNE bağlı damga (eski sürüm cihaz uyumu) =====
 /* eski sürüm cihaz kur yazınca yalnız kurUSD / kurEUR ve ortak kurTarih'i değiştirir, damgaya dokunmaz (staging K20-KUR aşama 8) */
 const eskiCihaz = (u, e) => ev(([u, e]) => { if (u != null) db.kurUSD = u; if (e != null) db.kurEUR = e; db.kurTarih = Date.now(); save(); }, [u, e]);
-const mEkran = async () => { await ev(() => gunSonuAc()); await bekle(120); const x = await ekran(); await ev(() => { try { closeM(); } catch (e) {} }); return x; };
+const mEkran = async () => { await ev(() => { __temizGun(); gunSonuAc(); }); await bekle(120); const x = await ekran(); await ev(() => { try { closeM(); } catch (e) {} }); return x; };
 const t10 = await ev(() => { db.kurUSD = 42; db.kurEUR = 47; const t = Date.now() - 10 * 60000; db.kurTarih = t; __dmg('USD', t); __dmg('EUR', t); save(); return t; });
 e = await mEkran();
 T('M0 başlangıç: damga değerle uyuşuyor → iki kurun zamanı gösterilir (10 dk önce), uyarı yok', /10 dk önce/.test(e.kurUSD) && /10 dk önce/.test(e.kurEUR) && !e.uyari, e);
 await eskiCihaz(40, 48); e = await mEkran(); let mz = await ev(() => [kurZamani('USD'), kurZamani('EUR')]);
 T('M1 eski cihaz FARKLI değer yazdı (40 / 48, ortak kurTarih şimdi) → iki kurun zamanı BİLİNMİYOR; "10 dk önce" ya da "az önce" gösterilmez; açık uyarı', mz[0] === 0 && mz[1] === 0 &&
   /\$ 40,00/.test(e.kurUSD) && /zamanı bilinmiyor/.test(e.kurUSD) && /zamanı bilinmiyor/.test(e.kurEUR) && !/önce/.test(e.kurUSD + e.kurEUR) && /Dolar ve Euro/.test(e.uyariMetni), { mz, e });
-await ev(() => gunSonuAc()); await bekle(100); await sayGir(SAY); await ev(() => gunSonuKaydet()); await bekle(150); r = await bugunKayit();
+await ev(() => { __temizGun(); gunSonuAc(); }); await bekle(100); await sayGir(SAY); await ev(() => gunSonuKaydet()); await bekle(150); r = await bugunKayit();
 T('M2 bu durumda kaydedilen gün sonu: kur 40 / 48, zamanları BİLİNMİYOR (0) — güncel gibi saklanmaz; kaydetme engellenmez', r.kur.USD === 40 && r.kur.EUR === 48 && r.kurZaman.USD === 0 && r.kurZaman.EUR === 0, r);
 await ev(() => { db.kurUSD = 42; db.kurEUR = 47; db.kurTarih = Date.now() - 10 * 60000; __dmg('USD', db.kurTarih); __dmg('EUR', db.kurTarih); save(); });
 const tD = await ev(() => db.kurDamgaUSD.t);
@@ -203,7 +208,7 @@ await ev(([D, K]) => { db.kurUSD = K.USD; db.kurEUR = K.EUR; db.kurTarih = Date.
   for (const id of [a, b]) db.hareketler.find(h => h.id === id).tarih = D + 12 * 3600000; save(); gunSonuAc(D); }, [DUN, KUR]); await bekle(150);
 e = await ekran();
 T('F0 kaydı olmayan geçmiş gün canlı hesaplanır (yalnız o günün hareketleri): ₺2000 · $10; kaydedilebilir', e.kn.nakitTL === 2000 && e.kn.nakitUSD === 10 && e.kn.nakitEUR === 0 && !e.donuk && e.kaydetVar, e.kn);
-await sayGir({ nakitTL: 2000, nakitUSD: 8 }); await ev(() => gunSonuKaydet()); await bekle(150);
+await sayGir({ nakitTL: 2000, nakitUSD: 8 }); await ev(() => { $('gs-gerekce').value = 'Dünün sayımı ertesi gün girildi'; gunSonuKaydet(); }); await bekle(150);
 const dunKayit = () => ev(D => JSON.stringify(db.gunSonu.find(x => x.gun === D && x.tip !== 'kapanis') || null), DUN);
 const F0 = await dunKayit(); const f0 = JSON.parse(F0);
 T('F1 dünün kaydı: fark −2 × 40 = −80, kur 40 / 45; dolar zamanı var, euro zamanı BİLİNMİYOR (0) olarak saklandı', f0 && f0.fark === -80 && f0.kur.USD === 40 && f0.kur.EUR === 45 && f0.kurZaman.USD > 0 && f0.kurZaman.EUR === 0, f0);

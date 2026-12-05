@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v201';
+const CACHE = 'iqbasics-v202';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -22,8 +22,9 @@ const SHELL = [
    Renk motoru index.html ile aynı sürümde olmalı; HTTP önbelleği atlanır (eski motor yeni önbelleğe girmesin). */
 const KRITIK = ['./js/renk-cozumleme.mjs'];
 /* İSTEĞE BAĞLI dosyalar: HTTP önbelleği atlanır (eski sürüm karışmasın) ama önbelleğe alınamazsa kurulum BOZULMAZ —
-   yalnız o özellik çevrimdışı kullanılamaz. Defter izleme motoru (Defter Kontrolü → Tanılama) yalnız elle açılır. */
-const ISTEGE_BAGLI = ['./js/defter-izleme.mjs', './js/bulut2/cekirdek.mjs', './js/bulut2/motor.mjs', './js/bulut2/firestore-adaptor.mjs'];
+   yalnız o özellik çevrimdışı kullanılamaz. Defter izleme motoru (Defter Kontrolü → Tanılama) yalnız elle açılır. Gün sonu geçmişi motoru (v202)
+   yalnız sunucuya yazarken gerekir; çevrimdışı bugünkü işlem motorsuz taslak olarak saklanır. */
+const ISTEGE_BAGLI = ['./js/defter-izleme.mjs', './js/gunsonu-gecmis.mjs', './js/bulut2/cekirdek.mjs', './js/bulut2/motor.mjs', './js/bulut2/firestore-adaptor.mjs'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

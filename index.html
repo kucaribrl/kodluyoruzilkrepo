@@ -1128,7 +1128,7 @@ function _b2Yakala(){if(!_b2)return;const ek=_b2Etiket||_b2Baglam;_b2Etiket=null
 function _b2Alanlar(){const L=MERGE_LISTELER.slice(),S=[];_CTUM.forEach(d=>CANLI_DOMEN[d].forEach(k=>{if(!L.includes(k)&&!S.includes(k))S.push(k)}));return{listeler:L,skalerler:S};}
 // İşlem TÜRÜ bağlamı: aşağıdaki ekran fonksiyonları çalışırken içlerindeki save() bu türle yakalanır (açık b2Etiket önceliklidir).
 // Yalnız Bulut 2 başlayınca kurulur (kapalıyken hiçbir fonksiyon sarılmaz). Tür, sunucu denetçisinin (functions/) beklenen etkiyi hesaplama kuralını seçer.
-const _B2_TUR={gunSonuKaydet:'gunSonu',kaydetKasaHareket:()=>(typeof _khYon!=='undefined'&&_khYon==='in')?'gelir':'gider',duzenliGiderIsle:'gider',duzenliGiderHepsiniIsle:'gider',kaydetHarcama:'ortakHarcama',transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
+const _B2_TUR={gunSonuKaydet:'gunSonu',_gsKopyaYaz:'gunSonu',kaydetKasaHareket:()=>(typeof _khYon!=='undefined'&&_khYon==='in')?'gelir':'gider',duzenliGiderIsle:'gider',duzenliGiderHepsiniIsle:'gider',kaydetHarcama:'ortakHarcama',transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
   kaydetHammadde:'stok',silHammadde:'stok',kaydetIsEmri:'uretim',durakEkleKaydet:'uretim',durakKaydet:'uretim',durakTeslimKaydet:'uretim',durakSil:'uretim',
   satisGeriAl:'satisGeriAl',iadeSil:'iadeIptal',portalOnay:'satis',
   isEmriIptal:'uretim',ieMalKaydet:'uretim',ieMalStokEkle:'uretim',durakKontrolTik:'uretim',maliyetKaydet:'uretim',maliyetDuzenleKaydet:'uretim',
@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-201'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-202'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -7257,8 +7257,11 @@ function rKasa(){
   $('app').innerHTML=html;
 }
 /* --- 🧾 Gün Sonu Kasa (Z-Raporu): günün tahsilatını ödeme tipine göre satışla karşılaştır, nakit sayımıyla eksik/fazla bul --- */
-let _gsGun=null, _gsLok='hepsi';
-function gunGun0(d){const x=new Date(d);x.setHours(0,0,0,0);return x.getTime();}
+let _gsGun=null, _gsLok='hepsi', _gsDuzen=false, _gsOnDeger=null;
+/* v202: gün = İSTANBUL günü (UTC+3, yaz saati yok) — cihazın saat dilimi değil; sunucu kuralı da aynı sınırı kullanır */
+function gunGun0(d){d=+d;return d-(((d+10800000)%86400000)+86400000)%86400000;}
+function _gsIso(g){return new Date(+g+10800000).toISOString().slice(0,10);}
+function _gsIsoGun(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?Date.UTC(+m[1],+m[2]-1,+m[3])-10800000:_gsGun;}
 function gunSonuHesap(gun,lokId){
   const d0=gun,d1=gun+86400000,inGun=t=>t>=d0&&t<d1;
   const lf=(lokId&&lokId!=='hepsi'&&lokListe().length>1&&lok(lokId))?lokId:null;
@@ -7301,22 +7304,30 @@ function gunSonuHesap(gun,lokId){
   Object.keys(kn).forEach(k=>kn[k]=+kn[k].toFixed(2));
   return {gun,lf,sat,iade,satTop,tip,usd,eur,odenenTop,veresiye,kesikTop,tahsilNakit,tahsilDiger,gider,iadeNakit,beklenenNakit:kn.nakitTL,cekN,kn,kasaKaynak};
 }
-function gunSonuAc(gun,lokId){_gsGun=gun||gunGun0(Date.now());_gsLok=lokId||(lokListe().length>1?aktifLok:'hepsi');gunSonuCiz();}
+function gunSonuAc(gun,lokId){_gsGun=gun||_gsBugun();_gsLok=lokId||(lokListe().length>1?aktifLok:'hepsi');_gsDuzen=false;_gsOnDeger=null;gunSonuCiz();_gsSunucuTazele();_gsTaslakGonder(true);}
+function _gsGunSec(g){_gsGun=g;_gsDuzen=false;_gsOnDeger=null;gunSonuCiz();_gsSunucuTazele();}
 function gunSonuCiz(){
-  const g=gunSonuHesap(_gsGun,_gsLok);g.kayit=(db.gunSonu||[]).find(x=>x.gun===_gsGun&&(x.key||'hepsi')===_gsLok)||null;
-  /* v200: GEÇMİŞ güne ait kayıt DONUK açılır — sayım, beklenen, fark ve kur kaydedildiği andaki değerlerdir (sonradan yapılan iptal / düzeltme /
-     geriye tarihli işlem ve bugünkü kur kaydı değiştirmez; yeniden hesaplanmaz). Bugünün kaydı ve kaydı olmayan gün CANLI hesaplanır. */
-  const kay=g.kayit&&_gsGun<gunGun0(Date.now())?g.kayit:null;
+  const g=gunSonuHesap(_gsGun,_gsLok),D=_gsDurum(_gsGun,_gsLok),bugun=_gsBugun();
+  /* v200: kayıtlı gün DONUK açılır — sayım, beklenen, fark ve kur kaydedildiği andaki değerlerdir (sonradan yapılan iptal / düzeltme / geriye tarihli
+     işlem ve bugünkü kur kaydı değiştirmez; yeniden hesaplanmaz). v202: BUGÜNÜN kaydı da donuktur; değişiklik yalnız yönetici / ortak tarafından,
+     gerekçeyle ("✏️ Değiştir") yapılır ve yalnız SAYILAN tutarlar değişir (beklenen, kur ve kur zamanı kayıttaki gibi kalır). Bulutta esas kayıt
+     sunucuda doğrulanmış güncel kayıttır (gunSonuGuncel); cihazdaki eşitlenmiş kopya (db.gunSonu) yalnız yedek gösterimdir, farklıysa uyarılır. */
+  const kay=_gsGoster(D),duz=!!(kay&&_gsDuzen),kilit=!!(kay&&!duz),ileri=_gsGun>bugun,gecmis=_gsGun<bugun;
   const kz=kay&&kay.kurZaman||{},ku=kay?(kay.kur&&+kay.kur.USD>0?{USD:+kay.kur.USD,EUR:+kay.kur.EUR||0,t:{USD:+kz.USD||0,EUR:+kz.EUR||0}}:null):_gsKurSimdi();
-  const KN=kay?(kay.beklenen||{nakitTL:+kay.beklenenNakit||0}):g.kn,SAY=kay?(kay.sayim||(kay.sayilanNakit!=null?{nakitTL:kay.sayilanNakit}:{})):(g.kayit&&g.kayit.sayim)||{};
-  const dd=new Date(_gsGun).toLocaleDateString('tr-TR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  const KN=kay?(kay.beklenen||{nakitTL:+kay.beklenenNakit||0}):g.kn,SAY=kilit?_gsKayitSayim(kay):(_gsOnDeger&&_gsOnDeger.sayim)||(duz?_gsKayitSayim(kay):{});
+  const ger=_gsOnDeger&&_gsOnDeger.gerekce||'';
+  const dd=new Date(_gsGun).toLocaleDateString('tr-TR',{weekday:'long',day:'2-digit',month:'long',year:'numeric',timeZone:'Europe/Istanbul'});
   const kur=ku?ku.USD:0,kurE=ku?ku.EUR:0,cokLok=lokListe().length>1;
   const satir=(ic,ad,v,extra='')=>v>0?`<div class="kv"><span class="k">${ic} ${ad}${extra}</span><span class="v">${TL(v)}</span></div>`:'';
-  let h=`<div class="g2"><div><label>Gün</label><input type="date" id="gs-tar" value="${_isoTar(_gsGun)}" onchange="_gsGun=gunGun0(+new Date(this.value+'T12:00:00'));gunSonuCiz()"></div>
-    ${cokLok?`<div><label>Mağaza</label><select id="gs-lok" onchange="_gsLok=this.value;gunSonuCiz()"><option value="hepsi" ${_gsLok==='hepsi'?'selected':''}>🏬 Tümü</option>${lokListe().map(l=>`<option value="${l.id}" ${_gsLok===l.id?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select></div>`:'<div></div>'}</div>
-    <div class="mini" style="margin-top:6px">${esc(dd)}${g.lf?' · '+esc(lokAd(g.lf)):' · tüm mağazalar'}</div>
+  const neden=kilit?_gsDegisebilir(kay,D):'';
+  let h=`<div class="g2"><div><label>Gün</label><input type="date" id="gs-tar" value="${_gsIso(_gsGun)}" onchange="_gsGunSec(_gsIsoGun(this.value))"></div>
+    ${cokLok?`<div><label>Mağaza</label><select id="gs-lok" onchange="_gsLok=this.value;_gsGunSec(_gsGun)"><option value="hepsi" ${_gsLok==='hepsi'?'selected':''}>🏬 Tümü</option>${lokListe().map(l=>`<option value="${l.id}" ${_gsLok===l.id?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select></div>`:'<div></div>'}</div>
+    <div class="mini" style="margin-top:6px">${esc(dd)}${g.lf?' · '+esc(lokAd(g.lf)):' · tüm mağazalar'}</div>${_gsSaatUyari()}
     <div class="total" style="margin-top:10px"><div><div class="l">Satış (${g.sat.length})</div><div class="v">${TL(g.satTop)}</div></div><div style="text-align:right"><div class="l">Tahsil Edilen</div><div class="v pos">${TL(g.odenenTop)}</div></div></div>
-    ${kay?`<div class="infobox" id="gs-donuk" style="margin-top:10px">🔒 <b>Kayıtlı gün sonu</b> (${esc(_gsZaman(kay.tarih))}). Sayım, beklenen ve fark kaydedildiği andaki değerlerdir; sonradan yapılan işlemler bu kaydı değiştirmez. Geçmiş günün kaydı değiştirilemez.</div>`:''}
+    ${D.taslak?_gsTaslakHtml(D.taslak):''}
+    ${kilit?`<div class="infobox" id="gs-donuk" style="margin-top:10px">🔒 <b>Kayıtlı gün sonu</b> (${esc(_gsZaman(kay.tarih))}). Sayım, beklenen ve fark kaydedildiği andaki değerlerdir; sonradan yapılan işlemler bu kaydı değiştirmez. Değişiklik yalnız yönetici / ortak tarafından, gerekçeyle yapılır ve değişiklik geçmişinde saklanır.</div>`:''}
+    ${duz?`<div class="infobox" id="gs-duzen-bilgi" style="margin-top:10px;border-color:var(--warn)">✏️ <b>Gerekçeli değişiklik</b> — yalnız SAYILAN tutarlar değişir. Beklenen tutarlar, kur ve kur zamanı kayıttaki gibi kalır (bugünkü kurla yeniden hesaplanmaz). Eski ve yeni değerler, kullanıcı, zaman ve gerekçe geçmişe yazılır.</div>`:''}
+    ${kay?_gsEtiket(kay,D):''}
     <div class="sec">💰 Tahsilat Dökümü · ödeme tipi${kay?' <span class="mini" style="text-transform:none;font-weight:600">— bugünkü kayıtlardan (sonradan yapılan iptal / düzeltme yansır)</span>':''}</div><div class="card" style="padding:4px 13px">
       ${satir('💵','Nakit',g.tip['Nakit']||0)}
       ${satir('💳','Kredi Kartı (POS)',g.tip['Kredi Kartı']||0)}
@@ -7329,26 +7340,31 @@ function gunSonuCiz(){
       ${g.veresiye>0?`<div class="kv" style="border-top:1px solid var(--ln)"><span class="k">🧾 Veresiye (açık · ödenmeyen)</span><span class="v" style="color:var(--warn)">${TL(g.veresiye)}</span></div>`:''}
       ${g.kesikTop>0?`<div class="kv"><span class="k">✂️ Kesik (müşteri kırdı)</span><span class="v" style="color:var(--bad)">${TL(g.kesikTop)}</span></div>`:''}
     </div>
-    <div class="sec">🧮 Gün Sonu Sayımı <span class="mini" style="text-transform:none;font-weight:600">— ${kay?'kaydedilen sayım':'elindekini her kalem için ayrı gir (boş bıraktığın sayılmaz)'}</span></div>
+    <div class="sec">🧮 Gün Sonu Sayımı <span class="mini" style="text-transform:none;font-weight:600">— ${kilit?'kaydedilen sayım':duz?'yeni sayımı gir (yalnız sayılan tutarlar değişir)':'elindekini her kalem için ayrı gir (boş bıraktığın sayılmaz)'}</span></div>
     <div class="card" style="padding:6px 13px">${GS_KANAL.map(k=>{const r=SAY[k.k]!=null?SAY[k.k]:'';return `<div style="padding:8px 0;border-bottom:1px solid var(--ln)">
       <div style="display:flex;align-items:center;gap:8px"><span style="flex:1;font-weight:700;font-size:13.5px">${k.ic} ${k.ad}</span><span class="mini">beklenen <b>${KN[k.k]!=null?gsPara(KN[k.k],k.pb):'—'}</b></span></div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><input id="gs-${k.k}" type="number" inputmode="decimal" placeholder="${kay?'sayılmadı':k.ph}" value="${r}" oninput="gsFark()" style="flex:1;margin:0"${kay?' disabled':''}><span class="mini" style="width:16px">${k.pb==='USD'?'$':k.pb==='EUR'?'€':'₺'}</span></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px"><input id="gs-${k.k}" type="number" inputmode="decimal" placeholder="${kilit?'sayılmadı':k.ph}" value="${r}" oninput="gsFark()" style="flex:1;margin:0"${kilit?' disabled':''}><span class="mini" style="width:16px">${k.pb==='USD'?'$':k.pb==='EUR'?'€':'₺'}</span></div>
       <div id="gsf-${k.k}" class="mini" style="margin-top:4px"></div></div>`;}).join('')}
       <div id="gs-fark" style="margin-top:10px;font-weight:800"></div>
       ${_gsKurHtml(kay,ku)}
       <div class="mini" style="margin-top:6px">${kay?'💵 Beklenen tutarlar kaydedildiği andaki hesaptır.':g.kasaKaynak==='hareket'?'💵 Nakit beklenen = bu mağazanın nakit kasalarına bugün giren − çıkan (her para birimi kendi kasasında; satış, tahsilat, kapora, gider, transfer, bozdurma, iade ve iptal dahil).':'💵 Nakit ₺ beklenen = TL nakit satış + nakit tahsilat − gider'+(g.iadeNakit?' − nakit iade':'')+' (bu mağazada nakit kasa tanımlı değil — tahmin).'} 💳 POS'u günün <b>slip / Z raporu</b> toplamıyla, 🏷️ çeki cüzdandaki çeklerle karşılaştır.</div>
     </div>
-    ${kay?'':'<button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>'}${_finansYonetici()&&bulut2Aktif()?`<button class="btn ghost" style="margin-top:8px" onclick="gunSonuMutabakatAc(${_gsLok==='hepsi'?'aktifLok':"'"+jsq(_gsLok)+"'"})">🧮 Mağaza mutabakatı (kasa · cari · POS · çek · stok)</button>`:''}`;
-  const ge=(db.gunSonu||[]).filter(x=>x.tip!=='kapanis'&&(x.key||'hepsi')===_gsLok).sort((a,b)=>b.gun-a.gun).slice(0,6);
-  if(ge.length)h+=`<div class="sec">Son Gün Sonu Kayıtları</div><div class="card" style="padding:4px 13px">`+ge.map(x=>`<div class="kv" onclick="_gsGun=${x.gun};gunSonuCiz()" style="cursor:pointer"><span class="k">${new Date(x.gun).toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'2-digit'})}</span><span class="v ${Math.abs(x.fark)<1?'pos':x.fark<0?'neg':''}">${x.fark>0?'+':''}${TL(x.fark)} ${Math.abs(x.fark)<1?'✓':x.fark<0?'eksik':'fazla'}</span></div>`).join('')+`</div>`;
+    ${duz||(!kay&&gecmis)?`<label>${duz?'Değişiklik gerekçesi':'Geç kayıt gerekçesi (gün bitmiş)'} — zorunlu: en az 10 karakter, iki kelime</label><textarea id="gs-gerekce" rows="2" maxlength="500" placeholder="ör. POS slibi sonradan bulundu, kart toplamı düzeltildi">${esc(ger)}</textarea>`:''}
+    <div id="gs-mesaj" class="mini" style="margin-top:6px"></div>
+    ${ileri?'<div class="mini" style="margin-top:12px">İleri tarihli gün sonu kaydedilemez.</div>':!kay?`<button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Günü Kaydet</button>${gecmis&&_gsBulutMod()?'<div class="mini" style="margin-top:4px">Geçmiş gün için geç kayıt: gerekçe ve internet bağlantısı gerekli.</div>':''}`
+      :duz?`<button class="btn g" style="margin-top:12px" onclick="gunSonuKaydet()">💾 Değişikliği Kaydet</button><button class="btn ghost" style="margin-top:8px" onclick="gsDuzenKapat()">Vazgeç</button>`
+      :neden?`<div class="mini" id="gs-degisemez" style="margin-top:12px">🔒 ${esc(neden)}</div>`:`<button class="btn" style="margin-top:12px" onclick="gsDuzenAc()">✏️ Değiştir (gerekçeli)</button>`}
+    ${kay?_gsGecmisHtml(D,kay):''}
+    ${_finansYonetici()&&bulut2Aktif()?`<button class="btn ghost" style="margin-top:8px" onclick="gunSonuMutabakatAc(${_gsLok==='hepsi'?'aktifLok':"'"+jsq(_gsLok)+"'"})">🧮 Mağaza mutabakatı (kasa · cari · POS · çek · stok)</button>`:''}`;
+  h+=_gsListeHtml();
   open_('🧾 Gün Sonu Kasa',h);
-  window._gsBekNakit=g.beklenenNakit;window._gsKn=KN;window._gsKayit=kay;window._gsKur=ku;gsFark();
+  window._gsBekNakit=g.beklenenNakit;window._gsKn=KN;window._gsKayit=kay;window._gsKur=ku;_gsOnDeger=null;gsFark();
 }
 /* v200: gün sonu farkında kullanılan kur — ekranın açıldığı andaki kayıtlı dolar / euro kuru ve HER BİRİNİN son başarılı güncelleme zamanı
    (kurZamani; bilinmiyorsa 0). Ekran ne gösterdiyse kayda o yazılır. Kur yoksa (0) çarpan 1'dir (eski davranış) ve kayda da 1 yazılır. */
 function _gsKurSimdi(){return {USD:+pbKur('USD')||1,EUR:+pbKur('EUR')||1,t:{USD:kurZamani('USD'),EUR:kurZamani('EUR')}};}
 const GS_PB=[['USD','$','Dolar'],['EUR','€','Euro']];
-function _gsZaman(t){return t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'bilinmiyor';}
+function _gsZaman(t){return t?new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'}):'bilinmiyor';}
 function _gsSure(ms){const dk=Math.max(0,Math.round(ms/60000));return dk<60?dk+' dk':dk<2880?Math.round(dk/60)+' saat':Math.round(dk/1440)+' gün';}
 function _gsKurSayi(v){return (+v||0).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:4});}
 function _gsKurHtml(kay,ku){
@@ -7365,7 +7381,7 @@ function _gsKurHtml(kay,ku){
    kaydetme engellenmez */
 async function gsKurYenile(){const d=$('gs-kur-durum');if(d)d.textContent='Kur alınıyor…';let ok=false;try{ok=await kurCek();}catch(e){ok=false;}
   if(!$('gs-kur'))return;
-  if(ok){const say=gsOku();gunSonuCiz();GS_KANAL.forEach(k=>{const e=$('gs-'+k.k);if(e&&!e.disabled)e.value=say[k.k]!=null?say[k.k]:'';});gsFark();
+  if(ok){_gsYenidenCiz();
     const eksik=GS_PB.filter(([pb])=>!ok[pb]).map(x=>x[2]);
     if(!eksik.length){toast('Güncel kur alındı ✓');return;}
     const d3=$('gs-kur-durum');if(d3)d3.innerHTML=`<b style="color:var(--bad)">❌ ${eksik.join(' ve ')} kuru güncellenemedi</b> — eski ${eksik.join(' / ')} kuru ve zamanı kullanılır; günü yine kaydedebilirsin.`;
@@ -7377,24 +7393,194 @@ const GS_KANAL=[{k:'nakitTL',ic:'💵',ad:'Nakit ₺',pb:'TL',ph:'kasadaki TL'},
 function gsPara(v,pb){v=+v||0;return pb==='USD'?'$'+v.toLocaleString('tr-TR',{maximumFractionDigits:2}):pb==='EUR'?'€'+v.toLocaleString('tr-TR',{maximumFractionDigits:2}):TL(v);}
 function gsOku(){const o={};GS_KANAL.forEach(k=>{const el=$('gs-'+k.k);if(el&&el.value!=='')o[k.k]=+el.value||0;});return o;}
 function gsFarkTL(say,kn,ku){let t=0;Object.keys(say).forEach(k=>{const kk=GS_KANAL.find(x=>x.k===k);t+=(say[k]-(+kn[k]||0))*(kk&&kk.pb!=='TL'?(+ku[kk.pb]||1):1);});return t;}
-function gsFark(){const kn=window._gsKn||{},kay=window._gsKayit||null;const say=gsOku();
+function gsFark(){const kn=window._gsKn||{},kay=window._gsKayit&&!_gsDuzen?window._gsKayit:null;const say=gsOku();
   GS_KANAL.forEach(k=>{const el=$('gsf-'+k.k);if(!el)return;if(say[k.k]==null){el.innerHTML='';return;}const f=say[k.k]-(+kn[k.k]||0);
     el.innerHTML=Math.abs(f)<(k.pb==='TL'?1:0.01)?'<b style="color:var(--good)">✓ tutuyor</b>':f<0?`<b style="color:var(--bad)">⚠️ ${gsPara(-f,k.pb)} eksik</b>`:`<b style="color:var(--thr)">▲ ${gsPara(f,k.pb)} fazla</b>`;});
   const el=$('gs-fark');if(!el)return;if(!Object.keys(say).length){el.innerHTML='';return;}
   if(kay&&kay.fark==null){el.innerHTML='<span>Bu kayıtta toplam fark saklanmamış.</span>';return;}
-  const f=kay?+kay.fark||0:gsFarkTL(say,kn,window._gsKur||_gsKurSimdi());el.innerHTML=Math.abs(f)<1?'<span style="color:var(--good)">✓ Sayılanların hepsi tutuyor</span>':f<0?`<span style="color:var(--bad)">⚠️ Toplam ${TL(-f)} eksik</span>`:`<span style="color:var(--thr)">▲ Toplam ${TL(f)} fazla</span>`;
+  /* değişiklikte fark KAYDIN kuruyla hesaplanır; kayıtta kur yoksa döviz farkı TL'ye çevrilemez (bugünkü kur kullanılmaz) */
+  if(!kay&&_gsDuzen&&!window._gsKur&&('nakitUSD' in say||'nakitEUR' in say)){el.innerHTML='<span>Toplam fark hesaplanamaz — bu kayıtta kur saklanmamış (kur uydurulmaz).</span>';return;}
+  const f=kay?+kay.fark||0:gsFarkTL(say,kn,window._gsKur||(_gsDuzen?{USD:1,EUR:1}:_gsKurSimdi()));el.innerHTML=Math.abs(f)<1?'<span style="color:var(--good)">✓ Sayılanların hepsi tutuyor</span>':f<0?`<span style="color:var(--bad)">⚠️ Toplam ${TL(-f)} eksik</span>`:`<span style="color:var(--thr)">▲ Toplam ${TL(f)} fazla</span>`;
 }
-function gunSonuKaydet(){if(window._gsKayit)return toast('Geçmiş günün kaydı değiştirilemez');
-  const say=gsOku();if(!Object.keys(say).length)return toast('Önce saydığın tutarları gir (en az bir kalem)');const kn=window._gsKn||{},ku=window._gsKur||_gsKurSimdi();
-  db.gunSonu=db.gunSonu||[];const key=_gsLok;
-  let r=db.gunSonu.find(x=>x.gun===_gsGun&&(x.key||'hepsi')===key);
-  const fark=+gsFarkTL(say,kn,ku).toFixed(2);
-  const rec={id:r?r.id:nid('gs'),gun:_gsGun,key,lokId:key==='hepsi'?null:key,sayim:say,beklenen:{...kn},sayilanNakit:say.nakitTL!=null?say.nakitTL:null,beklenenNakit:+kn.nakitTL||0,fark,
-    kur:{USD:ku.USD,EUR:ku.EUR},kurZaman:{USD:ku.t.USD||0,EUR:ku.t.EUR||0},tarih:Date.now()};
-  if(r)Object.assign(r,rec);else db.gunSonu.push(rec);
-  save();closeM();toast(Math.abs(fark)<1?'✓ Gün kapandı — hepsi tutuyor':(fark<0?'Gün kaydedildi — ⚠️ toplam eksik '+TL(-fark):'Gün kaydedildi — toplam fazla '+TL(fark)));
-  if(bulut2Aktif()&&_finansYonetici())gunSonuKapanisAl(key==='hepsi'?null:key,true); /* v192: yönetici günü kaydedince mutabakat için kapanış görüntüsü */
+/* ===== v202 — GEREKÇELİ GÜN SONU DEĞİŞİKLİĞİ VE DEĞİŞİKLİK GEÇMİŞİ =====
+   Bulut kullanılan cihazda kayıt / değişiklik SUNUCUDA doğrulanır (js/gunsonu-gecmis.mjs + firestore.rules v202 bloğu): güncel kayıt + yalnız eklenebilir
+   geçmiş TEK işlemde yazılır; kullanıcı Firebase oturumundan, zaman sunucudan alınır; beklenen / kur / kur zamanı ilk sürümden sonra değişmez.
+   Sunucu kabul etmeden hiçbir kayıt KESİNLEŞMİŞ gösterilmez: bugünkü işlem internet yoksa TASLAK olarak saklanır (KEY_gsTaslak) ve bağlantı gelince
+   gönderilir; geçmiş gün kaydı / düzeltmesi internet ister. İki cihaz aynı sürümü değiştirirse ikincisi reddedilir (sessizce ezilmez): taslak
+   "çakışma" olarak korunur, kullanıcı güncel kayda göre yeniden gönderir. Sunucu onayından sonra eski sürüm cihazlar için kopya db.gunSonu'na yazılır.
+   Bulutsuz (yalnız bu cihaz) kullanımda kayıt "yerel" etiketlidir; bugünkü değişiklik gerekçeyle yerel geçmişe eklenir, geçmiş gün değiştirilemez.
+   Stok / cari / kasa / satış / çek / POS hareketine DOKUNULMAZ. */
+let _gsMotorP=null, _gsGonderiyor=false, _gsTekrarT=null, _gsGecikme=0;
+function _gsMotor(){if(!_gsMotorP)_gsMotorP=import('./js/gunsonu-gecmis.mjs').then(m=>{if(!m||m.MOTOR_SURUM!==1||typeof m.bulutYaz!=='function')throw new Error('gün sonu motoru sürüm uyuşmazlığı — sayfayı yenileyin');return m;}).catch(e=>{_gsMotorP=null;throw e;});return _gsMotorP;}
+function _gsBulutMod(){if(window._gsArkaTest)return true;try{return !!(canliAcik||db.canliBulut===true||bulut2Aktif()||bulutGirisli());}catch(e){return false}}
+function _gsArka(){if(window._gsArkaTest)return window._gsArkaTest;
+  try{if(!bulutBaslat()||!_fb||!bulutGirisli())return null;const u=firebase.auth().currentUser;
+    const ctx={fs:_fb,FV:firebase.firestore.FieldValue,iid:MAGAZA_ID,uid:u.uid,mail:u.email||'',uyg:+String(APP_SURUM).split('-')[1]||0};
+    return {uid:u.uid,yaz:async i=>(await _gsMotor()).bulutYaz(ctx,i),oku:async a=>(await _gsMotor()).gecmisOku(ctx,a),basliklar:async g=>(await _gsMotor()).basliklarOku(ctx,g)};}catch(e){return null}}
+function _gsUid(){const a=window._gsArkaTest;if(a)return a.uid;try{const u=firebase.auth().currentUser;return u?u.uid:null}catch(e){return null}}
+function _gsKod(e,M){return e&&e.kod||(M&&M.hataTuru?M.hataTuru(e):'bilinmeyen');}
+/* yerel depolar: sunucudan okunan güncel kayıt + geçmiş (gösterim için) ve gönderilmeyi bekleyen taslaklar — db'den AYRI (senkronlanmaz) */
+function _gsOnb(){try{return JSON.parse(localStorage.getItem(KEY+'_gsOnbellek')||'{}')||{}}catch(e){return {}}}
+function _gsOnbYaz(o){try{localStorage.setItem(KEY+'_gsOnbellek',JSON.stringify(o))}catch(e){}}
+function _gsOnbKoy(a,v){const o=_gsOnb();o.k=o.k||{};const e=o.k[a]||{},ayni=e.bas&&v.bas&&e.bas.rev===v.bas.rev;
+  o.k[a]={bas:v.bas||null,gecmis:v.gecmis!=null?v.gecmis:(ayni?e.gecmis||null:null),zincir:v.zincir||(ayni?e.zincir||null:null),t:Date.now()};
+  const ks=Object.keys(o.k);if(ks.length>300)ks.sort((x,y)=>(o.k[x].t||0)-(o.k[y].t||0)).slice(0,ks.length-300).forEach(k=>delete o.k[k]);_gsOnbYaz(o);}
+function _gsTaslaklar(){try{return JSON.parse(localStorage.getItem(KEY+'_gsTaslak')||'{}')||{}}catch(e){return {}}}
+function _gsTaslakKoy(t){const o=_gsTaslaklar();o[t.a]=t;try{localStorage.setItem(KEY+'_gsTaslak',JSON.stringify(o));return true}catch(e){toast('⚠️ Taslak saklanamadı (cihaz belleği dolu) — değerler ekranda duruyor');return false}}
+function _gsTaslakSil(a){const o=_gsTaslaklar();delete o[a];try{localStorage.setItem(KEY+'_gsTaslak',JSON.stringify(o))}catch(e){}}
+/* sunucu saati: son başarılı yazımdaki sunucu zamanından cihaz saatinin sapması (2 dk'dan küçükse yok sayılır). "Bugün" buna göre seçilir; kesin sınırı kural uygular. */
+function _gsSimdi(){const f=+(_gsOnb().saatFark)||0;return Date.now()+(Math.abs(f)>120000?f:0);}
+function _gsBugun(){return gunGun0(_gsSimdi());}
+function _gsSaatAyarla(z,t0,t1){if(!(z>0))return;const o=_gsOnb();o.saatFark=Math.round(z-(t0+t1)/2);_gsOnbYaz(o);}
+function _gsSaatUyari(){const f=+(_gsOnb().saatFark)||0;return Math.abs(f)>300000?`<div class="infobox" id="gs-saat" style="margin-top:8px;border-color:var(--warn)">⚠️ Bu cihazın saati sunucudan yaklaşık ${_gsSure(Math.abs(f))} ${f>0?'geride':'ileride'}. "Bugün" sunucu saatine göre belirlenir.</div>`:'';}
+function _gsDurum(gun,lok){const a=gun+'_'+lok,s=(_gsOnb().k||{})[a]||null;
+  return {a,s,bas:s&&s.bas||null,kopya:(db.gunSonu||[]).find(x=>x.tip!=='kapanis'&&x.gun===gun&&(x.key||'hepsi')===lok)||null,taslak:_gsTaslaklar()[a]||null};}
+/* gösterilecek kayıt: sunucuda doğrulanmış güncel kayıt varsa O; yoksa cihazdaki kopya (doğrulanmamış / yerel olarak etiketlenir) */
+function _gsGoster(D){const b=D.bas;if(b)return {kaynak:'sunucu',sayim:b.sayim,beklenen:b.beklenen,fark:b.fark,kur:b.kur,kurZaman:b.kurZaman,tarih:b.z,rev:b.rev,dogrulanmis:b.dogrulanmis,tur:b.tur};
+  if(D.kopya)return {...D.kopya,kaynak:D.kopya.dogrulama==='yerel'?'yerel':'kopya'};return null;}
+function _gsKayitSayim(k){return k.sayim||(k.sayilanNakit!=null?{nakitTL:k.sayilanNakit}:{});}
+function _gsSayimEsit(a,b){a=a||{};b=b||{};const ka=Object.keys(a).sort(),kb=Object.keys(b).sort();return ka.join()===kb.join()&&ka.every(k=>+a[k]===+b[k]);}
+function _gsSayimYazi(s){s=s||{};const t=GS_KANAL.filter(k=>s[k.k]!=null).map(k=>k.ad+' '+gsPara(s[k.k],k.pb)).join(' · ');return t||'—';}
+function _gsFarkYazi(f){return f==null?'hesaplanamaz':(f>0?'+':'')+TL(f);}
+function _gsKopyaUyumlu(k,b){if(!_gsSayimEsit(_gsKayitSayim(k),b.sayim))return false;if(b.tur==='gecis'&&b.rev===0)return true;return k.rev===b.rev&&(k.fark==null?null:+k.fark)===(b.fark==null?null:+b.fark);}
+function _gsEtiket(kay,D){let t;
+  if(kay.kaynak==='sunucu')t=kay.dogrulanmis?`✅ <b>Sunucuda doğrulanmış kayıt</b> · ${kay.rev?kay.rev+'. değişiklik':'ilk kayıt'}`:`⚠️ <b>Doğrulanmamış başlangıç kaydı (v202 öncesi)</b> — sunucuya olduğu gibi taşındı; eksik kullanıcı / kur / tarih uydurulmadı${kay.rev?' · '+kay.rev+'. değişiklik':''}`;
+  else if(kay.kaynak==='yerel')t='📱 <b>Yerel kayıt</b> — bulut kullanılmıyor; sunucu doğrulaması yok';
+  else if(!_gsBulutMod())t='⚠️ <b>Doğrulanmamış kayıt (v202 öncesi)</b>';
+  else if(D.s)t='⚠️ <b>Doğrulanmamış kayıt</b> — sunucuda doğrulanmış karşılığı yok (v202 öncesi ya da eski sürümlü cihazdan)';
+  else t='⏳ <b>Sunucudan doğrulanamadı</b> (bağlantı yok) — bu cihazdaki eşitlenmiş kopya gösteriliyor; kesinleşmiş kabul etme';
+  if(D.bas&&D.kopya&&!_gsKopyaUyumlu(D.kopya,D.bas))t+=`<div id="gs-kopya-uyari" style="margin-top:6px;color:var(--bad);font-weight:700">⚠️ Cihazdaki eşitlenmiş kopya sunucudaki doğrulanmış kayıttan FARKLI (eski sürümlü bir cihaz değiştirmiş olabilir): kopyada ${esc(_gsSayimYazi(_gsKayitSayim(D.kopya)))} · fark ${esc(_gsFarkYazi(D.kopya.fark))}. Esas alınan: sunucudaki doğrulanmış kayıt.</div>`;
+  if(D.s&&D.s.zincir&&!D.s.zincir.ok)t+=`<div id="gs-zincir-uyari" style="margin-top:6px;color:var(--bad);font-weight:700">⚠️ Değişiklik geçmişi tutarsız: ${esc(D.s.zincir.sorunlar.join('; '))}</div>`;
+  return `<div class="infobox" id="gs-dogrulama" style="margin-top:8px">${t}</div>`;}
+/* değiştirilebilir mi? (boş = evet; değilse nedeni) */
+function _gsDegisebilir(kay,D,taslakHaric){if(!_finansYonetici())return 'Kaydı yalnız yönetici ve ortak değiştirebilir.';
+  if(D.taslak&&!taslakHaric)return 'Bu gün için gönderilmeyi bekleyen bir taslak var — önce onu gönder, düzenle ya da sil.';
+  const gecmis=_gsGun<_gsBugun();
+  if(!_gsBulutMod())return gecmis?'Geçmiş günün kaydı bulutsuz cihazda değiştirilemez (geçmiş gün düzeltmesi sunucu doğrulaması gerektirir).':'';
+  if(gecmis&&navigator.onLine===false)return 'Geçmiş gün düzeltmesi için internet bağlantısı gerekli.';
+  if(kay.kaynak!=='sunucu'){const k=D.kopya;if(!k||(k.gun+10800000)%86400000!==0)return 'Bu eski kaydın günü İstanbul gününe denk gelmiyor; değiştirilemez.';
+    if(!Object.keys(_gsKayitSayim(k)).length)return 'Bu eski kayıtta sayım saklanmamış; değiştirilemez.';}
+  return '';}
+function _gsGerekceHata(g){g=String(g==null?'':g);const t=g.trim();if(!t)return 'Gerekçe zorunlu — neden değiştirdiğini yaz (en az 10 karakter, iki kelime).';
+  if(g.length>500)return 'Gerekçe en çok 500 karakter olabilir.';if(t.length<10)return 'Gerekçe en az 10 karakter olmalı.';
+  if(!/[A-Za-zÇĞİÖŞÜçğıöşü]/.test(t)||!/^\S+\s+\S/.test(t))return 'Gerekçe anlamlı olmalı (en az iki kelime, harf içermeli).';return '';}
+function _gsMesaj(m){toast('⚠️ '+m);const e=$('gs-mesaj');if(e)e.innerHTML='<b style="color:var(--bad)">⚠️ '+esc(m)+'</b>';}
+const GS_TUR_AD={ilk:'ilk kayıt',gec:'geç kayıt (gün bittikten sonra)',gecis:'v202 öncesi kayıt taşındı (doğrulanmamış başlangıç)',degisiklik:'değişiklik'};
+const GS_TASLAK_DURUM={bekliyor:'📴 Bağlantı bekleniyor — bağlantı gelince kendiliğinden gönderilecek',gonderilemedi:'❌ Gönderilemedi — internet varken "Şimdi gönder"e bas',
+  cakisma:'⚠️ Bu arada kayıt başka bir cihazda değişti — taslağındaki değerler korunuyor; "Düzenle" ile güncel kayda göre gözden geçirip yeniden gönder',
+  red:'⛔ Sunucu reddetti',gecKaldi:'⏰ Gün kapandı — "Düzenle" ile gerekçe yazıp geç kayıt olarak gönder'};
+function _gsTaslakHtml(t){const a=jsq(t.a);
+  return `<div class="infobox" id="gs-taslak" style="margin-top:10px;border-color:var(--warn)">⏳ <b>KESİNLEŞMEDİ — sunucuya gönderilmeyi bekleyen ${t.tur==='degisiklik'?'değişiklik':t.tur==='gec'?'geç kayıt':'gün sonu'}</b> (${esc(_gsZaman(t.t))})
+    <div style="margin-top:4px">${GS_TASLAK_DURUM[t.durum]||esc(t.durum)}${t.mesaj?' — '+esc(t.mesaj):''}</div>
+    <div class="mini" style="margin-top:4px">Taslaktaki sayım: ${esc(_gsSayimYazi(t.sayim))}${t.gerekce?' · gerekçe: “'+esc(t.gerekce)+'”':''}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${['bekliyor','gonderilemedi','red'].includes(t.durum)?`<button class="btn ghost" style="flex:1" onclick="gsTaslakGonder('${a}')">🔄 Şimdi gönder</button>`:''}<button class="btn ghost" style="flex:1" onclick="gsTaslakDuzenle('${a}')">✏️ Düzenle</button><button class="btn ghost" style="flex:1" onclick="gsTaslakSil('${a}')">🗑️ Taslağı sil</button></div></div>`;}
+function _gsGecmisHtml(D,kay){let L=null,zin='';
+  if(kay.kaynak==='sunucu'){if(D.s&&D.s.gecmis){L=D.s.gecmis.map(v=>({rev:v.rev,tur:v.tur,gerekce:v.gerekce,eski:v.eski,yeni:v.yeni,z:v.z,kul:[v.kulAd,v.kulMail].filter(Boolean).join(' · ')||v.kul,eskiKayit:v.eskiKayit}));
+      zin=D.s.zincir&&D.s.zincir.ok?'✅ Zincir sunucudan okundu ve doğrulandı ('+L.length+' sürüm)':'';}
+    else return '<div class="mini" id="gs-gecmis-yok" style="margin-top:8px">🕘 Değişiklik geçmişi henüz yüklenmedi (bağlantı gerekli).</div>';}
+  else if(kay.yerelGecmis)L=kay.yerelGecmis.map(v=>({...v,z:v.tarih}));
+  if(!L||!L.length)return '';
+  const deg=v=>{const e=v.eski&&v.eski.sayim||{},y=v.yeni&&v.yeni.sayim||{};const ks=GS_KANAL.filter(k=>e[k.k]!=null||y[k.k]!=null);
+    return ks.filter(k=>!v.eski||+e[k.k]!==+y[k.k]||(e[k.k]==null)!==(y[k.k]==null)).map(k=>`${k.ad}: ${v.eski?(e[k.k]!=null?gsPara(e[k.k],k.pb):'—')+' → ':''}<b>${y[k.k]!=null?gsPara(y[k.k],k.pb):'—'}</b>`).join(' · ');};
+  const sat=L.slice().sort((a,b)=>b.rev-a.rev).map(v=>`<div class="gs-gecmis-satir" style="padding:7px 0;border-bottom:1px solid var(--ln)">
+      <div style="font-weight:700">#${v.rev} · ${esc(GS_TUR_AD[v.tur]||v.tur)} · ${esc(_gsZaman(v.z))}${v.kul?' · '+esc(v.kul):''}</div>
+      ${v.gerekce?`<div class="mini">Gerekçe: “${esc(v.gerekce)}”</div>`:''}
+      <div class="mini">${deg(v)} · toplam fark ${v.eski?esc(_gsFarkYazi(v.eski.fark))+' → ':''}<b>${esc(_gsFarkYazi(v.yeni&&v.yeni.fark))}</b></div>
+      ${v.eskiKayit?`<div class="mini">Eski kayıttaki değerler: fark ${esc(_gsFarkYazi(v.eskiKayit.fark))} · kayıt zamanı ${esc(_gsZaman(v.eskiKayit.tarih))}</div>`:''}</div>`).join('');
+  return `<details id="gs-gecmis" style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">🕘 Değişiklik geçmişi (${L.length})</summary>${zin?`<div class="mini" style="margin-top:4px">${zin}</div>`:''}<div class="card" style="padding:4px 13px">${sat}</div></details>`;}
+function _gsListeHtml(){const o=_gsOnb().k||{},T=_gsTaslaklar(),m=new Map();
+  (db.gunSonu||[]).filter(x=>x.tip!=='kapanis'&&(x.key||'hepsi')===_gsLok).forEach(x=>m.set(x.gun,{gun:x.gun,fark:x.fark,is:x.dogrulama==='yerel'?'📱':''}));
+  Object.values(o).forEach(e=>{const b=e&&e.bas;if(b&&b.lok===_gsLok)m.set(b.gun,{gun:b.gun,fark:b.fark,is:b.dogrulanmis?'✅':'⚠️'});});
+  Object.values(T).forEach(t=>{if(t.lok===_gsLok){const v=m.get(t.gun)||{gun:t.gun,fark:null,is:''};v.taslak=true;m.set(t.gun,v);}});
+  const ge=[...m.values()].sort((a,b)=>b.gun-a.gun).slice(0,6);if(!ge.length)return '';
+  return `<div class="sec">Son Gün Sonu Kayıtları</div><div class="card" style="padding:4px 13px">`+ge.map(x=>{const f=x.fark==null?null:+x.fark;
+    return `<div class="kv" onclick="_gsGunSec(${x.gun})" style="cursor:pointer"><span class="k">${x.is} ${new Date(x.gun).toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'2-digit',timeZone:'Europe/Istanbul'})}${x.taslak?' ⏳':''}</span><span class="v ${f==null?'':Math.abs(f)<1?'pos':f<0?'neg':''}">${f==null?'fark —':`${f>0?'+':''}${TL(f)} ${Math.abs(f)<1?'✓':f<0?'eksik':'fazla'}`}</span></div>`;}).join('')+`</div>`;}
+/* ekranı girilen sayımı / gerekçeyi kaybetmeden yeniden çiz. Yazarken başka cihazdan bu güne kayıt geldiyse girilen değerler TASLAK (çakışma) olarak saklanır. */
+function _gsYenidenCiz(){if(!$('gs-tar'))return;const say=gsOku(),gE=$('gs-gerekce'),ger=gE?gE.value:'',acik=GS_KANAL.some(k=>{const e=$('gs-'+k.k);return e&&!e.disabled;}),onceKay=!!window._gsKayit;
+  _gsOnDeger=acik?{sayim:say,gerekce:ger}:null;gunSonuCiz();
+  if(acik&&!onceKay&&window._gsKayit&&Object.keys(say).length&&!_gsTaslaklar()[_gsGun+'_'+_gsLok]){
+    _gsTaslakKoy({a:_gsGun+'_'+_gsLok,gun:_gsGun,lok:_gsLok,tur:'ilk',sayim:say,gerekce:ger||null,durum:'cakisma',mesaj:'sen yazarken bu güne başka cihazdan kayıt geldi',t:Date.now(),uid:_gsUid(),kul:_kulAdi(),bugun:_gsGun===_gsBugun()});gunSonuCiz();}}
+function _gsEkranTazele(){try{if($('gs-tar'))_gsYenidenCiz();}catch(e){}}
+async function _gsSunucuTazele(){if(!_gsBulutMod()||navigator.onLine===false)return;const arka=_gsArka();if(!arka)return;const a=_gsGun+'_'+_gsLok;
+  try{const r=await arka.oku(a);_gsOnbKoy(a,{bas:r.bas,gecmis:r.gecmis,zincir:r.zincir});}catch(e){return;}
+  try{const L=await arka.basliklar(_gsBugun()-62*86400000),k=_gsOnb().k||{};L.forEach(b=>{const e=k[b.anahtar];if(!e||!e.bas||e.bas.rev!==b.rev)_gsOnbKoy(b.anahtar,{bas:b});});}catch(e){}
+  if(_gsGun+'_'+_gsLok===a)_gsEkranTazele();}
+function gsDuzenAc(){const D=_gsDurum(_gsGun,_gsLok),kay=_gsGoster(D);if(!kay)return;const n=_gsDegisebilir(kay,D);if(n)return _gsMesaj(n);_gsDuzen=true;gunSonuCiz();}
+function gsDuzenKapat(){_gsDuzen=false;_gsOnDeger=null;gunSonuCiz();}
+function gsTaslakDuzenle(a){const t=_gsTaslaklar()[a];if(!t)return;const D=_gsDurum(_gsGun,_gsLok),kay=_gsGoster(D);
+  if(kay){const n=_gsDegisebilir(kay,D,true);if(n)return _gsMesaj(n);_gsDuzen=true;}_gsOnDeger={sayim:t.sayim,gerekce:t.gerekce||''};gunSonuCiz();}
+function gsTaslakSil(a){askConfirm('Gönderilmemiş gün sonu taslağı silinsin mi? Taslaktaki sayım ve gerekçe kaybolur (sunucudaki kayıt değişmez).',()=>{_gsTaslakSil(a);_gsEkranTazele();},'Taslağı sil');}
+function gsTaslakGonder(a){const t=_gsTaslaklar()[a];if(!t)return;const arka=_gsArka();if(navigator.onLine===false||!arka)return _gsMesaj('İnternet ya da bulut girişi yok — taslak saklı duruyor.');
+  if(t.durum==='cakisma'||t.durum==='gecKaldi')return _gsMesaj('Bu taslak doğrudan gönderilemez — "Düzenle" ile güncel kayda göre gözden geçir.');return _gsGonder(t,arka,false);}
+async function _gsTaslakGonder(oto){if(_gsGonderiyor||!_gsBulutMod()||navigator.onLine===false)return;const arka=_gsArka();if(!arka)return;
+  const L=Object.values(_gsTaslaklar()).filter(t=>t.durum==='bekliyor');if(!L.length)return;_gsGonderiyor=true;
+  try{for(const t of L)if(await _gsGonder(t,arka,true)&&oto)toast('✓ Bekleyen gün sonu sunucuya kaydedildi');}finally{_gsGonderiyor=false;}
+  /* bağlantı yeni geldiyse ilk deneme düşebilir: bekleyen kaldıkça artan aralıkla (15 sn … 5 dk) yeniden dene */
+  clearTimeout(_gsTekrarT);if(Object.values(_gsTaslaklar()).some(t=>t.durum==='bekliyor')){_gsGecikme=Math.min((_gsGecikme||7500)*2,300000);_gsTekrarT=setTimeout(()=>_gsTaslakGonder(true),_gsGecikme);}else _gsGecikme=0;}
+window.addEventListener('online',()=>{try{_gsTaslakGonder(true)}catch(e){}});
+async function gunSonuKaydet(){const kay=window._gsKayit||null;
+  if(kay&&!_gsDuzen)return toast('Kayıtlı gün sonu doğrudan değiştirilemez — "✏️ Değiştir (gerekçeli)" ile değiştir');
+  const say=gsOku();if(!Object.keys(say).length)return toast('Önce saydığın tutarları gir (en az bir kalem)');
+  const bugun=_gsBugun();if(_gsGun>bugun)return toast('İleri tarihli gün sonu kaydedilemez');
+  const gecmis=_gsGun<bugun,ger=String(($('gs-gerekce')||{}).value||''),D=_gsDurum(_gsGun,_gsLok);
+  if(kay||gecmis){const hm=_gsGerekceHata(ger);if(hm)return _gsMesaj(hm);}
+  if(kay){const n=_gsDegisebilir(kay,D,true);if(n)return _gsMesaj(n);if(_gsSayimEsit(say,_gsKayitSayim(kay)))return _gsMesaj('Sayım değişmedi — değiştirmek için en az bir tutarı değiştir.');}
+  if(!_gsBulutMod())return _gsYerelKaydet(say,ger.trim(),kay,gecmis);
+  const tz={a:D.a,gun:_gsGun,lok:_gsLok,sayim:say,gerekce:kay||gecmis?ger.trim():null,onceRev:null,gecis:null,t:Date.now(),uid:_gsUid(),kul:_kulAdi(),bugun:!gecmis};
+  if(!kay){const k=window._gsKur||_gsKurSimdi();tz.tur=gecmis?'gec':'ilk';tz.beklenen={...(window._gsKn||{})};tz.kur={USD:k.USD,EUR:k.EUR};tz.kurZaman={USD:k.t.USD||0,EUR:k.t.EUR||0};}
+  else{tz.tur='degisiklik';if(kay.kaynak==='sunucu')tz.onceRev=kay.rev;
+    else{let M;try{M=await _gsMotor();}catch(e){return _gsMesaj('Gün sonu motoru yüklenemedi: '+e.message);}const gc=M.gecisHazirla(D.kopya);if(gc.hata)return _gsMesaj(gc.hata);tz.gecis=gc;}}
+  const arka=_gsArka(),cevrim=navigator.onLine!==false&&!!arka;
+  if(!cevrim&&gecmis)return _gsMesaj('Geçmiş gün kaydı / düzeltmesi için internet bağlantısı ve bulut girişi gerekli. Girdiğin değerler ekranda duruyor; bağlantı gelince yeniden kaydet.');
+  tz.durum='bekliyor';tz.mesaj=cevrim?'':arka?'internet yok':'bulut girişi yok';if(!_gsTaslakKoy(tz))return;
+  if(!cevrim){_gsDuzen=false;_gsOnDeger=null;gunSonuCiz();toast('📴 '+tz.mesaj+' — gün sonu TASLAK olarak saklandı, KESİNLEŞMEDİ; bağlantı gelince gönderilecek');return;}
+  const b=$('gs-mesaj');if(b)b.textContent='⏳ Sunucuya kaydediliyor…';
+  return _gsGonder(tz,arka,false);
 }
+/* taslağı sunucuya yaz. v202 öncesi kayıtta önce "geçiş" sürümü (eski değerler, doğrulanmamış) yazılır, sonra değişiklik.
+   Önceki deneme zaman aşımına uğrayıp aslında yazılmışsa (aynı kullanıcı, aynı sayım, beklenen sıra) başarılı sayılır. */
+async function _gsYazAdim(tz,arka,M){
+  if(tz.gecis){try{await arka.yaz({gun:tz.gun,lok:tz.lok,tur:'gecis',...tz.gecis,onceRev:null});}
+    catch(e){if(!(_gsKod(e,M)==='cakisma'&&e.bas&&e.bas.rev===0&&e.bas.tur==='gecis'&&M.esit(e.bas.sayim,tz.gecis.sayim)))throw e;}
+    tz.gecis=null;tz.onceRev=0;_gsTaslakKoy(tz);}
+  try{return (await arka.yaz({gun:tz.gun,lok:tz.lok,tur:tz.tur,sayim:tz.sayim,gerekce:tz.gerekce,beklenen:tz.beklenen,kur:tz.kur,kurZaman:tz.kurZaman,onceRev:tz.onceRev})).bas;}
+  catch(e){const h=tz.onceRev==null?0:tz.onceRev+1;
+    /* sunucu reddi, aynı sırayı başka cihaz bizden önce yazdığı için de olabilir: güncel kayıt değiştiyse bu bir ÇAKIŞMADIR */
+    if(_gsKod(e,M)==='izin'){let r=null;try{r=await arka.oku(tz.a);}catch(x){}if(r&&r.bas&&(tz.onceRev==null||r.bas.rev!==tz.onceRev)){e.kod='cakisma';e.bas=r.bas;}}
+    if(_gsKod(e,M)==='cakisma'&&e.bas&&e.bas.rev===h&&e.bas.kul===arka.uid&&M.esit(e.bas.sayim,M.sayimTemiz(tz.sayim)))return e.bas;throw e;}}
+async function _gsGonder(tz,arka,oto){let M;try{M=await _gsMotor();}catch(e){tz.durum=tz.bugun?'bekliyor':'gonderilemedi';tz.mesaj='gün sonu motoru yüklenemedi';_gsTaslakKoy(tz);_gsEkranTazele();return false;}
+  if(tz.uid&&arka.uid&&tz.uid!==arka.uid){tz.mesaj='taslak başka bir kullanıcıya ait — o kullanıcı göndermeli';_gsTaslakKoy(tz);_gsEkranTazele();return false;}
+  const t0=Date.now();
+  try{const bas=await _gsYazAdim(tz,arka,M);_gsSaatAyarla(bas.z,t0,Date.now());_gsOnbKoy(tz.a,{bas});_gsTaslakSil(tz.a);_gsKopyaYaz(bas);
+    if(bas.gun===_gsBugun()&&bulut2Aktif()&&_finansYonetici())gunSonuKapanisAl(bas.lok==='hepsi'?null:bas.lok,true); /* v192: mutabakat için kapanış görüntüsü */
+    if(_gsGun+'_'+_gsLok===tz.a){_gsDuzen=false;_gsOnDeger=null;if($('gs-tar'))gunSonuCiz();}
+    const f=bas.fark;if(!oto)toast(bas.rev?'✓ Değişiklik sunucuda doğrulandı ve geçmişe yazıldı':f==null?'✓ Gün kaydedildi (sunucuda doğrulandı)':Math.abs(f)<1?'✓ Gün kapandı — hepsi tutuyor (sunucuda doğrulandı)':(f<0?'Gün kaydedildi (sunucuda doğrulandı) — ⚠️ toplam eksik '+TL(-f):'Gün kaydedildi (sunucuda doğrulandı) — toplam fazla '+TL(f)));
+    _gsSunucuTazele();return true;}
+  catch(e){const k=_gsKod(e,M);
+    if(k==='degismedi'){_gsTaslakSil(tz.a);if(!oto)toast('Sunucudaki kayıt zaten bu değerlerde');_gsEkranTazele();_gsSunucuTazele();return true;}
+    if(k==='cakisma'){if(e.bas)_gsOnbKoy(tz.a,{bas:e.bas});tz.durum='cakisma';tz.mesaj='sunucudaki güncel kayıt: '+(e.bas?(e.bas.rev?e.bas.rev+'. değişiklik':'ilk kayıt'):'?');}
+    else if(k==='baglanti'||k==='zaman'){tz.durum=tz.bugun?'bekliyor':'gonderilemedi';tz.mesaj=k==='zaman'?'sunucu yanıt vermedi (sonuç belirsiz — yeniden gönderimde tekrar yazılmaz)':'bağlantı yok';}
+    else if(k==='izin'){tz.durum=tz.tur==='ilk'&&_gsBugun()>tz.gun?'gecKaldi':'red';tz.mesaj='sunucu kaydı reddetti — güvenlik kuralları henüz yayınlanmamış olabilir, yetkin olmayabilir ya da gün / saat uyuşmuyor';}
+    else{tz.durum='red';tz.mesaj=String(e&&e.message||e).slice(0,160);}
+    _gsTaslakKoy(tz);if(_gsGun+'_'+_gsLok===tz.a){_gsDuzen=false;_gsOnDeger=null;_gsEkranTazele();}if(!oto)toast('⚠️ Gün sonu KESİNLEŞMEDİ — '+tz.mesaj);return false;}}
+/* sunucu onayından SONRA eski sürüm cihazlar için kopya (db.gunSonu, kasa alanı). Kopya güvenilir kaynak değildir: v202 her açılışta sunucudakiyle karşılaştırır. */
+function _gsKopyaYaz(b){db.gunSonu=db.gunSonu||[];const key=b.lok;const r=db.gunSonu.find(x=>x.tip!=='kapanis'&&x.gun===b.gun&&(x.key||'hepsi')===key);
+  const rec={gun:b.gun,key,lokId:key==='hepsi'?null:key,sayim:{...b.sayim},beklenen:{...b.beklenen},sayilanNakit:b.sayim.nakitTL!=null?b.sayim.nakitTL:null,beklenenNakit:+b.beklenen.nakitTL||0,fark:b.fark,
+    kur:b.kur?{...b.kur}:null,kurZaman:b.kurZaman?{...b.kurZaman}:null,tarih:b.z||Date.now(),rev:b.rev,son:b.son,anahtar:b.anahtar,dogrulama:'sunucu'};
+  if(r)Object.assign(r,rec);else db.gunSonu.push({id:nid('gs'),...rec});save();}
+/* bulutsuz cihaz: kayıt "yerel" etiketli; bugünkü değişiklik gerekçeyle yerel geçmişe eklenir (eski değer korunur); geçmiş gün değiştirilemez */
+function _gsYerelKaydet(say,ger,kay,gecmis){db.gunSonu=db.gunSonu||[];const key=_gsLok,now=Date.now(),kul=_kulAdi(),kn=window._gsKn||{};
+  if(!kay){const ku=window._gsKur||_gsKurSimdi(),fark=+gsFarkTL(say,kn,ku).toFixed(2),tur=gecmis?'gec':'ilk';
+    db.gunSonu.push({id:nid('gs'),gun:_gsGun,key,lokId:key==='hepsi'?null:key,sayim:say,beklenen:{...kn},sayilanNakit:say.nakitTL!=null?say.nakitTL:null,beklenenNakit:+kn.nakitTL||0,fark,
+      kur:{USD:ku.USD,EUR:ku.EUR},kurZaman:{USD:ku.t.USD||0,EUR:ku.t.EUR||0},tarih:now,dogrulama:'yerel',yerelGecmis:[{rev:0,tur,gerekce:tur==='gec'?ger:null,eski:null,yeni:{sayim:say,fark},tarih:now,kul}]});
+    save();closeM();toast(Math.abs(fark)<1?'✓ Gün kapandı — hepsi tutuyor':(fark<0?'Gün kaydedildi — ⚠️ toplam eksik '+TL(-fark):'Gün kaydedildi — toplam fazla '+TL(fark)));return;}
+  if(gecmis)return _gsMesaj('Geçmiş günün kaydı bulutsuz cihazda değiştirilemez.');
+  const r=db.gunSonu.find(x=>x.tip!=='kapanis'&&x.gun===_gsGun&&(x.key||'hepsi')===key);if(!r)return;
+  const ku=window._gsKur,fark=!ku&&('nakitUSD' in say||'nakitEUR' in say)?null:+gsFarkTL(say,kn,ku||{USD:1,EUR:1}).toFixed(2);
+  const G=r.yerelGecmis?r.yerelGecmis.slice():[{rev:0,tur:'gecis',gerekce:null,eski:null,yeni:{sayim:_gsKayitSayim(r),fark:r.fark!=null?r.fark:null},tarih:r.tarih!=null?r.tarih:null,kul:null}];
+  const once=G[G.length-1].yeni;G.push({rev:G.length,tur:'degisiklik',gerekce:ger,eski:{sayim:once.sayim,fark:once.fark},yeni:{sayim:say,fark},tarih:now,kul});
+  Object.assign(r,{sayim:say,sayilanNakit:say.nakitTL!=null?say.nakitTL:null,fark,tarih:now,yerelGecmis:G});
+  save();_gsDuzen=false;closeM();toast('✓ Değişiklik kaydedildi ve geçmişe eklendi (yerel — sunucu doğrulaması yok)');}
 /* v192 — GÜN SONU MUTABAKATI (yönetici / ortak, Bulut 2). Saf mantık js/bulut2/gunsonu.mjs. Mağaza başına kasa / banka (TL·USD·EUR), cari, stok,
    çek + POS: kapanış görüntüsü + sonraki işlemler = sunucu (M1), cihaz = sunucu (M2), sunucu işlem denetimi (M3), çek portföyü (M4). Farklar DÜZELTİLMEZ;
    her fark o değere dokunan işlemlerle (açıklama, cihaz, kullanıcı, saat) gösterilir. Kapanış görüntüsü gunSonu listesinde (tip: 'kapanis') saklanır. */
