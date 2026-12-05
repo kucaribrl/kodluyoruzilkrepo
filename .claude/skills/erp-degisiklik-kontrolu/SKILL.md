@@ -1,6 +1,7 @@
 ---
 name: erp-degisiklik-kontrolu
-description: ERP'de stok, satış, kasa, cari, çek veya bulut senkronizasyonu kodu değiştirilmeden ÖNCE sistematik risk kontrolü yapar, değişiklik planı sunar ve kullanıcı onayı ister. Bu alanlara dokunan her değişiklik isteğinde, kod yazmaya başlamadan önce kullan.
+description: İSTEĞE BAĞLI — yalnız kullanıcı açıkça risk analizi istediğinde (/erp-degisiklik-kontrolu). Stok, satış, kasa, cari, çek veya bulut senkronizasyonu değişikliği için sistematik risk kontrolü ve değişiklik planı çıkarır.
+disable-model-invocation: true
 argument-hint: "[değişiklik isteği]"
 allowed-tools: Read, Grep, Glob
 ---

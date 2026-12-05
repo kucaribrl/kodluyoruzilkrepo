@@ -38,7 +38,7 @@ export function ozet() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { const { satirlar, uyarilar } = ozet();
-    console.log(['[oturum-basla] ' + satirlar.join('\n'), ...uyarilar.map(u => '⚠️ ' + u), 'Ayrıntı (bekleyen işler, son doğrulanmış commit): docs/DURUM.md · çalışma modları: CLAUDE.md'].join('\n'));
+    console.log(['[oturum-basla] ' + satirlar.join('\n'), ...uyarilar.map(u => '⚠️ ' + u), 'Kısa not (bekleyen işler): docs/DURUM.md · çalışma düzeni: CLAUDE.md'].join('\n'));
   } catch (e) { console.log('[oturum-basla] özet çıkarılamadı: ' + (e && e.message || e)); }
   process.exit(0);
 }

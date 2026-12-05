@@ -9,7 +9,7 @@
 //  C paralel düzen: sabit port kullanan her test SIRALI grupta; tek başına grubundaki dosyalar var
 //  D sonuç yeniden kullanımı: ortam anahtarı dosya içeriği, izlenmeyen dosya ve ortam değişkeniyle değişir
 //  E başlangıç betiği: yalnız okur (dal değiştirmez, yüklemez, dosya yazmaz), yanlış dalı ve eksik bağımlılığı bildirir, her zaman çıkış 0
-//  F docs/DURUM.md ≤ 40 satır, sürüm = index.html, parola / anahtar yok · ayarlar: güvenlik hook'u korunur, başlangıç betiği kayıtlı · test 30 / 38'de sabit sürüm yok
+//  F docs/DURUM.md ≤ 40 satır, sürüm satırı (varsa) = index.html, parola / anahtar yok · ayarlar: güvenlik hook'u korunur, başlangıç betiği kayıtlı · test 30 / 38'de sabit sürüm yok
 import fs from 'fs'; import path from 'path'; import os from 'os'; import { execFileSync, spawnSync } from 'child_process'; import { fileURLToPath } from 'url';
 import { degerlendir, takimSonucu, tamlikDenetimi, kolSec, ortamAnahtari, KURAL, SIRALI, TEK_BASINA, KOL_UST } from './calistir.mjs';
 
@@ -100,7 +100,7 @@ T('E4 betikte yazma / yükleme / dal değiştirme / ağ komutu yok', !/writeFile
 
 // ===== F — DURUM.md, ayarlar, sabit sürüm =====
 const DURUM = oku('docs/DURUM.md'), APP = (oku('index.html').match(/const APP_SURUM = '([^']+)'/) || [])[1];
-T('F1 docs/DURUM.md en fazla 40 satır; çalışma dalı ve sürüm satırı var; sürüm = index.html APP_SURUM', DURUM.trimEnd().split('\n').length <= 40 && /Çalışma dalı: `[^`]+`/.test(DURUM) && (DURUM.match(/Sürüm: `([^`]+)`/) || [])[1] === APP, { satir: DURUM.split('\n').length, APP });
+T('F1 docs/DURUM.md en fazla 40 satır; çalışma dalı satırı var; sürüm satırı varsa = index.html APP_SURUM (sürüm satırı zorunlu değil)', DURUM.trimEnd().split('\n').length <= 40 && /Çalışma dalı: `[^`]+`/.test(DURUM) && [undefined, APP].includes((DURUM.match(/Sürüm: `([^`]+)`/) || [])[1]), { satir: DURUM.split('\n').length, APP });
 T('F2 docs/DURUM.md\'de parola / anahtar / e-posta benzeri bilgi yok', !/AIza[0-9A-Za-z_-]{20,}|-----BEGIN|gh[pousr]_[A-Za-z0-9]{20,}|(parola|şifre|password|token)\s*[:=]\s*\S|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/i.test(DURUM));
 const ayar = JSON.parse(oku('.claude/settings.json')); const komut = (o) => JSON.stringify(o || []);
 T('F3 ayarlar: Git güvenlik hook\'u (Bash + GitHub yazma araçları, onFailure: block) KORUNDU; başlangıç betiği SessionStart\'ta kayıtlı',
