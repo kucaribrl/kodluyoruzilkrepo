@@ -220,7 +220,7 @@ Yalnız Yönetici ve Merkez mağaza test hesaplarının staging parolaları yeni
 
 - **Gerçek açık (aşama 8):** eski sürüm para birimi zamanlarını bilmez, yalnız ortak `kurTarih`'i günceller. v200, eski cihazın yazdığı kuru (40 / 48)
   aşama 5'teki **başka bir değere ait** para birimi zamanıyla "güncel" gösterdi; uyarı ve otomatik yenileme çalışmadı. Ekip içinde eski sürümde cihaz
-  kaldıkça ve o cihaz kur girdikçe olur. Düzeltme v201 için planlanıyor (risk analizi ayrı); `enAzSurum` değiştirilmedi.
+  kaldıkça ve o cihaz kur girdikçe olur. Düzeltme: v201 (bölüm 6f); `enAzSurum` değiştirilmedi.
 - **Düzenek notları (ilk çalıştırma 30 PASS / 5 FAIL):** 3 FAIL test betiğindendi, uygulamadan değil — (1) kayıt karşılaştırması alan sırasına
   bakıyordu (sunucu alanları sıralı saklar), artık sıradan bağımsız; (2–3) mağaza cihazından gün sonu kaydı bekleniyordu, oysa mağaza rolü kasa bölümünü
   güvenlik kuralı gereği okuyamaz (v200 öncesinden beri) → artık bu engel doğrulanıyor, iki cihaz görünümü ikinci Yönetici oturumuyla (D) ölçülüyor.
@@ -228,6 +228,25 @@ Yalnız Yönetici ve Merkez mağaza test hesaplarının staging parolaları yeni
   (`kabul.mjs` ile aynı adım eklendi). Her çalıştırmadan önce yedek alındı, sonra geri yüklendi.
 
 **Geri yükleme:** her çalıştırmadan sonra `yedek.mjs geriyukle` (20 silme, 6 yazma) → **0 fark**; ilk başlangıç yedeğiyle (85 belge) ayrı karşılaştırma da
+**0 fark** (eklenen 0, silinen 0, değişen 0).
+
+## 6f. Staging sonuç kaydı — v201, K20-KUR yeniden doğrulama (2026-12-05)
+Düzeltme: v201 — kurun zamanı artık kur DEĞERİNE bağlı damga (`kurDamgaUSD` / `kurDamgaEUR` = `{v, t}`, tek ayar alanı; v200'ün ayrı
+`kurTarihUSD` / `kurTarihEUR` alanlarının yerine — v200 yayınlanmadığı için taşıma yok). Zaman yalnız ekrandaki kur damgadaki değere eşitse gösterilir;
+değilse "zamanı bilinmiyor" + uyarı. Bölüm 6e'deki açığı (eski sürüm cihazın yazdığı kurun başka değere ait zamanla güncel görünmesi) kapatır.
+**Staging sitesine deploy YOK** (sitede v198 duruyor; eski sürüm cihaz C onu kullandı), `enAzSurum` değiştirilmedi. Canlıya istek: 0.
+
+**Sonuç: 46 PASS, 0 FAIL** (6e'deki bütün aşamalar + yeni 8b–8d).
+
+| Aşama | Sonuç |
+|---|---|
+| 1–7, SON | 6e'deki bütün kontroller — PASS (damga alanlarıyla: sunucuda değer ve damga birlikte, öbür para birimi ezilmez) |
+| 8 Eski cihaz farklı değer | C dolar 40 / euro 48 yazdı → A'da iki kurun zamanı "bilinmiyor" + uyarı — PASS (v200'de FAIL'di) |
+| 8b Eski cihaz aynı değer | A dolar 42 girdi (damga); C 42'yi yeniden kaydetti → sunucuda damga değişmedi, A 42'nin doğrulandığı anı gösterir, eski cihazın daha yeni yazma anını değil — PASS |
+| 8c Değer eski hâline döner | C 40 → arada "bilinmiyor"; C yeniden 42 → A 42'nin gerçek doğrulanma anını gösterir — PASS |
+| 8d Aynı anda aynı kur | A 42,50 ve D 42,70 aynı anda → sunucuda 42,70 ve damgası {42,70}; A, D, B sunucuyla aynı, zaman tutarlı — PASS |
+
+**Geri yükleme:** `yedek.mjs geriyukle` (26 silme, 6 yazma) → **0 fark**; bu turun yedeğiyle ve ilk başlangıç yedeğiyle (85 belge) ayrı karşılaştırma
 **0 fark** (eklenen 0, silinen 0, değişen 0).
 
 ## 7. Dosyalar

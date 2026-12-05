@@ -56,7 +56,7 @@ IQ_STAGING_CIKTI=$(mktemp -d) node test/staging/k17.mjs          # IQ_K17_SIPARI
 Yönetici girişi yerel adresten reddedilirse (alan adı / referer kısıtı) test **hiçbir şey yazmadan** `DUR` ile çıkar (çıkış 3); güvenlik ayarı değiştirilmez.
 Sonuç: `$IQ_STAGING_CIKTI/k17/k17-sonuc.json` (her sipariş: eşleme süresi, yerel / bulut cari, mid geçmişi).
 
-## Gün sonu kuru — `k20-kur.mjs` (v200)
+## Gün sonu kuru — `k20-kur.mjs` (v200–v201)
 Staging sitesine **deploy etmeden** depodaki uygulamayı doğrular (`k17.mjs` gibi yerel staging paketi). Cihazlar: A ve D = Yönetici (iki ayrı oturum),
 B = Merkez mağaza (depodaki sürüm); C = Yönetici, staging sitesinde yayında olan **eski sürüm**. Kur servisinin yanıtlarını test verir ya da engeller.
 Staging verisine yazar → önce yedek, sonra geri yükleme (yukarıdaki `yedek.mjs` adımları).
@@ -68,7 +68,8 @@ IQ_STAGING_CIKTI=$(mktemp -d) node test/staging/k20-kur.mjs
 | 1 | Eski veri: para birimi zamanı yok → "zamanı bilinmiyor" + uyarı; açılış kuru değiştirmez |
 | 2–5 | Kısmi güncelleme (yalnız dolar / yalnız euro), iki cihaz arası korunma, eşzamanlı güncelleme — öbür para biriminin değeri ve zamanı ezilmez |
 | 6 | Gün sonu kaydı: fark, kur, para birimi zamanları bağımsız defterle aynı; A ve D'de kayıt sunucuyla alan alan aynı (alan sırasından bağımsız). Mağaza (B) kaydı almaz, doğrudan okuması reddedilir |
-| 8 | Eski sürüm cihaz kuru değiştirir → depodaki sürüm bu kuru eski zamanla "güncel" göstermemeli |
+| 8 | Eski sürüm cihaz kuru değiştirir → depodaki sürüm bu kuru eski zamanla "güncel" göstermemeli (v201: "zamanı bilinmiyor" + uyarı) |
+| 8b–8d | Eski cihaz aynı değeri yeniden yazar (zaman = değerin doğrulandığı an, eski cihazın yazma anı değil); değer 42 → 40 → 42 (arada bilinmiyor, dönüşte gerçek doğrulanma anı); iki Yönetici aynı anda farklı dolar kuru yazar (üç cihaz sunucuyla aynı; zaman ya bilinmiyor ya da ekrandaki değerin kendi damgası) |
 | 7 | Saat 1 gün ileri: o günün satışı iptal + kur değişir → kayıt bit bit aynı; A ve D'de kilitli görünüm kayıttaki değerler |
 | SON | Kuyruk boş; canlıya istek 0; sayfa hatası yok |
 

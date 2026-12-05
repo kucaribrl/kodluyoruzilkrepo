@@ -698,7 +698,7 @@ const CANLI_DOMEN={
   satis:['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'],
   cek:['cekler'],
   uretim:['isemirleri','maliyetler','uretimPlan'],
-  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','kurTarihUSD','kurTarihEUR','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','cldName','cldPreset','waOtoMod','durakSablon'],
+  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','kurDamgaUSD','kurDamgaEUR','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','cldName','cldPreset','waOtoMod','durakSablon'],
   yonetim:['rolAyar'] // rol izin matrisi — yalnız admin/ortak yazar (firestore.rules), personel okur
 };
 // Rol → hangi alanları OKUR / YAZAR (veri seviyesinde sınır; arayüz gizlemesiyle birlikte)
@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-200'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-201'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -11146,18 +11146,21 @@ function formFirma(){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2b.4 ku
 function firmaLogoSec(input){const f=input.files&&input.files[0];if(!f)return;resizeImg(f,d=>{db.firmaLogo=d;save();closeM();formFirma()},400,0.85)}
 function kaydetFirma(){db.firma=$('f-ad').value.trim()||db.firma;db.firmaSlogan=$('f-slo').value.trim();db.firmaAdres=$('f-adr').value.trim();db.firmaTel=$('f-tel').value.trim();db.firmaWp=$('f-wp').value.trim();db.firmaTelegram=($('f-tg')?.value||'').trim();db.firmaSite=($('f-site')?.value||'').trim();db.satici=$('f-sat').value.trim();save();closeM();render();toast('Firma bilgileri kaydedildi ✓')}
 function formKur(){open_('Günün Kuru',`<button class="btn g" style="margin-top:0" onclick="kurGuncelle()">🔄 Otomatik Güncel Kuru Al</button>${db.kurTarih?`<div class="mini" style="text-align:center;margin-top:8px">Son güncelleme: ${kurYas()}</div>`:''}<div class="mini" style="text-align:center;margin:10px 0 4px">— veya elle gir —</div><div class="g2"><div><label>USD ($)</label><input id="k-usd" type="number" step="0.01" value="${db.kurUSD}"></div><div><label>EUR (€)</label><input id="k-eur" type="number" step="0.01" value="${db.kurEUR}"></div></div><div class="infobox">Dolar-endeksli ürünlerin TL fiyatı bu kura göre hesaplanır.</div><button class="btn" onclick="kaydetKur()">Elle Kaydet</button>`)}
-/* v200: kurun PARA BİRİMİ BAŞINA son başarılı güncelleme zamanı: db.kurTarihUSD / db.kurTarihEUR. Yalnız o para biriminin kuru gerçekten
-   alındığında / elle girildiğinde yazılır. Alan yoksa (v200 öncesi veri) zaman BİLİNMİYOR (0) sayılır — ortak db.kurTarih tahmin için kullanılmaz.
+/* v201: kurun PARA BİRİMİ BAŞINA doğrulanma damgası: db.kurDamgaUSD / db.kurDamgaEUR = {v, t} — "t anında v kuru alındı / elle girildi".
+   Değer ve zaman TEK ayar alanında birlikte yazılır (ayrı ayrı güncellenemez). Gösterilen zaman yalnız şu anki kur damgadaki değere EŞİTSE t'dir;
+   değilse (eski sürüm cihaz kuru değiştirdi, damga silindi, iki cihazın yazımı karıştı) zaman BİLİNMİYOR (0): gösterilen zaman, ekrandaki
+   değerin gerçekten doğrulandığı andan hiçbir zaman daha yeni olamaz. Damga yoksa (eski veri) de bilinmiyor — ortak db.kurTarih tahmin için kullanılmaz.
    db.kurTarih (eski cihazlar, kurOtomatik, kur şeridi) eskisi gibi DOLAR kuru güncellenince yazılır. */
-function kurZamani(pb){return +db['kurTarih'+pb]||0;}
+function kurDamgala(pb,v,t){db['kurDamga'+pb]={v:+v,t:+t};}
+function kurZamani(pb){const d=db['kurDamga'+pb],k=+db['kur'+pb];return d&&typeof d==='object'&&+d.t>0&&+d.v>0&&+d.v===k?+d.t:0;}
 function kurEski(t,simdi){return !t||(simdi||Date.now())-t>3*3600000;}
 /* açılışta otomatik güncelleme kararı: para birimi zamanı bilinmiyorsa eski davranış (ortak db.kurTarih) — yalnız bu KARAR için, gösterim için değil */
 function kurOtoGuncellensinMi(){return ['USD','EUR'].some(pb=>kurEski(kurZamani(pb)||+db.kurTarih||0));}
 function kaydetKur(){const t=Date.now(),u=+$('k-usd').value,e=+$('k-eur').value;if(!(u>0)&&!(e>0))return toast('Geçerli bir kur gir');
-  if(u>0){db.kurUSD=u;db.kurTarihUSD=t;db.kurTarih=t;}if(e>0){db.kurEUR=e;db.kurTarihEUR=t;}save();closeM();render();toast('Kur güncellendi ✓')}
+  if(u>0){db.kurUSD=u;kurDamgala('USD',u,t);db.kurTarih=t;}if(e>0){db.kurEUR=e;kurDamgala('EUR',e,t);}save();closeM();render();toast('Kur güncellendi ✓')}
 /* sonuç: false (hiçbiri alınamadı) ya da {USD, EUR} (hangisi alındı). Bir kaynak yalnız doları verirse euro için sonraki kaynak denenir. */
 async function kurCek(){const t=Date.now(),al={USD:false,EUR:false};
-  const yaz=(pb,v)=>{v=+v;if(al[pb]||!(v>0)||!isFinite(v))return;db['kur'+pb]=+v.toFixed(2);db['kurTarih'+pb]=t;al[pb]=true;};
+  const yaz=(pb,v)=>{v=+v;if(al[pb]||!(v>0)||!isFinite(v))return;v=+v.toFixed(2);db['kur'+pb]=v;kurDamgala(pb,v,t);al[pb]=true;};
   const kaynaklar=[async()=>{const r=await fetch('https://open.er-api.com/v6/latest/USD',{cache:'no-store'});const d=await r.json();const tr=d&&d.rates&&+d.rates.TRY;
       if(tr>0){yaz('USD',tr);if(+d.rates.EUR>0)yaz('EUR',tr/(+d.rates.EUR));}},
     async()=>{const r=await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json',{cache:'no-store'});const d=await r.json();const tr=d&&d.usd&&+d.usd.try;
