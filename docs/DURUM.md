@@ -11,6 +11,7 @@ Bu dosya her commit'te güncellenir; kendi commit kimliğini yazmaz.
 - Tam takım: yalnız test 29 BİLİNÇLİ KIRMIZI (kesin imza `37 PASS, 9 FAIL`, T6 T7 T8 T9 T10 T11 T15 T30 T38; test 31 T40 doğrular). Başka FAIL = gerçek hata.
 - Yerel çalıştırma: `node test/calistir.mjs` (paralel, ölçülen ~4 dk 50 sn) / `--sira` (sıralı, ~11 dk 20 sn). Ayrıntı: test/OKU.md "Test çalıştırıcı".
 - GitHub CI: her dal push'unda aynı çalıştırıcı `--ci` ile, paralel (en fazla 3 kol), önceki sonuç yeniden kullanımı YOK, yeniden deneme YOK.
+  Test adımı ölçülen: ~5 dk (önceki sıralı iş akışı ~11 dk 50 sn); GitHub makinesi 4 CPU → 3 kol.
 
 ## Tamamlanan (son görevler)
 - v200: gün sonu kaydında kullanılan kur + para birimi başına zaman; geçmiş gün kayıtlı değerlerle kilitli.
