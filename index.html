@@ -387,7 +387,7 @@
   <div style="font-size:44px">🔐</div>
   <div style="font-weight:900;font-size:22px;margin-top:8px;letter-spacing:-.02em">IQ Basics</div>
   <div id="ok-msg" style="opacity:.85;font-size:13.5px;margin-top:5px;max-width:300px">Devam etmek için hesabınla giriş yap</div>
-  <input id="ok-mail" type="email" autocomplete="username" placeholder="E-posta" style="margin-top:18px;width:250px;font-size:15px;padding:12px 14px;border-radius:12px;border:1px solid #4a4a55;background:#1e1e26;color:#fff;outline:none">
+  <input id="ok-mail" type="text" inputmode="email" autocomplete="username" placeholder="E-posta veya telefon" style="margin-top:18px;width:250px;font-size:15px;padding:12px 14px;border-radius:12px;border:1px solid #4a4a55;background:#1e1e26;color:#fff;outline:none">
   <input id="ok-pw" type="password" autocomplete="current-password" placeholder="Şifre" style="margin-top:10px;width:250px;font-size:15px;padding:12px 14px;border-radius:12px;border:1px solid #4a4a55;background:#1e1e26;color:#fff;outline:none" onkeydown="if(event.key==='Enter')oturumKilitGiris()">
   <button onclick="oturumKilitGiris()" style="margin-top:15px;width:280px;background:linear-gradient(135deg,#c14b47,#d9534f);color:#fff;border:none;border-radius:13px;padding:13px 40px;font-weight:800;font-size:15px;cursor:pointer">Giriş Yap</button>
   <div style="margin-top:14px;font-size:12.5px"><a onclick="oturumKilitSifre()" style="color:#f0a">🔑 Şifremi unuttum</a></div>
@@ -1018,7 +1018,7 @@ let _otoSenkronCalisti=false;
 async function otoSenkron(){
   if(bulut2Aktif())return bulut2Baslat(); /* BULUT 2 */
   if(canliAcik)return true;
-  if(db.canliBulut===false)return false; // kullanıcı senkronu kapattı / sıfırladı / yedeğe döndü → kendiliğinden bağlanma (Ayarlar > Canlı Bulut ile açar)
+  if(db.canliBulut===false&&!senkronZorunlu())return false; /* v203: canlı adreste senkron zorunlu → yine bağlanır */ // kullanıcı senkronu kapattı / sıfırladı / yedeğe döndü → kendiliğinden bağlanma (Ayarlar > Canlı Bulut ile açar)
   if(db.canliBulut===true&&db.senkronOldu==null)db.senkronOldu=true; // eski sürümden gelen, zaten senkronlu cihaz
   if(!bulutVar()||!bulutBaslat())return false;
   if(!bulutGirisli()||bulutMusteriMod)return false;
@@ -1512,6 +1512,7 @@ function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtar
   try{if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG);_fb=firebase.firestore();
     // Çevrimdışı kalıcı bellek: internet yokken çalış, gelince otomatik gönder (uygulama kapansa bile korunur)
     try{_fb.enablePersistence({synchronizeTabs:true}).catch(()=>{});}catch(e){}
+    try{firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});}catch(e){} /* v203: giriş bu cihazda hatırlanır — her açılışta şifre sorulmaz */
     bulutHazir=true;return true;}catch(e){console.warn('bulut',e);return false}}
 // Admin Firebase Auth girişi (katalog yazma / sipariş okuma yetkisi)
 function bulutGirisli(){try{return !!(window.firebase&&firebase.auth&&firebase.auth().currentUser)}catch(e){return false}}
@@ -2272,8 +2273,8 @@ function oturumKilidiGoster(){const el=$('oturumKilit');if(!el)return;el.style.d
 async function oturumKilitGiris(){
   const m=$('ok-msg');
   if(!bulutBaslat()){if(m)m.textContent='Bulut ayarlı değil';return;}
-  const mail=($('ok-mail')?.value||'').trim(), pw=$('ok-pw')?.value||'';
-  if(!mail||!pw){if(m)m.textContent='E-posta ve şifre gir';return;}
+  const mail=kimlikMail($('ok-mail')?.value), pw=$('ok-pw')?.value||''; /* v203: telefonla da girilir (kimlikMail: telefon → hesap e-postası) */
+  if(!mail||!pw){if(m)m.textContent='E-posta / telefon ve şifre gir';return;}
   if(m)m.textContent='Giriş yapılıyor…';
   try{
     // 1) BULUTA giriş (şifre doğrulama = cihaz kilidini açar)
@@ -2293,9 +2294,9 @@ async function oturumKilitGiris(){
     try{go('panel')}catch(e){}
     if(bulutKul&&bulutKul.onay===false)toast('⚠️ Giriş yapıldı ama hesabın yönetici onayı beklemede — canlı veri gelmeyebilir.');
     else toast('☁️ Giriş yapıldı — bulut verisi geliyor…');
-  }catch(e){const c=e.code||'';if(m)m.textContent='❌ '+(c==='auth/wrong-password'||c==='auth/invalid-credential'||c==='auth/invalid-login-credentials'||c==='auth/user-not-found'?'E-posta veya şifre hatalı':c==='auth/network-request-failed'?'İnternet yok — giriş için bağlantı gerekli':(c||e.message||'giriş başarısız'));}
+  }catch(e){const c=e.code||'';if(m)m.textContent='❌ '+(c==='auth/wrong-password'||c==='auth/invalid-credential'||c==='auth/invalid-login-credentials'||c==='auth/user-not-found'?'E-posta / telefon veya şifre hatalı':c==='auth/network-request-failed'?'İnternet yok — giriş için bağlantı gerekli':(c||e.message||'giriş başarısız'));}
 }
-async function oturumKilitSifre(){const m=$('ok-msg');if(!bulutBaslat())return;const mail=($('ok-mail')?.value||'').trim();if(!mail){if(m)m.textContent='Önce e-posta adresini yaz';return;}try{await firebase.auth().sendPasswordResetEmail(mail);if(m)m.textContent='📧 Sıfırlama bağlantısı e-postana gönderildi';}catch(e){if(m)m.textContent='Gönderilemedi: '+(e.code||e.message);}}
+async function oturumKilitSifre(){const m=$('ok-msg');if(!bulutBaslat())return;const mail=($('ok-mail')?.value||'').trim();if(!mail){if(m)m.textContent='Önce e-posta adresini yaz';return;}if(mail.indexOf('@')<0){if(m)m.textContent='Telefonla açılan hesapta şifreyi yönetici yeniler';return;}try{await firebase.auth().sendPasswordResetEmail(mail);if(m)m.textContent='📧 Sıfırlama bağlantısı e-postana gönderildi';}catch(e){if(m)m.textContent='Gönderilemedi: '+(e.code||e.message);}}
 function rolSec(){
   if(db.personelMod)return toast('👤 Personel modundasın ('+(ROL_AD[db.rol]||db.rol)+') — rol değiştirilemez. Çıkış: sağ üst 👤 menüsü.');
   if(!adminMi())return yoneticiDon(); // kısıtlı rol kendini yükseltemesin → PIN'li dönüş
@@ -11448,7 +11449,7 @@ if(localStorage.getItem('iq_oturumKilit')){
 _kurtarma.hazir.then(d=>{if(d!=='tamam')return; /* R2.2b.4: senkron yalnız kurtarma kararı 'tamam' ise */
 if(bulutVar()){bulutBaslat();bulutAuthBekle().then(()=>{if(!bulutGirisli()||bulutMusteriMod)return;bulutProfilYukle().then(()=>otoSenkron()).catch(()=>otoSenkron());});}});
 /* v203 SENKRON ZORUNLU: canlı adreste bulut senkronu (canlı senkron ya da Bulut 2) açık değilken HİÇBİR işlem yapılamaz — bütün roller (veri kaybı olmasın).
-   Ekranı kapatan kilit yalnız bulut girişine, personel girişine ve yedek indirmeye izin verir. Senkronu açık ama çevrimdışı cihaz çalışır (değişiklikler
+   Ekranı kapatan kilit yalnız girişe (yönetici ve personel aynı ekran: e-posta ya da telefon + şifre, cihazda hatırlanır) ve yedek indirmeye izin verir. Senkronu açık ama çevrimdışı cihaz çalışır (değişiklikler
    bağlantı gelince gider). Müşteri cihazı (portal): katalog gezilir; sipariş ve sepet kaydı giriş ister (portalGonder / portalTaslakKaydet).
    Yerel adreste (geliştirme / testler) kapalı; testte localStorage iq_senkronZorunlu = '1' ile açılır. */
 var _skT0=Date.now();
@@ -11465,11 +11466,12 @@ function senkronKilitDenetle(){let el=document.getElementById('senkron-kilit');c
   const baglaniyor=bulutVar()&&db.canliBulut!==false&&(_b2Basliyor||Date.now()-_skT0<15000),girisli=bulutGirisli();
   const [b,m]=!bulutVar()?['Bulut kullanılamıyor','İnternet yok ya da bulut yüklenemedi. Veri kaybı olmasın diye bulut bağlantısı olmadan işlem yapılamaz. İnternete bağlanıp sayfayı yenileyin.']
     :baglaniyor?['Buluta bağlanılıyor…','Veri kaybı olmasın diye bağlantı kurulana kadar işlem yapılamaz.']
+    :girisli&&bulutKul&&bulutKul.rol!=='admin'&&bulutKul.onay!==true?['Hesap onay bekliyor','Hesabınız yönetici onayı bekliyor. Onaylanınca bu ekran kendiliğinden açılır.']
     :girisli?['Bulut senkronu kapalı','Veri kaybı olmasın diye bulut senkronu açılmadan işlem yapılamaz. Senkronu açın.']
-    :['Giriş yapın','Veri kaybı olmasın diye bulut senkronu açılmadan işlem yapılamaz. Kendi hesabınızla giriş yapın.'];
+    :['Giriş yapın','Veri kaybı olmasın diye bulut senkronu açılmadan işlem yapılamaz. E-posta ya da telefon ve şifrenizle bir kez giriş yapın; bu cihaz hatırlar.'];
   const btn=(f,t,ana)=>`<button class="btn${ana?'':' ghost'}" style="width:100%" onclick="${f}">${t}</button>`;
   const btns=!bulutVar()?btn('location.reload()','🔄 Sayfayı yenile',1)
-    :(girisli?btn('canliBulutAyar()','☁️ Senkronu aç',1):btn('canliBulutAyar()','☁️ Yönetici girişi',1)+btn('personelGiris()','👤 Personel girişi'))+(gercekVeriVar()?btn('yedekAl()','💾 Bu cihazdaki veriyi yedek indir'):'');
+    :(girisli?btn('canliBulutAyar()','☁️ Senkronu aç',1)+btn('oturumKilidiGoster()','🔑 Başka hesapla giriş'):btn('oturumKilidiGoster()','🔑 Giriş yap',1))+(gercekVeriVar()?btn('yedekAl()','💾 Bu cihazdaki veriyi yedek indir'):'');
   const s=b+'|'+m+'|'+btns;if(el.dataset.s!==s){el.dataset.s=s;document.getElementById('sk-baslik').textContent=b;document.getElementById('sk-msg').textContent=m;document.getElementById('sk-btn').innerHTML=btns;}
   el.style.display='flex';}
 /* kilitliyken klavye (barkod okuyucu dahil) yalnız pencerelerde (giriş / onay) çalışır */
