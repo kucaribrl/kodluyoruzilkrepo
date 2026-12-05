@@ -20,8 +20,8 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 
 ## Bekleyen
 - CANLI = v202 (05.12.2026, kucaribrl/kodluyoruzilkrepo#1 birleşti; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
-- Canlı Firestore kuralı v202'ye GÜNCELLENMEDİ (buradaki Firebase yetkisi canlı projeye erişemiyor): canlıya `firestore.rules` (v202) Console'dan
-  yayınlanmalı; o zamana kadar bulutta gün sonu kaydı taslakta bekler (veri kaybolmaz).
+- Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
+  buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
 - `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
 
 ## Ortam notları
