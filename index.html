@@ -1503,7 +1503,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-202'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-203'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -10342,6 +10342,7 @@ function portalGonder(){
   const o={id:nid('bp'),mus:m?m.ad:ad,mid:m?m.id:0,tarih:Date.now(),kalemler,tutar:t,not:(portalNot||'').trim(),tel,adres:(portalAdres||'').trim(),sehir:(portalSehir||'').trim()};
   if(ki>0&&portalKupon)o.kupon={kod:portalKupon,indirim:ki};
   if(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')o.calisan=bulutKul.ad||bulutKul.mail||''; // çalışan adına giriş
+  if(senkronKilitli())return toast('Bulut bağlantısı yok — sipariş gönderilemez (veri kaybı olmasın)');
   if(bulutMusteriMod){ // müşteri cihazı → sipariş buluta gider
     bulutSiparisGonder(o).then(ok=>{if(ok){try{pazarTalepOlay()}catch(e){}portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz()}else toast('Sipariş gönderilemedi, tekrar deneyin')});
     return;
@@ -10360,7 +10361,7 @@ function portalSepetPaylas(){if(!portalSepet.length)return toast('Sepetiniz boş
   else open_('Sepet',`<textarea readonly style="width:100%;height:150px;font-size:12px">${esc(txt)}</textarea>`);
 }
 // sepeti taslak olarak sakla (sonra devam et)
-function portalTaslakKaydet(){if(!portalSepet.length)return toast('Sepetiniz boş');const ad=(portalMusAd||'').trim();if(!ad)return toast('Önce adınızı yazın');
+function portalTaslakKaydet(){if(!portalSepet.length)return toast('Sepetiniz boş');if(senkronZorunlu()&&bulutMusteriMod&&!bulutGirisli())return toast('Sepeti kaydetmek için giriş yapın');const ad=(portalMusAd||'').trim();if(!ad)return toast('Önce adınızı yazın');
   db.portalTaslak=(db.portalTaslak||[]).filter(t=>(t.ad||'').toLowerCase()!==ad.toLowerCase());
   db.portalTaslak.push({ad,tarih:Date.now(),sepet:portalSepet.map(k=>({...k,renkler:k.renkler?k.renkler.map(r=>({...r})):undefined})),not:portalNot,tel:portalTel,sehir:portalSehir,adres:portalAdres});
   save();toast('📝 Sepet kaydedildi — istediğinde geri yükleyebilirsin');}
@@ -11446,6 +11447,34 @@ if(localStorage.getItem('iq_oturumKilit')){
 // OTOMATİK: buluta giriş yapılmışsa (herhangi bir cihaz) senkron kendiliğinden açılır — elle açmak yok
 _kurtarma.hazir.then(d=>{if(d!=='tamam')return; /* R2.2b.4: senkron yalnız kurtarma kararı 'tamam' ise */
 if(bulutVar()){bulutBaslat();bulutAuthBekle().then(()=>{if(!bulutGirisli()||bulutMusteriMod)return;bulutProfilYukle().then(()=>otoSenkron()).catch(()=>otoSenkron());});}});
+/* v203 SENKRON ZORUNLU: canlı adreste bulut senkronu (canlı senkron ya da Bulut 2) açık değilken HİÇBİR işlem yapılamaz — bütün roller (veri kaybı olmasın).
+   Ekranı kapatan kilit yalnız bulut girişine, personel girişine ve yedek indirmeye izin verir. Senkronu açık ama çevrimdışı cihaz çalışır (değişiklikler
+   bağlantı gelince gider). Müşteri cihazı (portal): katalog gezilir; sipariş ve sepet kaydı giriş ister (portalGonder / portalTaslakKaydet).
+   Yerel adreste (geliştirme / testler) kapalı; testte localStorage iq_senkronZorunlu = '1' ile açılır. */
+var _skT0=Date.now();
+function senkronZorunlu(){try{if(localStorage.getItem('iq_senkronZorunlu')==='1')return true}catch(e){}return ORTAM==='canli'&&CANLI_ALANLAR.indexOf(String(location.hostname))>=0;}
+function senkronHazir(){return !!(canliAcik||_b2);}
+function _skMusteriCihazi(){const h=location.hash||'';return bulutMusteriMod||_musBulutBekliyor||((h.indexOf('#siparis')===0||h.indexOf('#kayit')===0)&&bulutVar()&&!gercekVeriVar());}
+function senkronKilitli(){return senkronZorunlu()&&!senkronHazir()&&!_skMusteriCihazi();}
+function senkronKilitDenetle(){let el=document.getElementById('senkron-kilit');const kilit=senkronKilitli();
+  if(!kilit){if(el)el.style.display='none';return;}
+  if(!el){document.body.insertAdjacentHTML('beforeend',`<div id="senkron-kilit" style="display:none;position:fixed;inset:0;z-index:65;background:rgba(14,20,32,.96);color:#fff;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
+    <div style="font-size:46px">☁️</div><div id="sk-baslik" style="font-size:19px;font-weight:800;margin-top:8px"></div>
+    <div id="sk-msg" style="opacity:.88;font-size:13.5px;line-height:1.55;margin-top:8px;max-width:380px"></div>
+    <div id="sk-btn" style="display:flex;flex-direction:column;gap:9px;margin-top:18px;width:100%;max-width:300px"></div></div>`);el=document.getElementById('senkron-kilit');}
+  const baglaniyor=bulutVar()&&db.canliBulut!==false&&(_b2Basliyor||Date.now()-_skT0<15000),girisli=bulutGirisli();
+  const [b,m]=!bulutVar()?['Bulut kullanılamıyor','İnternet yok ya da bulut yüklenemedi. Veri kaybı olmasın diye bulut bağlantısı olmadan işlem yapılamaz. İnternete bağlanıp sayfayı yenileyin.']
+    :baglaniyor?['Buluta bağlanılıyor…','Veri kaybı olmasın diye bağlantı kurulana kadar işlem yapılamaz.']
+    :girisli?['Bulut senkronu kapalı','Veri kaybı olmasın diye bulut senkronu açılmadan işlem yapılamaz. Senkronu açın.']
+    :['Giriş yapın','Veri kaybı olmasın diye bulut senkronu açılmadan işlem yapılamaz. Kendi hesabınızla giriş yapın.'];
+  const btn=(f,t,ana)=>`<button class="btn${ana?'':' ghost'}" style="width:100%" onclick="${f}">${t}</button>`;
+  const btns=!bulutVar()?btn('location.reload()','🔄 Sayfayı yenile',1)
+    :(girisli?btn('canliBulutAyar()','☁️ Senkronu aç',1):btn('canliBulutAyar()','☁️ Yönetici girişi',1)+btn('personelGiris()','👤 Personel girişi'))+(gercekVeriVar()?btn('yedekAl()','💾 Bu cihazdaki veriyi yedek indir'):'');
+  const s=b+'|'+m+'|'+btns;if(el.dataset.s!==s){el.dataset.s=s;document.getElementById('sk-baslik').textContent=b;document.getElementById('sk-msg').textContent=m;document.getElementById('sk-btn').innerHTML=btns;}
+  el.style.display='flex';}
+/* kilitliyken klavye (barkod okuyucu dahil) yalnız pencerelerde (giriş / onay) çalışır */
+document.addEventListener('keydown',e=>{if(!senkronKilitli())return;const t=e.target;if(t&&t.closest&&t.closest('#ov,#sov,#cov,#kilit,#senkron-kilit'))return;e.preventDefault();e.stopPropagation();},true);
+senkronKilitDenetle();setInterval(senkronKilitDenetle,1000);
 
 // Önbelleği temizleyip en son sürümü zorla getir (eski sürümde kalanlar için)
 async function uygulamayiGuncelle(){

@@ -16,6 +16,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - v202: gerekçeli gün sonu değişikliği + yalnız eklenebilir geçmiş (`js/gunsonu-gecmis.mjs`; Firestore `isletme/{iid}/gunSonuGuncel` + `gunSonuGecmis`,
   kurallar `firestore.rules` ve `firestore.v2.rules` v202 bloğu, ikisinde aynı). Yerel tam takım + emülatör (gerçek kurallar) + GitHub CI başarılı.
 - Paralel test çalıştırıcı ve paralel GitHub CI; test 30 / 38 sabit sürüm numarası yok.
+- v203: canlı adreste bulut senkronu açık değilken hiçbir işlem yapılamaz (kilit ekranı; bütün roller, müşteri portalı dahil; test 71).
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
