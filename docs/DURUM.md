@@ -16,12 +16,14 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - v202: gerekçeli gün sonu değişikliği + yalnız eklenebilir geçmiş (`js/gunsonu-gecmis.mjs`; Firestore `isletme/{iid}/gunSonuGuncel` + `gunSonuGecmis`,
   kurallar `firestore.rules` ve `firestore.v2.rules` v202 bloğu, ikisinde aynı). Yerel tam takım + emülatör (gerçek kurallar) + GitHub CI başarılı.
 - Paralel test çalıştırıcı ve paralel GitHub CI; test 30 / 38 sabit sürüm numarası yok.
+- v203: canlı adreste bulut senkronu açık değilken hiçbir işlem yapılamaz (kilit ekranı; bütün roller, müşteri portalı dahil;
+  tek giriş e-posta / telefon + şifre, cihazda hatırlanır, açılışta otomatik bağlanır; test 71). Not: test 14 paralel çalışmada bir kez yarım kaldı (tek başına ve tekrarda geçti).
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
-- Canlıya alma: `docs/CANLIYA-ALMA-v202.md` (canlı = yayın dalı v171; önce eski bulut düzeniyle v202, Bulut 2 geçişi ayrı iş).
-- v202 kuralları HİÇBİR ortamda yayınlı değil. v202 canlıya alınmadan önce canlıda yayındaki kural dosyasının v202 hâli yayınlanmalı
-  (kullanıcı Console'da); yoksa bulut kullanan cihazlarda gün sonu kaydı taslakta bekler (veri kaybolmaz).
+- CANLI = v202 (05.12.2026, kucaribrl/kodluyoruzilkrepo#1 birleşti; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
+  buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
 - `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
 
 ## Ortam notları
