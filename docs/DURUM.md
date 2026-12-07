@@ -26,7 +26,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - Bulut 2 geçişi başladı (07.12.2026, kullanıcı kararı; önemli veri yok): v207'de emülatör 40e/40f/40g/40k/40m/40p 247 PASS 0 FAIL.
 
 ## Bekleyen
-- CANLI = v206 (07.12.2026, kucaribrl/kodluyoruzilkrepo#5; v205 = #4, v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- CANLI = v207 (07.12.2026, kucaribrl/kodluyoruzilkrepo#6; v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
 - Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
   buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
