@@ -23,12 +23,12 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - v205/v206: açılış veri kurtarma — iki yerel kopya çatışınca kilit/ekran YOK: kopyalar IndexedDB arşivine, sonra kayıt kayıt birleşim
   (`_kBirlestir`; yeni `_m` kazanır, bakiye/stok toplanmaz). Okunamayan veri arşivlenir, buluttan gelir. Kilit yalnız teknik engelde. Test 33 K21–K23i.
 - v207: bulut belge boyutu bayta göre (Firestore kuralı; eski ölçüm karakter sayıyordu, Türkçede az gösterir) + Ayarlar → Veri Güvenliği → Bulut Kayıt Boyutu ekranı (test 72).
-- Bulut 2 geçişi başladı (07.12.2026, kullanıcı kararı; önemli veri yok): v207'de emülatör 40e/40f/40g/40k/40m/40p 247 PASS 0 FAIL.
+- Bulut 2 geçişi (07.12.2026, kullanıcı kararı; önemli veri yok; emülatör 40e/f/g/k/m/p 247 PASS): kullanıcı Cloud Shell'den `firestore.v2.rules` + dizinler +
+  5 işlev (europe-west1; veritabanı eur3) yayınladı. Bulutta `veri/*` yoktu (cihazlar demo veride). Sırada: cihazda geçiş düğmesi, sonra Console bayrakları.
 
 ## Bekleyen
 - CANLI = v207 (07.12.2026, kucaribrl/kodluyoruzilkrepo#6; v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
-- Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
-  buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
+- Canlı Firestore kuralı: 07.12.2026'dan beri `firestore.v2.rules` (eski kuralların tamamı + Bulut 2; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
