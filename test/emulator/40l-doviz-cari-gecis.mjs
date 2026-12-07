@@ -170,11 +170,12 @@ const kSay = async () => { const o = {}; for (const L of Object.keys(SAY)) o[L] 
 const ozetHepsi = async () => { const o = {}; let tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/ozet?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}`); const j = JSON.parse(r.b);
   for (const d of j.documents || []) { const f = d.fields || {}; const v = f.deger ? +(f.deger.integerValue || f.deger.doubleValue || 0) : 0; if (v) o[decodeURIComponent(d.name.split('/').pop())] = v; } if (!j.nextPageToken) return o; tok = j.nextPageToken; } };
 const cariOzet = (oz) => Object.fromEntries(Object.entries(oz).filter(([k]) => k[0] === 'c' || k[0] === 'h'));
+/* v208: eski 8 belgeli senkron uygulamada YOK — "eski cihaz" = temsili eski veriyi YEREL olarak taşıyan, henüz buluta bağlanmamış cihaz (giriş yok). */
+const ESKI_YEREL = (() => { const d = JSON.parse(veri()); for (const dom of Object.values(ESKI)) Object.assign(d, JSON.parse(JSON.stringify(dom))); return JSON.stringify(d); })();
 async function eskiCihaz(kim, { no = 11 } = {}) { const c = await baglam(); const C = { kim, ctx: c };
-  const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate((n) => { localStorage.clear(); localStorage.setItem('iq_cihaz_no', String(n)); }, no); await h.close(); await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth, P.storage]);
+  const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate(([KEY, v, n]) => { localStorage.clear(); localStorage.setItem(KEY, v); localStorage.setItem('iq_cihaz_no', String(n)); }, [KEY, ESKI_YEREL, no]); await h.close(); await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth, P.storage]);
   const p = await c.newPage(); C.p = p; p.on('pageerror', e => SAYFA_HATA.push(kim + ': ' + e.message));
   await p.goto(U + '/'); await p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof otoSenkron === 'function', null, { timeout: 20000 });
-  C.r = await p.evaluate(async ([e, s]) => { if (!firebase.auth().currentUser) await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); const ok = await otoSenkron(); return { ok, b2: bulut2Aktif() }; }, [KUL[kim].e, SIFRE]);
   return C; }
 const yerelSay = (C) => C.p.evaluate((L) => Object.fromEntries(L.map(k => [k, (db[k] || []).length])), Object.keys(SAY));
 async function bekleK(f, ms = 60000) { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { v = await f(); if (v) return v; await bekle(400); } return v; }
@@ -184,15 +185,14 @@ const tah = (C, cid, o) => C.p.evaluate(([cid, o]) => { formOdeme(cid); const se
   set('o-tur', 'Nakit'); set('o-hesap', o.hesap); set('o-borcpb', o.borcPB); set('o-t', o.tutar); if (o.kur !== undefined) set('o-kur', o.kur); kaydetOdeme(cid); }, [cid, o]);
 
 if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
-for (const [d, v] of Object.entries(ESKI)) if (!(await sunucuYaz(`isletme/iqbasics/veri/${d}`, v))) throw new Error('eski belge yazılamadı ' + d);
-// ---------- D0 eski kipte açılış + gerçek geçiş ----------
+// ---------- D0 eski veriyle açılış (henüz bulutsuz) + giriş → otomatik ilk yükleme (v208) ----------
 const A = await eskiCihaz('admin', { no: 11 });
 const y0 = await bekleK(async () => { const y = await yerelSay(A); return JSON.stringify(y) === JSON.stringify(SAY) ? y : null; }, 30000);
-await bekleK(() => A.p.evaluate(() => !_senk.bekleyen), 20000); await bekle(2500);
 const yerel0 = await A.p.evaluate((ids) => ids.map(id => { const c = cari(id); return [id, c.bakiye || 0, c.bakiyeUSD || 0, c.bakiyeEUR || 0]; }), [L1, L2, L3, L4, L5, L6, L7]);
-T('D0 eski kipte (8 belgeli senkron) eski veri eksiksiz geldi; cari bakiyeleri AYNEN (TL; USD tedarikçi bakiyeUSD; dövizli satışlı müşteri TL 4 000)', A.r.ok && !A.r.b2 && !!y0
+T('D0 eski veri cihazda eksiksiz (henüz bulutsuz); cari bakiyeleri AYNEN (TL; USD tedarikçi bakiyeUSD; dövizli satışlı müşteri TL 4 000)', !!y0
   && JSON.stringify(yerel0) === JSON.stringify([[L1, 1500, 0, 0], [L2, 0, 800, 0], [L3, 4000, 0, 0], [L4, 600, 0, 0], [L5, -500, 0, 0], [L6, 0, 0, 0], [L7, 200, 0, 0]]), { r: A.r, yerel0 });
-await A.p.evaluate(() => bulut2GecisSor()); await bekle(200); await A.p.fill('#kk-txt', 'SİL'); await A.p.evaluate(() => kritikOnayla());
+A.r = await A.p.evaluate(async ([e, s]) => { await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); const ok = await otoSenkron(); return { ok, mod: _b2 && _b2.mod }; }, [KUL.admin.e, SIFRE]);
+T('D0b giriş yapan yönetici cihazı boş buluta İLK YÜKLEME yaptı', A.r.ok && A.r.mod === 'yukle', A.r);
 await bekleK(async () => (await say('islemler')) >= 1, 30000); await A.p.close();
 const A2 = await uygulama('admin', { ctx: A.ctx }); await sakin(A2); await bekle(1500); await sakin(A2);
 const k1 = await kSay(), o1 = await ozetHepsi();
@@ -229,10 +229,10 @@ await kapat(M);
 await A2.p.evaluate(() => cekSil(7001)); await onayla(A2); await sakin(A2); await bekle(800);
 const ck = JSON.parse((await istek(P.firestore, `${KOK}/k_cekler/7001`)).b), ckj = ck.fields && ck.fields.j ? JSON.parse(ck.fields.j.stringValue) : null;
 T('D8 elle girilmiş eski çek "iptal" edildi: sunucudaki çek belgesi SİLİNMEDİ (numara, tutar, vade korunur; durum iptal, iptal eden + neden), eski çeksiz cari aynı', !!ckj && ckj.durum === 'iptal' && ckj.cekNo === 'ESK-1' && ckj.tutar === 1000 && !!ckj.iptalNedeni && 'iptalEden' in ckj && (await ozetHepsi())[`c|${L1}|bakiye`] === 150000, ckj);
-// ---------- D9 geçiş tekrarı: ikinci borç / tahsilat yok ----------
+// ---------- D9 yeniden bağlanma: ikinci borç / tahsilat yok ----------
 const n9 = await say('islemler'), oz9 = JSON.stringify(cariOzet(await ozetHepsi()));
-await A2.p.evaluate(() => bulut2Gecis('yerel')); await sakin(A2); await bekle(1500);
-T('D9 geçiş TEKRARLANDI: yeni işlem yok, cari / kasa özetleri aynı (ikinci kez borç ya da tahsilat oluşmadı)', (await say('islemler')) === n9 && JSON.stringify(cariOzet(await ozetHepsi())) === oz9, { once: n9, sonra: await say('islemler') });
+await A2.p.evaluate(async () => { _b2Durdur(); await otoSenkron(); }); await sakin(A2); await bekle(1500);
+T('D9 bulut bağlantısı kapatılıp yeniden açıldı: yeni işlem yok, cari / kasa özetleri aynı (ikinci kez borç ya da tahsilat oluşmadı)', (await say('islemler')) === n9 && JSON.stringify(cariOzet(await ozetHepsi())) === oz9, { once: n9, sonra: await say('islemler') });
 // ---------- D10 v191: işletmede muhasebeModeli 2 → model alanı olmayan (v190 öncesi uygulamanın) işlem GERÇEK KURALLARCA reddedilir ----------
 const pM = await istek(P.firestore, `${KOK}?updateMask.fieldPaths=muhasebeModeli`, 'PATCH', JSON.stringify({ fields: { muhasebeModeli: { integerValue: '2' } } }));
 const n10 = await say('islemler'), c10 = await ozetOku(`c|${L1}|bakiye`), h10 = await ozetOku('h|9101|bakiye');

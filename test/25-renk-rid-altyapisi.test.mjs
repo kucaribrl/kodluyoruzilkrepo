@@ -44,7 +44,7 @@ const A = await yeniSayfa(); const page = A.p; const ev = (fn, a) => page.evalua
 const ESKI = [{ ad: 'Siyah', hex: '#111', barkod: '8690000000011', stok: 0, loklar: { 'L-ana': 5, 'L-depo': 7 }, kirik: { S: 1 }, defo: 2 },
               { ad: 'Beyaz', hex: '#fff', barkod: '8690000000028', stok: 0, loklar: { 'L-ana': 2 } }];
 
-T('altyapı: canlı senkron kapalı; güvenli rastgele (crypto) mevcut', await ev(() => canliAcik === false && typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'));
+T('altyapı: canlı senkron kapalı; güvenli rastgele (crypto) mevcut', await ev(() => _b2 === null && typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'));
 
 // T1–T3 yeni renk ve farklı ürünler
 const t1 = await ev((E) => { RD.kur(9601, E); const a = RD.yeniRenk(9601, 'Kırmızı'); const b = RD.yeniRenk(9601, 'Mavi');

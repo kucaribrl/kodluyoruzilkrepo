@@ -26,8 +26,9 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 
 ## Veri modeli
 - Tüm veri tek `db` nesnesi → localStorage (`KEY`) + IndexedDB yedeği. `save()` ile yazılır.
-- Bulut senkronu: `CANLI_DOMEN` (domain başına TEK Firestore belgesi: stok/cari/kasa/satis/cek/uretim/ayar/yonetim). Yeni bir liste ekliyorsan
-  ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; sayaç gibi toplanan alanlar `KUMULATIF` (üç yönlü birleşim, K5).
+- Bulut senkronu (v208'den beri YALNIZ Bulut 2, `js/bulut2/*`): her kayıt ayrı belge, her değişiklik `save()` içinde işlem olarak yakalanır (`_b2Yakala`).
+  Eski 8 belgeli senkron (`isletme/{iid}/veri/*`) kaldırıldı; `CANLI_DOMEN` / `MERGE_LISTELER` hâlâ Bulut 2'nin alan listesidir (`_b2Alanlar`) — yeni listeyi
+  ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; sayaç gibi toplanan alanlar `KUMULATIF`. Birleştirme kodu (`canliDomenUygula` vb.) parmak izi testleri (29–32) için duruyor.
 - Kayıtlar `_m` damgası taşır; silinenler `_tomb` ile izlenir. Kayıt fiziksel silinmez: iptal = `iptal:true` (çizili kalır).
 - Para: `kalem.fiyat` HER ZAMAN TL; satışın `tutar`/`odenen`/`tasima`/`ekstralar` alanları satışın para biriminde (`s.pb`); çevirme `satisDiv(s)`.
   Ürün fiyatı `urunSatisTL(u)` / `urunAlisTL(u)`. Seri üründe `u.alis`/`u.satis` PARÇA başıdır, `birimAdet(u)` seri adedi.
@@ -65,7 +66,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 ## Bilinen riskler (dokunurken dikkat)
 - v202 gün sonu kuralları HİÇBİR ortamda yayınlı değil (blok iki kural dosyasında aynı). v202 canlıya alınmadan ÖNCE canlıda yayındaki kural dosyasının v202 hâli yayınlanmalı;
   yoksa bulut kullanan cihazlarda gün sonu kaydı taslakta bekler (veri kaybolmaz ama kesinleşmez).
-- Firestore belge sınırı 1 MB: `satis`/`kasa` belgeleri büyüyor.
+- Bulut 2 kaydı başına 1 MB: gömülü (base64) fotoğraflı kayıt bekletilir, fotoğraf Storage'a taşınınca gönderilir.
+- `aktifLok` hâlâ `CANLI_DOMEN.ayar` içinde (Bulut 2 ayar alanı olarak yazılıyor, okunurken yok sayılıyor: aktif lokasyon cihaza özel `iq_aktifLok`).
 - localStorage kotası: fotoğraflar Cloudinary yoksa base64 olarak içeride.
-- `aktifLok` hâlâ `CANLI_DOMEN.ayar` içinde (yazılıyor, okunurken yok sayılıyor).
 - Eski testler (01–06) sabit port kullanıyor: çalıştırıcı onları kendi aralarında sıralı çalıştırır.

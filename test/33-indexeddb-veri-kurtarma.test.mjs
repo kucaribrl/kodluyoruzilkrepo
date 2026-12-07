@@ -408,10 +408,11 @@ await S.ctx.close();
 
 // ===== 18. Kurtarma sonrasında yanlış bulut yazımı yok =====
 S = await ac({ ls: js(eski()), idb: js(yeni()), init: [SAHTE_FB] });
-const h69 = await S.ev(async () => { if (!bulutBaslat()) return { baslat: false }; window.canliRol = () => 'admin'; canliAcik = true; db.ornek = false; _canliGolge = {}; window.__bulut.length = 0;
-  await canliYazHemen(['satis', 'stok', 'cari', 'kasa', 'cek']); canliAcik = false; const yazim = window.__bulut.map(b => b.veri).join('|');
+const h69 = await S.ev(async () => { if (!bulutBaslat()) return { baslat: false }; window.__bulut.length = 0;
+  /* v208: eski 8 belgeli senkron yok — Bulut 2 bağlanınca buluta giden içerik bellekteki db'dir (motor 'yukle' bunu okur); kurtarma sonrası db KURTARILAN veri olmalı */
+  await canliYazHemen(['satis', 'stok', 'cari', 'kasa', 'cek']); const yazim = JSON.stringify(db);
   return { baslat: true, n: window.__bulut.length, yeniSatis: yazim.includes('s-2000'), eskiStok: /"loklar":\{"L-ana":10\}/.test(yazim), yeniStok: /"loklar":\{"L-ana":7\}/.test(yazim) }; });
-T('K69 kurtarma sonrası buluta yalnız KURTARILAN (yeni) veri gider; eski stok/satış gönderilmez', h69 && h69.baslat && h69.n > 0 && h69.yeniSatis && h69.yeniStok && !h69.eskiStok, h69);
+T('K69 kurtarma sonrası buluta gidecek veri (bellekteki db) KURTARILAN (yeni) veridir; eski stok yok; eski yol buluta hiçbir şey yazmaz', h69 && h69.baslat && h69.n === 0 && h69.yeniSatis && h69.yeniStok && !h69.eskiStok, h69);
 await S.ctx.close();
 
 // ===== 19. Bildirim ULAŞMADAN yazma yarışı (kalıcı nesil kontrolü) ve zamanlayıcı =====

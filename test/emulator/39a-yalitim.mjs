@@ -130,8 +130,8 @@ const kok = await yerelGet(P.firestore, `/v1/projects/${PROJE}/databases/(defaul
 T('A6 [yalnız sahte] emülatörde yalnız "emulator_test" koleksiyonu var (işletme verisi yazılmadı)', kok.s === 200 && JSON.stringify(JSON.parse(kok.b).collectionIds || []) === '["emulator_test"]', kok.b);
 const yasak = await page.evaluate(async () => { try { await _fb.collection('isletme').doc('iqbasics').get({ source: 'server' }); return 'OKUNDU'; } catch (e) { return String(e && e.code); } });
 T('A6 [kurallar] test kuralları işletme yolunu kapatıyor (okuma reddedildi: permission-denied)', yasak === 'permission-denied', yasak);
-const yerelDb = await page.evaluate(() => ({ ornek: db.ornek, canli: canliAcik }));
-T('A7 [ERP] uygulamanın yerel verisi yalnız boş profilin örnek verisi; canlı senkron başlamadı', yerelDb.ornek === true && yerelDb.canli === false, yerelDb);
+const yerelDb = await page.evaluate(() => ({ ornek: db.ornek, canli: !!_b2 }));
+T('A7 [ERP] uygulamanın yerel verisi yalnız boş profilin örnek verisi; bulut senkronu (Bulut 2) başlamadı', yerelDb.ornek === true && yerelDb.canli === false, yerelDb);
 
 // Ağ denetimi: gerçekleşen her istek yalnız yerel; gerçek Firebase'e 0; gerçek proje kimliği hiçbir istekte yok
 const disaGiden = istekler.filter(u => !/^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(u));

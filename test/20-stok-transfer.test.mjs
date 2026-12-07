@@ -116,7 +116,7 @@ await page.addScriptTag({ content: `
 const ev = (fn, a) => page.evaluate(fn, a);
 
 // ---- Altyapı kontrolleri ----
-T('altyapı: canlı senkron kapalı (canliAcik=false)', await ev(() => canliAcik === false));
+T('altyapı: bulut senkronu kapalı (_b2 yok)', await ev(() => _b2 === null));
 T('altyapı: transfer fonksiyonları mevcut', await ev(() => ['transferForm', 'transferKaydet', 'transferTeslim', 'transferIptal', 'canliDomenUygula', '_sbGuncelle', 'silUrun'].every(f => typeof window[f] === 'function')));
 
 // ================= S1 =================
@@ -276,7 +276,7 @@ console.log('   not       : Kural 1 (eksi stok engellenecek): uyarı gösterileb
 T('altyapı: sayfa hatası yok', errs.length === 0, errs);
 T('altyapı: hiçbir dış istek tamamlanmadı (Firebase dahil; localhost dışı engellendi)', disTamamlanan.length === 0 && !disIstek.some(h => /firestore|firebaseio|identitytoolkit|securetoken/.test(h)), { disTamamlanan, disIstek });
 console.log(`   engellenen dış istek: ${disIstek.length} (${[...new Set(disIstek)].join(', ') || '—'})`);
-T('altyapı: senkron sonunda da kapalı (canliAcik=false)', await ev(() => canliAcik === false));
+T('altyapı: senkron sonunda da kapalı (_b2 yok)', await ev(() => _b2 === null));
 
 console.log(`\nGÖZLEM ÖZETİ: risk gözlendi ${gozlem.riskVar}, risk gözlenmedi ${gozlem.riskYok}, iş kuralına aykırı ${gozlem.kuralAykiri}, uygun ${gozlem.kuralUygun}, koddan tahmin tutmadı ${gozlem.tahminTutmadi}`);
 console.log('(Gözlemler CI\'ı kırmaz; yalnızca PASS/FAIL satırları çıkış kodunu belirler.)');

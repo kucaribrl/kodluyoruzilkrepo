@@ -64,7 +64,7 @@ await page.addScriptTag({ content: `
   };
 ` });
 const ev = (fn, a) => page.evaluate(fn, a);
-T('altyapı: canlı senkron kapalı', await ev(() => canliAcik === false));
+T('altyapı: canlı senkron kapalı', await ev(() => _b2 === null));
 
 // ===== S6 — aynı stok kimliği iki satır, toplam stoktan fazla =====
 const s6 = await ev(() => {

@@ -56,7 +56,7 @@ const VERI = {
   bekleyenPortal: [{ id: 'bp1', kalemler: [{ uid: 3, renkler: [{ ad: 'Pembe', mik: 1 }] }] }],        // portal eşleşmeyen
 };
 
-T('altyapı: canlı senkron kapalı', await ev(() => canliAcik === false));
+T('altyapı: canlı senkron kapalı', await ev(() => _b2 === null));
 T('altyapı: renkKimlikDenetle ve renkKimlikDenetimEkrani tanımlı', await ev(() => typeof renkKimlikDenetle === 'function' && typeof renkKimlikDenetimEkrani === 'function'));
 
 const R = await ev((V) => { if (typeof renkKimlikDenetle !== 'function') return null; return renkKimlikDenetle(V); }, VERI);

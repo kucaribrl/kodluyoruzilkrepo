@@ -57,11 +57,11 @@ const motorIstek = (p) => { const s = { n: 0 }; p.on('request', r => { if (/\/js
 const D = await duzenekKur(ROOT);
 
 // ===================================================================== R1 / R9 / arka plan ayrımı (bulutlu yönetici) =====================================================================
-{ const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11); const Bc = await D.cihazAc(B, 'B', 22); await D.yerles(B);
+{ const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11);
   const mi = motorIstek(A.page); await gozlemKur(A.page);
-  // Arka plan etkisi (kontrol): başka cihazın işlemi teslim edilince sayaçlar DEĞİŞİR → sayaçlar gerçekten ölçüyor
-  const k0 = await anlik(A.page); await islem.tahsilat(Bc, 9002, 25); await islem.gizle(Bc); await D.yerles(B); await bekle(1200); const k1 = await anlik(A.page);
-  T('ARKA PLAN [kontrol] başka cihazın tahsilatı teslim edilince ERP verisi ve sayaçlar değişir (gözlem düzeneği çalışıyor)', k1.db !== k0.db && Object.keys(sayFark(k0, k1)).length > 0, sayFark(k0, k1));
+  // Gözlem kontrolü: bir tahsilat yapılınca ERP verisi ve sayaçlar DEĞİŞİR → sayaçlar gerçekten ölçüyor (v208: eski senkronla cihazdan cihaza teslim yok; işlem bu cihazda)
+  const k0 = await anlik(A.page); await islem.tahsilat(A, 9002, 25); await bekle(1200); const k1 = await anlik(A.page);
+  T('ARKA PLAN [kontrol] tahsilat yapılınca ERP verisi ve sayaçlar değişir (gözlem düzeneği çalışıyor)', k1.db !== k0.db && Object.keys(sayFark(k0, k1)).length > 0, sayFark(k0, k1));
   // Sessiz dönem: hiçbir şey yapılmadan aynı süre — arka planda değişim yok
   const s0 = await anlik(A.page); await bekle(1500); const s1 = await anlik(A.page);
   T('ARKA PLAN [sessiz] işlem yokken 1,5 sn içinde hiçbir sayaç ve veri değişmez (taban çizgi)', JSON.stringify(sayFark(s0, s1)) === '{}' && s0.db === s1.db && s0.ls === s1.ls && s0.kv === s1.kv, sayFark(s0, s1));
@@ -83,8 +83,8 @@ const D = await duzenekKur(ROOT);
     a0.db === a1.db && a0.ls === a1.ls && a0.kv === a1.kv && JSON.stringify(f) === '{}' && !a1.dbs.includes('iqbasics-defter'), { f, dbs: a1.dbs });
   const t2 = await calistir(A.page); const a2 = await anlik(A.page);
   T('R1 [tekrar] ikinci çalıştırma aynı sonucu verir, motor yeniden indirilmez, yine hiçbir şey değişmez', t2 === t1 && mi.n === 1 && a2.db === a1.db && a2.ls === a1.ls && a2.kv === a1.kv && a2.say.sahteYaz === a1.say.sahteYaz && a2.say.save === a1.say.save);
-  T('R1 [altyapı] sayfa hatası yok', A.hatalar.length === 0 && Bc.hatalar.length === 0, [...A.hatalar, ...Bc.hatalar].slice(0, 3));
-  await A.ctx.close(); await Bc.ctx.close(); }
+  T('R1 [altyapı] sayfa hatası yok', A.hatalar.length === 0, A.hatalar.slice(0, 3));
+  await A.ctx.close(); }
 
 // ===================================================================== R2 / R3 yetki matrisi ve kurtarma kilidi =====================================================================
 { const B = D.bulutKur(); const A = await D.cihazAc(B, 'Y', 12); await D.yerles(B); const mi = motorIstek(A.page); await gozlemKur(A.page);
@@ -130,7 +130,7 @@ const D = await duzenekKur(ROOT);
   const html = await A.page.evaluate(() => document.getElementById('dk-izleme-sonuc').innerHTML);
   const bek = [['tekrarlanan kimlik', /cariler: aynı kimlik \(9001\)/], ['sayısal olmayan tutar', /"bakiye" alanı sayı değil/], ['var olmayan cariye bağlı hareket', /hareket #7102: carisi \(8888\) yok/], ['var olmayan cariye bağlı satış', /satış #7203: carisi \(9999\) yok/],
     ['eşleşmeyen tahsilat çeki', /çek #7001 \(120\) tahsilat\/ödeme ya da satış çeki ama eşleşen çekli hareket yok/], ['taksit uyuşmazlığı', /"Taksit" tahsilatları 55/], ['eski ödeme alanı', /1 satış eski ödeme alanıyla/], ['kur bilgisi eksik dövizli satış', /1 dövizli satışta kur bilgisi/],
-    ['bulut belge boyutu', /satis bulut belgesi \d+ KB \(sınır 1 MB/], ['uyarılar "İncelenmeli"', /İncelenmeli/], ['USD cari izlenmiyor', /İzlenmeyen \(USD\) cariler[\s\S]*İZLENMİYOR/],
+    ['uyarılar "İncelenmeli"', /İncelenmeli/], ['USD cari izlenmiyor', /İzlenmeyen \(USD\) cariler[\s\S]*İZLENMİYOR/],
     ['nakit iade bilinen kısıt', /Nakit iade ekstre gösterimi \(bilinen uygulama kısıtı\)[\s\S]*Bu cihazda: 1 cari, 1 hareket/], ['K8 kesin neden iddiası yok', /Ürün kartından tedarikçi borcu \(bilinen uygulama kısıtı\)[\s\S]*kesin neden bu kontrolle belirlenemez/],
     ['tedarikçi devri listesi', /Devri en yüksek 10 tedarikçi \/ fason[\s\S]*Ted <img/]];
   for (const [ad, re] of bek) T(`R5/R4 [uyarı] ${ad}`, re.test(t), (t || '').slice(0, 1500));

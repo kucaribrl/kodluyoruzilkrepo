@@ -40,7 +40,7 @@ await page.addScriptTag({ content: `
 const ev = (fn, a) => page.evaluate(fn, a);
 const RIDV = /^r_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-T('altyapı: canlı senkron kapalı', await ev(() => canliAcik === false));
+T('altyapı: canlı senkron kapalı', await ev(() => _b2 === null));
 
 // ---- Global rid bütünlüğü (gerçek formUrun / kaydetUrun) ----
 const t1 = await ev(() => { RB.kur([RB.urun(9701, [{ ad: 'Siyah', barkod: '1', rid: 'r_ayni', loklar: { 'L-ana': 1 } }, { ad: 'Beyaz', barkod: '2', rid: 'r_ayni', loklar: { 'L-ana': 2 } }])]);

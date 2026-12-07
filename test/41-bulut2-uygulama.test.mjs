@@ -76,8 +76,8 @@ async function ikiCihaz() { sunucu = bellekSunucu(); const A = await cihaz('A', 
   T('A1 ilk cihaz Bulut 2\'yi açtı ve yerel veriyi YÜKLEDİ; ikinci cihaz (demo verili) KATILDI', A.r.ok && A.r.mod === 'yukle' && B.r.ok && B.r.mod === 'katil', [A.r, B.r]);
   T('A1 ikinci cihaz buluttaki veriyi aldı (bakiyeler, kasa, stok, lokasyonlar); demo kayıtları karışmadı', await bakiye(B) === '500,300|1000|0'
     && await B.p.evaluate(() => db.urunler.length === 1 && db.urunler[0].renkler[0].loklar['L-ana'] === 10 && db.lokasyonlar.length === 2 && db.ornek === false), await bakiye(B));
-  const eski = await A.p.evaluate(async () => { await canliYazHemen(); canliYaz(); const g = await canliGonder(); return { canliAcik, golge: Object.keys(_canliGolge).length, g, oto: await otoSenkron() }; });
-  T('A2 eski yazım yolları KAPALI: canliYazHemen / canliYaz / canliGonder hiçbir şey yazmadı, eski dinleyici açılmadı', eski.canliAcik === false && eski.golge === 0 && eski.g === false && eski.oto === true, eski);
+  const eski = await A.p.evaluate(async () => { await canliYazHemen(); return { yok: ['canliYaz', 'canliGonder', 'canliBaslat', 'canliDur', 'canliRef'].filter(f => typeof window[f] !== 'undefined'), oto: await otoSenkron() }; });
+  T('A2 v208: eski 8 belgeli senkron KALDIRILDI (canliYaz / canliGonder / canliBaslat / canliDur / canliRef yok); canliYazHemen boş; otoSenkron Bulut 2 açık der', eski.yok.length === 0 && eski.oto === true, eski);
   const n0 = sunucu.islemler.size, bc0 = B.commit; await bekle(500);
   T('A3 katılan cihaz HİÇ yazmadı (dinleyici geri yazımı yok)', B.commit === bc0 && sunucu.islemler.size === n0 && bc0 === 0, { bc0, n: sunucu.islemler.size - n0 });
   // tahsilat: gerçek form

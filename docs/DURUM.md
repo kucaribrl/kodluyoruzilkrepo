@@ -11,28 +11,28 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - GitHub CI: her dal push'unda aynı çalıştırıcı `--ci` ile, paralel (3 kol), ~5 dk.
 
 ## Tamamlanan (son görevler)
-- v200: gün sonu kaydında kullanılan kur + para birimi başına zaman; geçmiş gün kayıtlı değerlerle kilitli.
-- v201: kur zamanı kur değerine bağlı damga (`kurDamgaUSD/EUR`); eski sürüm cihazın yazdığı kur güncel görünmez.
+- v200/v201: gün sonunda kullanılan kur + para birimi başına zaman, kur değerine bağlı damga (`kurDamgaUSD/EUR`).
 - v202: gerekçeli gün sonu değişikliği + yalnız eklenebilir geçmiş (`js/gunsonu-gecmis.mjs`; Firestore `isletme/{iid}/gunSonuGuncel` + `gunSonuGecmis`,
   kurallar `firestore.rules` ve `firestore.v2.rules` v202 bloğu, ikisinde aynı). Yerel tam takım + emülatör (gerçek kurallar) + GitHub CI başarılı.
-- Paralel test çalıştırıcı ve paralel GitHub CI; test 30 / 38 sabit sürüm numarası yok.
 - v203: canlı adreste bulut senkronu açık değilken hiçbir işlem yapılamaz (kilit ekranı; bütün roller, müşteri portalı dahil;
   tek giriş e-posta / telefon + şifre, cihazda hatırlanır, açılışta otomatik bağlanır; test 71). Not: test 14 paralel çalışmada bir kez yarım kaldı (tek başına ve tekrarda geçti).
 - v204: Cloudinary kaldırıldı; fotoğraflar yalnız Firebase Storage (giriş yoksa cihaz). Eski Cloudinary
   linkleri görünür, Ayarlar → Fotoğraf Depolama'dan Firebase deposuna taşınır (test 14).
 - v205/v206: açılış veri kurtarma — iki yerel kopya çatışınca kilit/ekran YOK: kopyalar IndexedDB arşivine, sonra kayıt kayıt birleşim
   (`_kBirlestir`; yeni `_m` kazanır, bakiye/stok toplanmaz). Okunamayan veri arşivlenir, buluttan gelir. Kilit yalnız teknik engelde. Test 33 K21–K23i.
-- v207: bulut belge boyutu bayta göre (Firestore kuralı; eski ölçüm karakter sayıyordu, Türkçede az gösterir) + Ayarlar → Veri Güvenliği → Bulut Kayıt Boyutu ekranı (test 72).
-- Bulut 2 geçişi (07.12.2026, kullanıcı kararı; önemli veri yok; emülatör 40e/f/g/k/m/p 247 PASS): kullanıcı Cloud Shell'den `firestore.v2.rules` + dizinler +
-  5 işlev (europe-west1; veritabanı eur3) yayınladı. Bulutta `veri/*` yoktu (cihazlar demo veride). Sırada: cihazda geçiş düğmesi, sonra Console bayrakları.
+- Bulut 2 yayını (07.12.2026): kullanıcı Cloud Shell'den `firestore.v2.rules` + dizinler + 5 işlev (europe-west1; veritabanı eur3) yayınladı; bulutta `veri/*` yoktu.
+- v208 (yayında DEĞİL): eski 8 belgeli senkron uygulamadan kaldırıldı (v207 boyut ekranı ve test 72 dahil); giriş yapan yönetici / onaylı personel doğrudan
+  Bulut 2'ye bağlanır, ilk bağlantıda kimliksiz / aynı kimlikli kayıt varsa yüklemez (71 K7b). Personel çıkışı önce kuyruğu boşaltır. Silinen testler: 34, 35, 72,
+  emülatör 39d, 40k; 40l / 40m yerel veriyle ilk yüklemeye çevrildi. Tam takım + emülatör 40e–40p geçti.
 
 ## Bekleyen
-- CANLI = v207 (07.12.2026, kucaribrl/kodluyoruzilkrepo#6; v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- CANLI = v207 (07.12.2026, kucaribrl/kodluyoruzilkrepo#6; v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1). v208 yayını kullanıcı onayı bekliyor. Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
 - Canlı Firestore kuralı: 07.12.2026'dan beri `firestore.v2.rules` (eski kuralların tamamı + Bulut 2; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
-- `enAzSurum` (staging'de 193): eski sürüm cihazları durdurma kararı kullanıcıda; değiştirilmedi.
+- `enAzSurum` (staging'de 193) ve Console bayrakları (`sunucuZorunlu`, `muhasebeModeli`): kararı kullanıcıda; değiştirilmedi.
+- Sonra (kullanıcı onayıyla): kurallardaki / `functions` mutabakatındaki eski `veri/*` bloklarını temizleme (kullanıcı yayınlar); birleştirme kodu 29–32 parmak izinde.
 
 ## Ortam notları
 - Emülatör testleri (CI dışı): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs` (araçlar depo dışında).

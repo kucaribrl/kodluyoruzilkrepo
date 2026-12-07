@@ -49,7 +49,7 @@ await page.addScriptTag({ content: `
 const ev = (fn, a) => page.evaluate(fn, a);
 const IKI = [{ ad: 'Siyah', hex: '#111', barkod: '8690000000011', stok: 0, loklar: { 'L-ana': 5, 'L-depo': 7 } }];
 
-T('altyapı: canlı senkron kapalı, ürün kartı fonksiyonları var', await ev(() => canliAcik === false && ['formUrun', 'kaydetUrun', 'renkEkle', 'cogaltUrun'].every(f => typeof window[f] === 'function')));
+T('altyapı: canlı senkron kapalı, ürün kartı fonksiyonları var', await ev(() => _b2 === null && ['formUrun', 'kaydetUrun', 'renkEkle', 'cogaltUrun'].every(f => typeof window[f] === 'function')));
 
 // 1) Değişiklik yapmadan kaydet
 const t1 = await ev((R) => { UK.kur(R); const once = UK.loklar(); UK.ac(); UK.kaydet(); return { once, sonra: UK.loklar() }; }, IKI);

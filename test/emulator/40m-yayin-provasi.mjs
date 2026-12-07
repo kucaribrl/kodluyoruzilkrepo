@@ -169,11 +169,13 @@ const kSay = async () => { const o = {}; for (const L of Object.keys(SAY)) o[L] 
 const ozetHepsi = async () => { const o = {}; let tok = ''; for (;;) { const r = await istek(P.firestore, `${KOK}/ozet?pageSize=300${tok ? '&pageToken=' + encodeURIComponent(tok) : ''}`); const j = JSON.parse(r.b);
   for (const d of j.documents || []) { const f = d.fields || {}; const v = f.deger ? +(f.deger.integerValue || f.deger.doubleValue || 0) : 0; if (v) o[decodeURIComponent(d.name.split('/').pop())] = v; } if (!j.nextPageToken) return o; tok = j.nextPageToken; } };
 const cariOzet = (oz) => Object.fromEntries(Object.entries(oz).filter(([k]) => k[0] === 'c' || k[0] === 'h'));
+/* v208: eski 8 belgeli senkron uygulamada YOK — "eski cihaz" = temsili eski veriyi YEREL olarak taşıyan, henüz buluta bağlanmamış cihaz.
+   Açılışta giriş yoktur (yalnız sayfa açılır); bağlanma P1'de giriş + otoSenkron ile yapılır (bulut boş → ilk yükleme). */
+const ESKI_YEREL = (() => { const d = JSON.parse(veri()); for (const dom of Object.values(ESKI)) Object.assign(d, JSON.parse(JSON.stringify(dom))); return JSON.stringify(d); })();
 async function eskiCihaz(kim, { no = 11 } = {}) { const c = await baglam(); const C = { kim, ctx: c };
-  const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate((n) => { localStorage.clear(); localStorage.setItem('iq_cihaz_no', String(n)); }, no); await h.close(); await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth, P.storage]);
+  const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate(([KEY, v, n]) => { localStorage.clear(); localStorage.setItem(KEY, v); localStorage.setItem('iq_cihaz_no', String(n)); }, [KEY, ESKI_YEREL, no]); await h.close(); await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth, P.storage]);
   const p = await c.newPage(); C.p = p; p.on('pageerror', e => SAYFA_HATA.push(kim + ': ' + e.message));
   await p.goto(U + '/'); await p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof otoSenkron === 'function', null, { timeout: 20000 });
-  C.r = await p.evaluate(async ([e, s]) => { if (!firebase.auth().currentUser) await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); const ok = await otoSenkron(); return { ok, b2: bulut2Aktif() }; }, [KUL[kim].e, SIFRE]);
   return C; }
 const yerelSay = (C) => C.p.evaluate((L) => Object.fromEntries(L.map(k => [k, (db[k] || []).length])), Object.keys(SAY));
 async function bekleK(f, ms = 60000) { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { v = await f(); if (v) return v; await bekle(400); } return v; }
@@ -183,20 +185,19 @@ const tah = (C, cid, o) => C.p.evaluate(([cid, o]) => { formOdeme(cid); const se
   set('o-tur', 'Nakit'); set('o-hesap', o.hesap); set('o-borcpb', o.borcPB); set('o-t', o.tutar); if (o.kur !== undefined) set('o-kur', o.kur); kaydetOdeme(cid); }, [cid, o]);
 
 if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
-for (const [d, v] of Object.entries(ESKI)) if (!(await sunucuYaz(`isletme/iqbasics/veri/${d}`, v))) throw new Error('eski belge yazılamadı ' + d);
 // ---------- P0 YEDEK (geçişten önce; uygulamanın kendi "yedek indir" çıktısı) ----------
 const A = await eskiCihaz('admin', { no: 11 });
-await bekleK(async () => JSON.stringify(await yerelSay(A)) === JSON.stringify(SAY), 30000); await bekleK(() => A.p.evaluate(() => !_senk.bekleyen), 20000); await bekle(2500);
+await bekleK(async () => JSON.stringify(await yerelSay(A)) === JSON.stringify(SAY), 30000);
 const YEDEK = await A.p.evaluate(() => new Promise((coz) => { const oc = URL.createObjectURL; URL.createObjectURL = (b) => { b.text().then(coz); URL.createObjectURL = oc; return 'blob:yedek'; }; yedekAl(); }));
 const yd = JSON.parse(YEDEK);
 T('P0 yedek dosyası alındı: bütün listeler eksiksiz (ürün, cari, hesap, hareket, satış, çek) ve bakiyeler eski kayıtlarla aynı', Object.entries(SAY).every(([L, n]) => (yd[L] || []).length === n)
   && yd.cariler.find(c => c.id === L1).bakiye === 1500 && yd.cariler.find(c => c.id === L2).bakiyeUSD === 800, Object.fromEntries(Object.keys(SAY).map(L => [L, (yd[L] || []).length])));
-// ---------- P1 GEÇİŞ ----------
-await A.p.evaluate(() => bulut2GecisSor()); await bekle(200); await A.p.fill('#kk-txt', 'SİL'); await A.p.evaluate(() => kritikOnayla());
+// ---------- P1 GEÇİŞ (v208: giriş yapan yönetici cihazı boş buluta yerel veriyi kendiliğinden yükler) ----------
+A.r = await A.p.evaluate(async ([e, s]) => { await firebase.auth().signInWithEmailAndPassword(e, s); await bulutProfilYukle(); const ok = await otoSenkron(); return { ok, mod: _b2 && _b2.mod }; }, [KUL.admin.e, SIFRE]); /* v208: giriş → otomatik ilk yükleme */
 await bekleK(async () => (await say('islemler')) >= 1, 30000); await A.p.close();
 const A2 = await uygulama('admin', { ctx: A.ctx }); await sakin(A2); await bekle(1500); await sakin(A2);
 const o1 = await ozetHepsi(), fark1 = Object.entries(BEK_OZ).filter(([k, v]) => (o1[k] || 0) !== v);
-T('P1 kurallar yüklü emülatörde gerçek geçiş: sunucu bakiyeleri eski kayıtlarla BİREBİR (yeniden hesap / çevrim yok)', fark1.length === 0 && JSON.stringify(await kSay()) === JSON.stringify(SAY), fark1);
+T('P1 kurallar yüklü emülatörde gerçek geçiş (ilk yükleme): sunucu bakiyeleri eski kayıtlarla BİREBİR (yeniden hesap / çevrim yok)', A.r.ok && A.r.mod === 'yukle' && fark1.length === 0 && JSON.stringify(await kSay()) === JSON.stringify(SAY), fark1);
 // ---------- yardımcı: uygulamanın kendi adaptörü + işlem üreticisiyle işlem gönder (model / sürüm alanı istenen gibi) ----------
 const isletme = (alanlar) => istek(P.firestore, `${KOK}?${Object.keys(alanlar).map(a => 'updateMask.fieldPaths=' + a).join('&')}`, 'PATCH', JSON.stringify({ fields: enc(alanlar).mapValue.fields }));
 let SN = 0;

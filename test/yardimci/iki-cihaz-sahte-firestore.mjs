@@ -1,6 +1,6 @@
 // YALNIZ TEST YARDIMCISI — iki tarayıcı bağlamı (iki cihaz) + Node içi SAHTE, BELLEK İÇİ Firestore.
 // Bu GERÇEK Firebase DEĞİLDİR, Firebase EMÜLATÖRÜ DE DEĞİLDİR. Sayfanın localhost dışındaki her isteği engellenir.
-// Düzenek test/34-iki-cihaz-senkron.test.mjs ile aynıdır (34 kendi kopyasını taşır; bu modül 35 ve sonrası içindir).
+// v208: eski 8 belgeli bulut senkronu uygulamadan kaldırıldı; düzenek artık defter testleri (36–38) için sentetik yönetici cihazı açar.
 // Deterministik: set() yazımı hemen saklanır; onSnapshot bildirimi yalnız teslim()/yerles() çağrılınca cihaza gider.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -12,7 +12,7 @@ export const bekle = (ms) => new Promise(r => setTimeout(r, ms));
 
 const SAHTE_FIRESTORE = `(() => {
   window.__dinle = {}; window.__cevrimdisi = false; window.__kuyruk = [];
-  const sorgu = { where() { return this; }, orderBy() { return this; }, limit() { return this; }, onSnapshot() { return () => {}; }, get: async () => ({ forEach() {}, docs: [] }), add: async () => ({ id: 'sahte' }) };
+  const sorgu = { where() { return this; }, orderBy() { return this; }, limit() { return this; }, startAfter() { return this; }, onSnapshot() { return () => {}; }, get: async () => ({ forEach() {}, docs: [], size: 0, empty: true }), add: async () => ({ id: 'sahte' }) }; /* size/empty: gerçek sorgu sonucu gibi (Bulut 2 sayfalı okuması bitiş için size'a bakar) */
   const ref = (yol) => ({
     collection: (c) => Object.assign(Object.create(sorgu), { doc: (d) => ref(yol + '/' + c + '/' + d) }),
     set: (v) => { const j = JSON.stringify(v); if (window.__cevrimdisi) return new Promise(res => { window.__kuyruk.push({ yol, j, res }); }); return window.sahteYaz(yol, j); },
@@ -72,7 +72,11 @@ export async function duzenekKur(ROOT) {
     await ctx.addInitScript(`window.__sahteUid='sentetik-${ad}';`); await ctx.addInitScript(SAHTE_FIRESTORE);
     B.belge.set(`kullanicilar/sentetik-${ad}`, { j: JSON.stringify({ rol: 'admin', onay: true, ad: 'Sentetik ' + ad }), v: 0 });
     await page.goto(URL0 + '/');
-    await page.waitForFunction(() => (!window.kurtarmaDurumu || window.kurtarmaDurumu.durum === 'tamam') && typeof canliAcik !== 'undefined' && canliAcik === true, null, { timeout: 20000 });
+    /* v208: eski 8 belgeli senkron kaldırıldı — cihaz hazır = kurtarma tamam + bulut profili (sentetik yönetici) yüklendi */
+    await page.waitForFunction(() => (!window.kurtarmaDurumu || window.kurtarmaDurumu.durum === 'tamam') && typeof bulutKul !== 'undefined' && !!bulutKul && bulutKul.rol === 'admin' && !_b2Basliyor, null, { timeout: 20000 });
+    /* Sahte bulutta Bulut 2'nin yazımı (işlem/transaction) yok: açılışta kendiliğinden başlayan Bulut 2 durdurulur — aksi hâlde yeniden deneme
+       zamanlayıcısı arka planda yerel kaydı değiştirir ve salt okunur ölçümler (defter testleri) gürültü görür. Cihaz bulut kullanan yönetici olarak kalır. */
+    await page.evaluate(() => { _b2Durdur(); localStorage.removeItem('iq_bulutMimari'); });
     B.cihazlar.push(C); return C;
   }
   // Bekleyen en güncel belgeleri cihaza teslim eder; sira verilirse yalnız o domenleri o sırayla teslim eder

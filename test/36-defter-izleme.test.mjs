@@ -1,15 +1,14 @@
 // Ders 50.3c-1 — ORTAK DEFTER KAYMASI MOTORU (js/defter-izleme.mjs) — gerçek ERP işlem çeşitlerine karşı.
 // Uygulama kodu DEĞİŞTİRİLMEZ; motor uygulamada YÜKLENMEZ. Ekran, otomatik kontrol, kalıcı kayıt YOK.
-// ORTAM: B ve C bölümlerinde test 34/35 ile aynı SAHTE bellek içi Firestore (gerçek Firebase / emülatör DEĞİL).
+// ORTAM: B ve D bölümlerinde SAHTE bellek içi Firestore (test/yardimci; gerçek Firebase / emülatör DEĞİL).
 // Bölümler:
 //   A  saf motor (Node): saflık / yan etkisizlik, kimlik varsayımı yok (aynı kimlik, geç gelen, eski tarihli, sırasız),
 //      belirsizlikte SINIFLANDIRILAMADI, maskelenen kayıp, başlangıç koşulları, geçici ↔ tekrarlayan ayrımı, performans
 //   B  gerçek uygulama işlemleri (tarayıcı, tek cihaz): K1–K12 + kaymasız normal işlemler. Beklenen kayma motordan değil,
 //      işlemin bilinen etkisinden (bağımsız) türetilir; motorun cari devri uygulamanın cariEkstre().devir değeriyle aynı olmalı.
-//   C  iki cihaz: senkron sırasında geçici fark → BEKLEMEDE → kendiliğinden düzelir; gerçek etki kaybı → tekrarlayan şüphe
+//   C, E  (v208) eski 8 belgeli senkronla birlikte kaldırıldı (iki cihaz arası eski belge teslim sırasını ölçüyorlardı)
 //   D  motor tarayıcıda da aynı sonucu verir ve HİÇBİR ŞEY yazmaz (db, localStorage, IndexedDB, save/bulut çağrısı yok)
-//   E  (50.3c-1 son doğrulama) çek / taksit kaydı ya da etkisi senkronda kaybolunca kanıt benzerliğiyle "açıklanan" DENMEZ:
-//      saf veride kayıt kaybı (A11) + iki cihazda çaprazlaşan gerçek yazım (E1–E3); B bölümüne satış düzenleme, iade, iade geri alma
+//   A11 çek / taksit kaydı ya da etkisi kaybolunca kanıt benzerliğiyle "açıklanan" DENMEZ (saf veri); B bölümünde satış düzenleme, iade, iade geri alma
 // Sentetik veri (9xxx). Sunucu rastgele port, sw.js → 404. Hata → çıkış kodu 1.
 import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { performance } from 'perf_hooks';
@@ -41,8 +40,7 @@ const INDEX = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), SW = fs.re
   T('A1 [kapsam] index.html motoru yalnız _defterMotorAl içinde, tek dinamik içe aktarmayla yükler; izleme deposu uygulamada YOK', imp.length === 1 && yuk.includes(imp[0]) && !/defter-depo|iqbasics-defter/.test(INDEX), { imp, yuk: yuk.slice(0, 120) });
   T('A1 [kapsam] _defterMotorAl yalnız yetkili tanılama düğmesinden çağrılır (açılışta / otomatik çağrı yok)', (INDEX.match(/_defterMotorAl\(\)/g) || []).length === 2 && /async function defterTanilamaCalistir\(\)\{\s*\{const y=_defterYetki\(\);if\(!y\.izin\)/.test(INDEX));
   T('A1 [kapsam] sw.js motoru İSTEĞE BAĞLI önbelleğe alır (kritik listede değil; hata yutulur); depo önbellekte yok', /const ISTEGE_BAGLI = \['\.\/js\/defter-izleme\.mjs', '\.\/js\/gunsonu-gecmis\.mjs', '\.\/js\/bulut2\/cekirdek\.mjs', '\.\/js\/bulut2\/motor\.mjs', '\.\/js\/bulut2\/firestore-adaptor\.mjs'\];/.test(SW) && /KRITIK = \['\.\/js\/renk-cozumleme\.mjs'\];/.test(SW) && !/defter-depo|iqbasics-defter/.test(SW)); }
-T('A1 [kapsam] eski test motoru kaldırıldı; test 35 ortak motoru kullanıyor (ikinci hesaplama YOK)', !fs.existsSync(path.join(ROOT, 'test/yardimci/defter-kaymasi.mjs'))
-  && /from '\.\.\/js\/defter-izleme\.mjs'/.test(fs.readFileSync(path.join(ROOT, 'test/35-defter-kaymasi.test.mjs'), 'utf8')));
+T('A1 [kapsam] eski test motoru kaldırıldı (ikinci hesaplama YOK); v208: eski senkronun kayma ölçümü (test 35) eski senkronla birlikte kaldırıldı', !fs.existsSync(path.join(ROOT, 'test/yardimci/defter-kaymasi.mjs')));
 
 // Sentetik veri (uygulama şeması) ve uygulamanın etkisini taklit eden YALNIZ TEST yardımcıları (A bölümü)
 const V = () => ({ kurUSD: 30, kurEUR: 33, _tomb: {},
@@ -340,59 +338,8 @@ await senaryo({ kod: 'I1', ad: 'NAKİT iade 250 (kasadan ödenir; ekstrede borç
 await senaryo({ kod: 'I2', ad: 'NAKİT iade 250 ve geri alınması (iki kasa hareketi de ekstrede borç)', hazirla: async (A, c) => { c.sid = await sayfa.satisTutar(A, 9001, 250); },
   adimlar: async (A, c) => { const iid = await iadeAl1(A, c.sid, true); await A.page.evaluate((id) => iadeSil(id), iid); await sayfa.kritik(A); }, beklenen: cariB(9001, -500, ACIKLANAN) });
 
-// ===================================================================== C. İKİ CİHAZ: GEÇİCİ ↔ TEKRARLAYAN =====================================================================
-const domenGuncel = (B, C) => Object.fromEntries([...C.abone].filter(y => y.startsWith('isletme/iqbasics/veri/')).map(y => [y.split('/').pop(), C.gordugu.get(y) === (B.belge.get(y) || {}).v]));
-{ const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11); const Bc = await D.cihazAc(B, 'B', 22);
-  await D.yerles(B); const g0 = goruntu(await D.cihazVeri(Bc)); const Z = 1800000000000, DK = 60000;
-  await islem.tahsilat(A, 9001, 100); await islem.gizle(A);
-  await D.teslim(B, Bc, ['cari']); await bekle(450); // B yalnız cari belgesini aldı (bakiye düştü, hareket kasa belgesinde, henüz gelmedi)
-  const r1 = karsilastir(g0, goruntu(await D.cihazVeri(Bc))), x1 = bul(r1, 'cari', 9001), gun1 = domenGuncel(B, Bc);
-  T('C1 [geçici] cari belgesi kasa belgesinden önce geldi → motor bir fark görür (−100)', UYARI_SINIFLARI.has(x1.sinif) && x1.kayma === -100, x1);
-  T('C1 [geçici] kasa domeni güncel değil (test düzeneğinden: görülen sürüm < buluttaki)', gun1.kasa === false && gun1.cari === true, gun1);
-  const s1 = izlemeGuncelle(null, { zaman: Z, satirlar: r1, senkron: { canli: true, bekleyenYazim: false, sonBirlesim: Z - 1000, domenGuncel: gun1 } });
-  const s2 = izlemeGuncelle(s1, { zaman: Z + 11 * DK, satirlar: r1, senkron: { canli: true, bekleyenYazim: false, sonBirlesim: Z - 1000, domenGuncel: gun1 } });
-  T('C1 [geçici] ilk kontrol BEKLEMEDE; 11 dk sonra (kasa hâlâ gelmemiş) yine BEKLEMEDE — zaman tek başına yetmez', s1.kayitlar['cari#9001'].kalicilik === KALICILIK.BEKLEMEDE && s2.kayitlar['cari#9001'].kalicilik === KALICILIK.BEKLEMEDE && s2.kayitlar['cari#9001'].sayi === 2, s2);
-  await D.yerles(B);
-  const r2 = karsilastir(g0, goruntu(await D.cihazVeri(Bc))), s3 = izlemeGuncelle(s2, { zaman: Z + 12 * DK, satirlar: r2, senkron: { canli: true, bekleyenYazim: false, sonBirlesim: Z + 11 * DK, domenGuncel: domenGuncel(B, Bc) } });
-  T('C1 [geçici] bütün belgeler gelince fark kaybolur → KAYMA_YOK, izleme: KENDILIGINDEN_DUZELDI', bul(r2, 'cari', 9001).sinif === KAYMA_YOK && uyarilar(r2).length === 0 && s3.kapanan.some(k => k.id === 9001 && k.sonuc === 'KENDILIGINDEN_DUZELDI'), { r2: uyarilar(r2), s3 });
-  T('C [altyapı] sayfa hatası yok', A.hatalar.length === 0 && Bc.hatalar.length === 0, [...A.hatalar, ...Bc.hatalar].slice(0, 3));
-  await A.ctx.close(); await Bc.ctx.close(); }
-{ const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11); const Bc = await D.cihazAc(B, 'B', 22);
-  await D.yerles(B); const g0 = goruntu(await D.cihazVeri(Bc)); const Z = 1800000000000, DK = 60000;
-  await islem.tahsilat(A, 9001, 100); await islem.tahsilat(Bc, 9001, 100); await islem.gizle(A); await D.teslim(B, Bc); await islem.gizle(Bc); await D.yerles(B); // test 34 S2: eşit tahsilatlarda biri kaybolur
-  const rB = karsilastir(g0, goruntu(await D.cihazVeri(Bc))), x = bul(rB, 'cari', 9001), gun = domenGuncel(B, Bc);
-  T('C2 [kalıcı] eşzamanlı eşit tahsilat kaybı (bilinen hata) → OLASI_ETKI_KAYBI +100; bütün domenler güncel', x.sinif === SINIF.OLASI_ETKI_KAYBI && x.kayma === 100 && Object.values(gun).every(Boolean), { x, gun });
-  const sk = (z) => ({ canli: true, bekleyenYazim: false, sonBirlesim: z - 2 * DK, domenGuncel: gun });
-  const s1 = izlemeGuncelle(null, { zaman: Z, satirlar: rB, senkron: sk(Z) }), s2 = izlemeGuncelle(s1, { zaman: Z + 11 * DK, satirlar: rB, senkron: sk(Z + 11 * DK) });
-  T('C2 [kalıcı] ilk kontrol BEKLEMEDE; 2. kontrol (11 dk, domenler güncel, senkron sakin) → TEKRARLAYAN_SUPHE (kesin kayıp DEĞİL)', s1.kayitlar['cari#9001'].kalicilik === KALICILIK.BEKLEMEDE
-    && s2.kayitlar['cari#9001'].kalicilik === KALICILIK.TEKRARLAYAN_SUPHE && !/KESIN/.test(JSON.stringify(s2)), s2);
-  T('C [altyapı] sayfa hatası yok (C2)', A.hatalar.length === 0 && Bc.hatalar.length === 0, [...A.hatalar, ...Bc.hatalar].slice(0, 3));
-  await A.ctx.close(); await Bc.ctx.close(); }
-
-// ===================================================================== E. SENKRONDA ÇEK / TAKSİT ETKİSİ KAYBI (iki cihaz, çaprazlaşan yazım) =====================================================================
-// Kural: gerçek kayıp varsa ACIKLANAN olamaz. Sonuç doğru bakiyeyle karşılaştırılır (bağımsız): kayıp → uyarı; kayıp yoksa → ACIKLANAN / KAYMA_YOK.
-async function capraz({ kod, ad, hazirla, aIslem, bIslem, cid, dogru, kayipsizSinif }) {
-  const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11); const Bc = await D.cihazAc(B, 'B', 22); const ctx = {};
-  let hata = null; try { if (hazirla) await hazirla(A, ctx); await islem.gizle(A); } catch (e) { hata = String(e.message).slice(0, 200); }
-  await D.yerles(B); const g0 = goruntu(await D.cihazVeri(Bc));
-  try { await aIslem(A, ctx); await bIslem(Bc, ctx); await islem.gizle(A); await islem.gizle(Bc); } catch (e) { hata = String(e.message).slice(0, 200); } // yazımlar yolda çaprazlaşır
-  await D.yerles(B);
-  const dB = await D.cihazVeri(Bc), x = bul(karsilastir(g0, goruntu(dB)), 'cari', cid), bak = (dB.cariler.find(c => c.id === cid) || {}).bakiye, kayip = Math.abs(bak - dogru) >= ESIK;
-  console.log(`RAPOR ${kod} cari#${cid} bakiye=${bak} doğru=${dogru} kayıp=${kayip ? 'EVET ' + r2(bak - dogru) : 'yok'} kayma=${x && x.kayma} sınıf=${x && x.sinif} kanıt=${JSON.stringify(x && x.kanit)}`);
-  T(`${kod} [altyapı] işlemler hatasız, sayfa hatası yok`, !hata && A.hatalar.length === 0 && Bc.hatalar.length === 0, { hata, h: [...A.hatalar, ...Bc.hatalar].slice(0, 3) });
-  T(`${kod} [kayıp] ${ad}: ${kayip ? 'gerçek kayıp VAR → ACIKLANAN değil, uyarı' : 'kayıp yok → ' + kayipsizSinif}`, !!x && (kayip ? (x.sinif !== ACIKLANAN && UYARI_SINIFLARI.has(x.sinif)) : x.sinif === kayipsizSinif), x);
-  if (kayip) kayipGoruldu.push(kod);
-  await A.ctx.close(); await Bc.ctx.close();
-}
-const r2 = (v) => Math.round(v * 100) / 100, kayipGoruldu = [];
-await capraz({ kod: 'E1', ad: 'A elle çek ekler (−200), B aynı cariden 50 tahsil eder', cid: 9002, dogru: 50, kayipsizSinif: ACIKLANAN,
-  aIslem: (A) => islem.cekEkle(A, 9002, 200), bIslem: (Bc) => islem.tahsilat(Bc, 9002, 50) });
-await capraz({ kod: 'E2', ad: 'A çekle 200 tahsil eder, B aynı cariden 50 nakit tahsil eder', cid: 9002, dogru: 50, kayipsizSinif: KAYMA_YOK,
-  aIslem: (A) => sayfa.tahsilat(A, 9002, 200, 'Çek'), bIslem: (Bc) => islem.tahsilat(Bc, 9002, 50) });
-await capraz({ kod: 'E3', ad: 'A taksit (100) tahsil eder, B aynı cariden 50 nakit tahsil eder', cid: 9001, dogru: 500 + 300 - 100 - 50, kayipsizSinif: KAYMA_YOK,
-  hazirla: async (A, c) => { c.sid = await sayfa.satisTutar(A, 9001, 300); await sayfa.planKur(A, c.sid, 3); },
-  aIslem: (A, c) => sayfa.taksitTahsil(A, c.sid, 0), bIslem: (Bc) => islem.tahsilat(Bc, 9001, 50) });
-T('E [kapsam] çaprazlaşan yazımda en az bir gerçek kayıp oluştu ve hiçbiri ACIKLANAN sayılmadı', kayipGoruldu.length > 0, kayipGoruldu);
+// C (iki cihaz: geçici ↔ tekrarlayan) ve E (senkronda çek / taksit etkisi kaybı): v208'de eski 8 belgeli senkronla birlikte KALDIRILDI —
+// ikisi de eski senkronun belge teslim sırasını ölçüyordu; Bulut 2 her işlemi tek belge olarak yazar (A9 saf izleme kuralları yukarıda duruyor).
 
 // ===================================================================== D. TARAYICIDA ÇALIŞMA: HİÇBİR ŞEY YAZILMAZ =====================================================================
 { const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11);
@@ -400,19 +347,19 @@ T('E [kapsam] çaprazlaşan yazımda en az bir gerçek kayıp oluştu ve hiçbir
   const s = await A.page.evaluate(async (g0) => {
     const lsOku = () => JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]));
     const idbAd = async () => JSON.stringify(((await indexedDB.databases()) || []).map(x => x.name + ':' + x.version).sort());
-    const say = { save: 0, canliYazHemen: 0, canliYaz: 0, firestore: 0 }; const es = { save, canliYazHemen, canliYaz };
-    save = () => { say.save++; return true; }; canliYazHemen = () => { say.canliYazHemen++; }; canliYaz = () => { say.canliYaz++; };
+    const say = { save: 0, canliYazHemen: 0, firestore: 0 }; const es = { save, canliYazHemen };
+    save = () => { say.save++; return true; }; canliYazHemen = () => { say.canliYazHemen++; };
     const fsEski = firebase.firestore; firebase.firestore = (...a) => { say.firestore++; return fsEski.apply(firebase, a); };
     const ls0 = lsOku(), idb0 = await idbAd(), db0 = JSON.stringify(db);
     const Mt = await import('/js/defter-izleme.mjs'); const t0 = performance.now();
     const rs = Mt.karsilastir(g0, Mt.goruntu(db)); const ms = performance.now() - t0;
     await new Promise(r => setTimeout(r, 400));
     const sonuc = { rs, ms, say, ayniDb: JSON.stringify(db) === db0, ayniLs: lsOku() === ls0, ayniIdb: (await idbAd()) === idb0 };
-    save = es.save; canliYazHemen = es.canliYazHemen; canliYaz = es.canliYaz; firebase.firestore = fsEski; return sonuc; }, g0n);
+    save = es.save; canliYazHemen = es.canliYazHemen; firebase.firestore = fsEski; return sonuc; }, g0n);
   const nodeRs = karsilastir(g0n, goruntu(await D.cihazVeri(A)));
   T('D1 [tarayıcı] tarayıcıda yüklenen motor Node ile birebir aynı sonucu verir (aynı dosya)', JSON.stringify(s.rs) === JSON.stringify(nodeRs) && bul(s.rs, 'cari', 9001).sinif === ACIKLANAMAYAN, { tarayici: uyarilar(s.rs), node: uyarilar(nodeRs) });
   T('D1 [salt okunur] kontrol sırasında db, localStorage ve IndexedDB veritabanı listesi DEĞİŞMEDİ', s.ayniDb && s.ayniLs && s.ayniIdb, s);
-  T('D1 [salt okunur] save / canliYaz / canliYazHemen / Firestore HİÇ çağrılmadı', Object.values(s.say).every(n => n === 0), s.say);
+  T('D1 [salt okunur] save / canliYazHemen / Firestore HİÇ çağrılmadı', Object.values(s.say).every(n => n === 0), s.say);
   console.log(`PERF tarayıcı (Chromium) küçük veri: ${s.ms.toFixed(2)} ms`);
   T('D [altyapı] sayfa hatası yok', A.hatalar.length === 0, A.hatalar.slice(0, 3));
   await A.ctx.close(); }

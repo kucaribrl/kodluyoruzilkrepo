@@ -78,9 +78,9 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
   çıkabilir (`docs/ILERLEME-bulut2.md` → v188 Maliyet). Console → Usage ilk hafta günlük izlenir.
 
 ## 6f. Veri geçiş provası (v188)
-- ☐ Geçiş düğmesi önce veriyi denetler: kimliksiz / aynı kimlikli kayıt varsa "⛔ Bulut 2 geçişi DURDURULDU" — HİÇBİR şey yüklenmez. Listelenen kayıtlar
-  düzeltilmeden geçiş yapılmaz. 900 KB üstü kayıt ve eksi stok onay metninde uyarı olarak görünür.
-- ☐ Prova emülatörde: `test/emulator/40k` (sentetik). Gerçek yedekle aynı adımlar emülatörde (gerçek Firebase'e dokunmadan) tekrarlanabilir:
+- ☐ (v208) Geçiş düğmesi yok: giriş yapan yönetici cihazı ilk bağlantıda veriyi denetler — kimliksiz / aynı kimlikli kayıt varsa "⛔ Buluta bağlanma DURDURULDU",
+  HİÇBİR şey yüklenmez. Listelenen kayıtlar düzeltilmeden bağlanılmaz. Eksi stok olduğu gibi taşınır.
+- ☐ Prova emülatörde: `test/emulator/40m` (sentetik; v208'den beri geçiş = giriş yapan yönetici cihazının boş buluta otomatik ilk yüklemesi, denetim `otoSenkron` içinde; eski belgelerden taşıyan 40k kaldırıldı). Gerçek yedekle aynı adımlar emülatörde (gerçek Firebase'e dokunmadan) tekrarlanabilir:
   kayıt sayıları, stok, cari (TL + USD), kasa, çek, iş emri, kumaş toplamları kaynakla aynı olmalı.
 - ☐ Yükleme yarıda kesilirse (ağ, cihaz kapandı): aynı cihazı yeniden aç — yükleme kaldığı yerden tamamlanır, çift kayıt olmaz. Başka cihazdan yeniden başlatma.
 

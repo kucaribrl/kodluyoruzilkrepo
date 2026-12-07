@@ -60,7 +60,7 @@ await page.addScriptTag({ content: `
 const ev = (fn, a) => page.evaluate(fn, a);
 const siyahVar = r => r.adlar.includes('Siyah');
 
-T('altyapı: canlı senkron kapalı, ürün kartı fonksiyonları var', await ev(() => canliAcik === false && ['formUrun', 'kaydetUrun', 'renkEkle', 'cogaltUrun'].every(f => typeof window[f] === 'function')));
+T('altyapı: canlı senkron kapalı, ürün kartı fonksiyonları var', await ev(() => _b2 === null && ['formUrun', 'kaydetUrun', 'renkEkle', 'cogaltUrun'].every(f => typeof window[f] === 'function')));
 
 // ---- Stok engelleri ----
 const t1 = await ev(() => { RS.kur({ loklar: { 'L-ana': 5 } }); return RS.xIleSilKaydet(); });
