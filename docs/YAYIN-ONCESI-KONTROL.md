@@ -37,7 +37,7 @@ tamamlanmadan sonrakine geçmeyin. Geçişin kendisi (cihazları Bulut 2'ye alma
 
 ## 5. Fotoğraflar (Storage)
 - ☐ Firebase Storage etkin; `storage.rules` yayınlandı (yalnız giriş yapmış personel yükler).
-- ☐ Bir ürüne fotoğraf ekle → başka cihazda görünüyor. (Ya da Cloudinary ayarlı: Ayarlar → fotoğraf deposu.)
+- ☐ Bir ürüne fotoğraf ekle → başka cihazda görünüyor. (v204: Cloudinary kaldırıldı; eski Cloudinary fotoğrafları Ayarlar → Fotoğraf Depolama'dan Firebase deposuna taşınır.)
 - ☐ Bulut 2 durum ekranında "📷 belge sınırını aşan kayıt" uyarısı YOK (varsa "Fotoğrafları buluta taşı").
 
 ## 6. Yedekleme (geçişten ÖNCE, sonra da düzenli)
