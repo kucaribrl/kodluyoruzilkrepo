@@ -20,11 +20,8 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
   tek giriş e-posta / telefon + şifre, cihazda hatırlanır, açılışta otomatik bağlanır; test 71). Not: test 14 paralel çalışmada bir kez yarım kaldı (tek başına ve tekrarda geçti).
 - v204: Cloudinary kaldırıldı; fotoğraflar yalnız Firebase Storage (giriş yoksa cihaz). Eski Cloudinary
   linkleri görünür, Ayarlar → Fotoğraf Depolama'dan Firebase deposuna taşınır (test 14).
-- v205: açılış veri kurtarma kilidi — aynı damgalı kaydın damgasız farkı (alan sırası vb.) artık çatışma sayılmaz; gerçek çatışmada
-  kilit ekranı (açık tema) iki kopyayı özetler, kullanıcı birini seçer, diğeri IndexedDB arşivinde kalır (test 33 K90–K97). Dal: `claude/veri-kurtarma-179663124424598`.
-- v206: iki yerel kopya çatışınca kilit/seçim ekranı YOK — önce iki kopya IndexedDB arşivine, sonra kayıt kayıt otomatik birleşim (`_kBirlestir`:
-  yeni `_m` kazanır, tek kopyadaki kayıt korunur, mezar taşı yalnız daha yeniyse; bakiye/stok toplanmaz, `_sb` kaydı veren kopyadan). İki kopya da
-  okunamıyorsa bozuk metinler arşivlenir, cihaz boş açılır, veri buluttan gelir. Kilit yalnız teknik engelde (kota/yedek/döngü/sekme). Test 33 K21–K23i.
+- v205/v206: açılış veri kurtarma — iki yerel kopya çatışınca kilit/ekran YOK: kopyalar IndexedDB arşivine, sonra kayıt kayıt birleşim
+  (`_kBirlestir`; yeni `_m` kazanır, bakiye/stok toplanmaz). Okunamayan veri arşivlenir, buluttan gelir. Kilit yalnız teknik engelde. Test 33 K21–K23i.
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
