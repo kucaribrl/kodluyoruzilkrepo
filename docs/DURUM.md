@@ -22,10 +22,13 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
   linkleri görünür, Ayarlar → Fotoğraf Depolama'dan Firebase deposuna taşınır (test 14).
 - v205: açılış veri kurtarma kilidi — aynı damgalı kaydın damgasız farkı (alan sırası vb.) artık çatışma sayılmaz; gerçek çatışmada
   kilit ekranı (açık tema) iki kopyayı özetler, kullanıcı birini seçer, diğeri IndexedDB arşivinde kalır (test 33 K90–K97). Dal: `claude/veri-kurtarma-179663124424598`.
+- v206: iki yerel kopya çatışınca kilit/seçim ekranı YOK — önce iki kopya IndexedDB arşivine, sonra kayıt kayıt otomatik birleşim (`_kBirlestir`:
+  yeni `_m` kazanır, tek kopyadaki kayıt korunur, mezar taşı yalnız daha yeniyse; bakiye/stok toplanmaz, `_sb` kaydı veren kopyadan). İki kopya da
+  okunamıyorsa bozuk metinler arşivlenir, cihaz boş açılır, veri buluttan gelir. Kilit yalnız teknik engelde (kota/yedek/döngü/sekme). Test 33 K21–K23i.
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
-- CANLI = v204 (07.12.2026, kucaribrl/kodluyoruzilkrepo#3; v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- CANLI = v205 (07.12.2026, kucaribrl/kodluyoruzilkrepo#4; v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
 - Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
   buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
