@@ -436,6 +436,33 @@ T('K80 kilitte Firebase kurulmaz, buluta yazım yok ve kilit ekranı açık kal�
 await S.ctx.close();
 T('K81 müşteri bulut açılışı senaryolarında sayfa hatası yok', errs.length === hataOnceMus, errs.slice(hataOnceMus, hataOnceMus + 5));
 
+// ===== 16. v204: aynı damgalı kaydın damgasız farkı çatışma sayılmaz + kilit ekranında kopya seçimi =====
+/* Bulut bağlantısı açılışta kayıtları yeniden yazınca aynı _m damgalı kaydın alan sırası değişebilir; bu, yön/çatışma kanıtı değildir. */
+const sirasiDegisik = (d) => { const s = d.satislar.find(x => x.id === 's-eski'), r = {}; Object.keys(s).reverse().forEach(k => { r[k] = s[k]; }); d.satislar = d.satislar.map(x => x.id === 's-eski' ? r : x); return d; };
+S = await ac({ ls: js(yeni()), idb: js(sirasiDegisik(eski())) }); d = await durum(S);
+T('K90 aynı damgalı kayıtta yalnız alan sırası farklıysa kilit YOK; ileri olan localStorage korunur', d.kd && d.kd.durum === 'tamam' && esit(d.bellek, YENI_OZET) && d.lsHam === js(yeni()), d.kd);
+await S.ctx.close();
+S = await ac({ ls: js(sirasiDegisik(eski())), idb: js(yeni()) }); d = await durum(S);
+T('K91 aynı damgalı kayıtta alan sırası farklı + IndexedDB ileri → kilit yok, IndexedDB kurtarılır', d.kd && d.kd.durum === 'tamam' && esit(d.bellek, YENI_OZET) && d.yedekler.length === 1, d.kd);
+await S.ctx.close();
+const kopyaSec = async (S, k) => { await S.page.locator(`button[onclick="_kSecSor('${k}')"]`).click({ timeout: 4000 }); await S.page.locator('#cYes').click({ timeout: 3000 });
+  await S.page.waitForTimeout(800); await kararBekle(S); return durum(S); };
+S = await ac({ ls: js(dal()), idb: js(yeni()) }); d = await durum(S);
+T('K92 çatışmada kilit ekranı iki kopyayı özetler ve seçim sunar (ürün/satış/cari sayısı + son değişiklik)', kilitli(d) && (d.ekran.match(/Bununla devam et/gi) || []).length === 2 && /bu cihazdaki son kayıt/i.test(d.ekran) && /güvence kopyası/i.test(d.ekran) && /son değişiklik/i.test(d.ekran), d.ekran);
+T('K93 en son değişikliği taşıyan kopya önerilir (dal: cari T2 > yeni T1)', await S.ev(() => { const k = document.querySelector('#kurtarma-ekran .kk-kart.on'); return !!k && /bu cihazdaki son kayıt/i.test(k.innerText); }), null);
+d = await kopyaSec(S, 'ls');
+const arsivLs = await S.ev(async () => { const a = (await __idb.anahtarlar()).filter(k => String(k).startsWith('kurtarma_arsiv_')); const v = []; for (const k of a) v.push(await __idb.oku(k)); return v; });
+T('K94 "bu cihazdaki son kayıt" seçilince kilit kalkar; iki depo da o kopya olur', d.kd && d.kd.durum === 'tamam' && d.ls && d.ls.firma === 'KURTARMA-DAL' && d.idb && d.idb.firma === 'KURTARMA-DAL' && d.kurtarmaBekleyen === null, { kd: d.kd, ls: d.ls, idb: d.idb });
+T('K95 seçilmeyen güvence kopyası silinmez, IndexedDB arşivinde birebir durur', Array.isArray(arsivLs) && arsivLs.includes(js(yeni())), (arsivLs || []).length);
+await S.ctx.close();
+S = await ac({ ls: js(dal()), idb: js(yeni()) }); d = await kopyaSec(S, 'idb');
+T('K96 "güvence kopyası" seçilince kilit kalkar; localStorage önce yedeklenir', d.kd && d.kd.durum === 'tamam' && esit(d.bellek, YENI_OZET) && d.yedekler.length >= 1 && (await S.ev(async (k) => await __idb.oku(k), d.yedekler[0])) === js(dal()), { kd: d.kd, y: d.yedekler });
+await S.ctx.close();
+S = await ac({ ls: js(dal()), idb: js(yeni()) });
+await S.page.locator(`button[onclick="_kSecSor('ls')"]`).click({ timeout: 4000 }); await S.page.locator('#cNo').click({ timeout: 3000 }); await S.page.waitForTimeout(500); d = await durum(S);
+T('K97 seçim onayından vazgeçilirse hiçbir şey değişmez, kilit sürer', kilitli(d) && d.lsHam === js(dal()) && d.idbHam === js(yeni()), d.kd);
+await S.ctx.close();
+
 // ===== 15. Kaynak sözleşmesi (yalnız ek kanıt) + Ders 48 + genel =====
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const idbSatir = html.indexOf('let _idb='), kurtarmaSatir = html.indexOf('IndexedDB güvence kopyasından kurtar');

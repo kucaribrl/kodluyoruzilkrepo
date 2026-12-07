@@ -853,12 +853,14 @@ function _kIcerik(d){const c=Object.assign({},d);delete c._t;delete c._nesil;del
 function _kAyniSurum(a,b){const iz=d=>JSON.stringify(MERGE_LISTELER.map(L=>(Array.isArray(d[L])?d[L]:[]).filter(r=>r&&r.id!=null).map(r=>String(r.id)+'@'+(+r._m||0)).sort()));
   return iz(a)===iz(b)&&JSON.stringify(a._tomb||{})===JSON.stringify(b._tomb||{});}
 /* b, a'nın İLERİ uzantısı mı? Her kayıt b'de aynı ya da daha yeni damgayla var (ya da b'de daha sonra silinmiş); en az bir fark ileri yönde.
-   Liste dışı alanlarda yalnız ayar damgası (_ayarM) olan farklar yön belirtir; damgasız farklar yön göstermez. */
+   Liste dışı alanlarda yalnız ayar damgası (_ayarM) olan farklar yön belirtir; damgasız farklar yön göstermez.
+   Aynı damgalı (_m) kaydın içerik farkı (alan sırası, stok yansıması gibi damgasız normalleştirme) da yön göstermez: aynı sürüm sayılır
+   (_kAyniSurum ile tutarlı). Bulut bağlantısı açılışta kayıtları yeniden yazınca bu farklar oluşur; çatışma sayılırsa uygulama boşuna kilitlenir. */
 function _kIleri(a,b){let fark=false;
   for(const L of MERGE_LISTELER){const A=Array.isArray(a[L])?a[L]:[],B=Array.isArray(b[L])?b[L]:[];const bm={};B.forEach(r=>{if(r&&r.id!=null)bm[r.id]=r;});const am={};
     for(const r of A){if(!r||r.id==null)continue;am[r.id]=1;const x=bm[r.id],ma=+r._m||0;
       if(!x){const t=+(((b._tomb||{})[L]||{})[r.id])||0;if(t>0&&t>=ma){fark=true;continue;}return false;}
-      const mb=+x._m||0;if(mb<ma)return false;if(mb===ma){if(JSON.stringify(x)!==JSON.stringify(r))return false;}else fark=true;}
+      const mb=+x._m||0;if(mb<ma)return false;if(mb>ma)fark=true;}
     for(const id in bm){if(!am[id]){const t=+(((a._tomb||{})[L]||{})[id])||0;if(t>=(+bm[id]._m||0)&&t>0)return false;fark=true;}}}
   const an=new Set([...Object.keys(a),...Object.keys(b)]);
   for(const k of an){if(MERGE_LISTELER.includes(k)||['_t','_tomb','_ayarM','_nesil','seq','ornek'].includes(k))continue;
@@ -923,17 +925,55 @@ async function _kurtarmaBaslat(){
   try{if(bilgi)toast('💾 Veriler IndexedDB güvence kopyasından geri yüklendi ✓ (önceki hâl yedeklendi)',4500);else if(r.uyari==='idb-bozuk')toast('⚠️ Güvence kopyası (IndexedDB) okunamadı — yerel veri kullanılıyor',4500);}catch(e){}
   _kurtarma.coz('tamam');
   if(_kurtarma.bekleyenKayit){_kurtarma.bekleyenKayit=false;try{save();}catch(e){}}}
-/* Kilit ekranı: neden + güvence kopyasını indir + kontrollü yedek geri yükleme + yeniden dene. (#cov onay penceresinin ALTINDA) */
+/* Kilit ekranı (#cov onay penceresinin ALTINDA, uygulamanın açık teması). Çatışmada iki kopya yan yana özetlenir ve kullanıcı birini seçer;
+   seçim _kDosyaUygula yolundan geçer: seçilmeyen kopya ÖNCE IndexedDB arşivine alınır (yedek_ls_ / kurtarma_arsiv_), hiçbir şey silinmez. */
+function _kOzet(d){const say=L=>(Array.isArray(d[L])?d[L].filter(x=>x&&!x.iptal).length:0);let mm=0;
+  MERGE_LISTELER.forEach(L=>(Array.isArray(d[L])?d[L]:[]).forEach(x=>{const m=+(x&&x._m)||0;if(m>mm)mm=m;}));
+  return {urun:say('urunler'),satis:say('satislar'),cari:say('cariler'),cek:say('cekler'),hareket:say('hareketler'),son:mm,t:+d._t||0};}
+function _kZaman(t){if(!t)return 'bilinmiyor';try{return new Date(t).toLocaleString('tr-TR',{day:'2-digit',month:'long',hour:'2-digit',minute:'2-digit'})}catch(e){return String(t)}}
+let _kSecenek={};
+async function _kKopyalar(){let ls=null;try{ls=localStorage.getItem(KEY);}catch(e){}
+  let g=await _kIdbAl('kurtarma_bekleyen');if(g.hata||!g.ham)g=await _kIdbAl(KEY);
+  const ld=_kParse(ls),gd=g&&!g.hata?_kParse(g.ham):null;
+  return {ls:ld&&!ld.ornek?{ham:ls,oz:_kOzet(ld)}:null,idb:gd&&!gd.ornek&&g.ham!==ls?{ham:g.ham,oz:_kOzet(gd)}:null};}
+function _kKart(k,baslik,alt,oz,oneri){return '<div class="kk-kart'+(oneri?' on':'')+'">'+(oneri?'<div class="kk-oneri">Önerilen · en son değişiklik bunda</div>':'')
+  +'<div class="kk-bas">'+baslik+'</div><div class="kk-alt">'+alt+'</div>'
+  +'<div class="kk-say"><span><b>'+oz.urun+'</b> ürün</span><span><b>'+oz.satis+'</b> satış</span><span><b>'+oz.cari+'</b> cari</span><span><b>'+oz.hareket+'</b> kasa</span></div>'
+  +'<div class="kk-alt">Son değişiklik: <b>'+_kZaman(oz.son)+'</b></div>'
+  +'<button class="kk-btn'+(oneri?'':' ikincil')+'" onclick="_kSecSor(\''+k+'\')">Bununla devam et</button></div>';}
 function _kEkran(){let el=document.getElementById('kurtarma-ekran');
-  if(!el){el=document.createElement('div');el.id='kurtarma-ekran';el.setAttribute('style','position:fixed;inset:0;z-index:78;background:linear-gradient(150deg,#2a2a33,#121216);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;overflow:auto');document.body.appendChild(el);}
-  const b='margin-top:12px;border:none;border-radius:13px;padding:13px 18px;font-weight:800;font-size:15px;min-width:260px';
-  el.innerHTML='<div style="font-size:44px">🛟</div><div style="font-weight:900;font-size:21px;margin-top:6px">Veri kurtarma gerekiyor</div>'
-    +'<div id="kurtarma-neden" style="opacity:.9;font-size:14px;margin-top:8px;max-width:520px"></div>'
-    +'<div style="opacity:.75;font-size:12.5px;margin-top:8px;max-width:520px">Uygulama SALT OKUNUR: satış, iptal, tahsilat, transfer ve senkron kapalı. Verilerin korunuyor; hiçbir kopya üzerine yazılmadı.</div>'
-    +'<button style="'+b+';background:#2f6fde;color:#fff" onclick="_kIndirSor()">⬇️ Güvence kopyasını indir</button>'
-    +'<label style="'+b+';background:#3a3a46;color:#fff;cursor:pointer;display:inline-block">📂 Yedek dosyasından kurtar<input id="kurtarma-dosya" type="file" accept="application/json,.json" style="display:none" onchange="_kDosyaSecildi(this)"></label>'
-    +'<button style="'+b+';background:transparent;color:#fff;border:1px solid #fff4" onclick="location.reload()">🔄 Yeniden dene</button>';
-  el.querySelector('#kurtarma-neden').textContent=_K_NEDEN[_kurtarma.neden]||'Kurtarma tamamlanmadı.';el.style.display='flex';}
+  if(!el){el=document.createElement('div');el.id='kurtarma-ekran';document.body.appendChild(el);}
+  el.setAttribute('style','position:fixed;inset:0;z-index:78;background:var(--bg,#f3f2f4);color:var(--ink,#1c1c22);display:flex;flex-direction:column;align-items:center;padding:28px 16px 40px;overflow:auto');
+  el.innerHTML='<style>#kurtarma-ekran .kk-w{width:100%;max-width:440px;margin:auto 0}#kurtarma-ekran .kk-hd{text-align:center;margin-bottom:14px}'
+    +'#kurtarma-ekran .kk-hd img{width:56px;height:56px;border-radius:14px;box-shadow:0 4px 16px rgba(20,40,70,.1)}#kurtarma-ekran h2{font-size:20px;font-weight:900;margin:10px 0 0;letter-spacing:-.02em}'
+    +'#kurtarma-ekran .kk-n{font-size:13.5px;color:var(--sub,#71707a);margin-top:6px;line-height:1.45}'
+    +'#kurtarma-ekran .kk-kart{background:#fff;border-radius:16px;box-shadow:0 1px 2px rgba(20,40,70,.05),0 6px 18px rgba(20,40,70,.07);padding:14px 15px;margin-top:12px;border:2px solid transparent}'
+    +'#kurtarma-ekran .kk-kart.on{border-color:var(--good,#0f9d63)}#kurtarma-ekran .kk-oneri{display:inline-block;background:var(--good-s,#e3f6ee);color:var(--good,#0f9d63);font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:20px;margin-bottom:7px}'
+    +'#kurtarma-ekran .kk-bas{font-weight:900;font-size:15.5px}#kurtarma-ekran .kk-alt{font-size:12.5px;color:var(--sub,#71707a);margin-top:3px}'
+    +'#kurtarma-ekran .kk-say{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:9px;font-size:13px}'
+    +'#kurtarma-ekran .kk-btn{width:100%;margin-top:12px;padding:13px;border:none;border-radius:12px;background:var(--ind2,#d9534f);color:#fff;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit;display:block;text-align:center}'
+    +'#kurtarma-ekran .kk-btn.ikincil{background:#fff;color:var(--ink,#1c1c22);border:1.5px solid var(--ln,#e9e8ec)}'
+    +'#kurtarma-ekran .kk-btn.ikincil{margin-top:8px;padding:11px;font-size:14px}#kurtarma-ekran .kk-kart .kk-btn.ikincil{margin-top:12px;padding:13px;font-size:15px}#kurtarma-ekran .kk-not{font-size:12px;color:var(--sub,#71707a);margin-top:10px;line-height:1.45;text-align:center}</style>'
+    +'<div class="kk-w"><div class="kk-hd"><img src="./apple-touch-icon.png" alt=""><h2>Veri kurtarma gerekiyor</h2><div class="kk-n" id="kurtarma-neden"></div></div>'
+    +'<div id="kurtarma-secim"></div>'
+    +'<div class="kk-alt" style="text-align:center;margin-top:18px;font-weight:800">Diğer seçenekler</div>'
+    +'<button class="kk-btn ikincil" onclick="_kIndirSor()">⬇️ Güvence kopyasını indir</button>'
+    +'<label class="kk-btn ikincil" style="cursor:pointer">📂 Yedek dosyasından kurtar<input id="kurtarma-dosya" type="file" accept="application/json,.json" style="display:none" onchange="_kDosyaSecildi(this)"></label>'
+    +'<button class="kk-btn ikincil" onclick="location.reload()">🔄 Yeniden dene</button>'
+    +'<div class="kk-not">Seçim yapılana kadar uygulama salt okunur (satış, iptal, tahsilat, transfer ve senkron kapalı). Seçmediğin kopya silinmez, cihazda arşivde saklanır.</div></div>';
+  el.querySelector('#kurtarma-neden').textContent=_K_NEDEN[_kurtarma.neden]||'Kurtarma tamamlanmadı.';el.style.display='flex';
+  _kSecimCiz();}
+async function _kSecimCiz(){const kut=document.getElementById('kurtarma-secim');if(!kut)return;
+  if(!['belirsiz','bekleyen'].includes(_kurtarma.neden))return;
+  let k;try{k=await _kKopyalar();}catch(e){k={};}
+  _kSecenek={ls:k.ls&&k.ls.ham,idb:k.idb&&k.idb.ham};
+  if(!k.ls||!k.idb)return;
+  const lsOn=k.ls.oz.son>=k.idb.oz.son;
+  kut.innerHTML='<div class="kk-n" style="text-align:center;margin-top:0">Bu cihazda verinin iki kopyası var. Hangisiyle devam edilsin?</div>'
+    +_kKart('ls','📱 Bu cihazdaki son kayıt','Uygulamanın en son kullandığı veri',k.ls.oz,lsOn)
+    +_kKart('idb','🛡️ Güvence kopyası','Cihazdaki ikinci (yedek) kayıt',k.idb.oz,!lsOn);}
+function _kSecSor(k){const ham=_kSecenek[k];const d=_kParse(ham);if(!d)return toast('⛔ Bu kopya okunamadı — hiçbir şey değişmedi',4000);
+  askConfirm((k==='ls'?'📱 Bu cihazdaki son kayıt':'🛡️ Güvence kopyası')+' ile devam edilsin mi?\n\nDiğer kopya silinmez, cihazda arşivde saklanır. Bulut senkronu açılınca buluttaki kayıtlar bununla birleşir.',()=>{_kDosyaUygula(ham);},'Devam et');}
 function _kIndirSor(){askConfirm('⚠️ Güvence kopyası HASSAS bilgiler içerir: müşteri (cari) bilgileri, satışlar, kasa, çek ve diğer finans kayıtları. Dosyayı yalnız güvendiğin bir yerde sakla ve kimseyle paylaşma. Dosya yalnız bu cihaza indirilir, hiçbir sunucuya gönderilmez.\n\nİndirilsin mi?',_kIndir,'İndir');}
 async function _kIndir(){let r=await _kIdbAl('kurtarma_bekleyen');if(r.hata||!r.ham)r=await _kIdbAl(KEY);if(r.hata||!r.ham)return toast('⛔ Güvence kopyası okunamadı');
   const t=new Date(),p=n=>String(n).padStart(2,'0');const ad='iqbasics-guvence-'+t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate())+'_'+p(t.getHours())+'-'+p(t.getMinutes())+'-'+p(t.getSeconds())+'.json';
@@ -1503,7 +1543,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-203'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-204'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
