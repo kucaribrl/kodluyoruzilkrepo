@@ -20,7 +20,7 @@ Amaç: kabul testlerini (K1–K22) gerçek işletme verisine ve canlı Firebase 
 | Kimlik doğrulama | Firebase Auth e-posta / şifre; roller `kullanicilar/{uid}` (`rol`, `onay`, `lokler`) | Staging'de AYRI test hesapları |
 | PWA dağıtımı | GitHub Pages: `https://kucaribrl.github.io/kodluyoruzilkrepo/`; `sw.js` önbellek (`iqbasics-vN`) | Staging AYRI adreste (Firebase Hosting `<proje>.web.app`) → ayrı önbellek ve ayrı tarayıcı verisi |
 | Yazıcı / WhatsApp ajanları | `yazici-agent/agent.js`, `wa-agent/…` içinde canlı proje sabit | Staging'de ÇALIŞTIRILMAZ (K1–K22 bunları gerektirmez) |
-| Dış servisler | Kur (`open.er-api.com`), Cloudinary (ayarlıysa) | Staging örnek verisinde Cloudinary yok; kur elle girilir |
+| Dış servisler | Kur (`open.er-api.com`) | Kur elle girilir |
 
 ## 2. Canlıya yanlışlıkla bağlanmayı engelleyen kontroller (v193, test 63)
 - **Canlı adres** (`kucaribrl.github.io`) her zaman canlı projeyi kullanır; davranış değişmedi.
