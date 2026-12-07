@@ -20,15 +20,13 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
   tek giriş e-posta / telefon + şifre, cihazda hatırlanır, açılışta otomatik bağlanır; test 71). Not: test 14 paralel çalışmada bir kez yarım kaldı (tek başına ve tekrarda geçti).
 - v204: Cloudinary kaldırıldı; fotoğraflar yalnız Firebase Storage (giriş yoksa cihaz). Eski Cloudinary
   linkleri görünür, Ayarlar → Fotoğraf Depolama'dan Firebase deposuna taşınır (test 14).
-- v205: açılış veri kurtarma kilidi — aynı damgalı kaydın damgasız farkı (alan sırası vb.) artık çatışma sayılmaz; gerçek çatışmada
-  kilit ekranı (açık tema) iki kopyayı özetler, kullanıcı birini seçer, diğeri IndexedDB arşivinde kalır (test 33 K90–K97). Dal: `claude/veri-kurtarma-179663124424598`.
-- v206: iki yerel kopya çatışınca kilit/seçim ekranı YOK — önce iki kopya IndexedDB arşivine, sonra kayıt kayıt otomatik birleşim (`_kBirlestir`:
-  yeni `_m` kazanır, tek kopyadaki kayıt korunur, mezar taşı yalnız daha yeniyse; bakiye/stok toplanmaz, `_sb` kaydı veren kopyadan). İki kopya da
-  okunamıyorsa bozuk metinler arşivlenir, cihaz boş açılır, veri buluttan gelir. Kilit yalnız teknik engelde (kota/yedek/döngü/sekme). Test 33 K21–K23i.
-- Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
+- v205/v206: açılış veri kurtarma — iki yerel kopya çatışınca kilit/ekran YOK: kopyalar IndexedDB arşivine, sonra kayıt kayıt birleşim
+  (`_kBirlestir`; yeni `_m` kazanır, bakiye/stok toplanmaz). Okunamayan veri arşivlenir, buluttan gelir. Kilit yalnız teknik engelde. Test 33 K21–K23i.
+- v207: bulut belge boyutu bayta göre (Firestore kuralı; eski ölçüm karakter sayıyordu, Türkçede az gösterir) + Ayarlar → Veri Güvenliği → Bulut Kayıt Boyutu ekranı (test 72).
+- Bulut 2 geçişi başladı (07.12.2026, kullanıcı kararı; önemli veri yok): v207'de emülatör 40e/40f/40g/40k/40m/40p 247 PASS 0 FAIL.
 
 ## Bekleyen
-- CANLI = v205 (07.12.2026, kucaribrl/kodluyoruzilkrepo#4; v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- CANLI = v206 (07.12.2026, kucaribrl/kodluyoruzilkrepo#5; v205 = #4, v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
 - Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
   buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı

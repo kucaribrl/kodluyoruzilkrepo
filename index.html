@@ -829,6 +829,37 @@ function canliAl(obj,domen){const o={};CANLI_DOMEN[domen].forEach(k=>{if(obj[k]!
   const tb={};CANLI_DOMEN[domen].forEach(k=>{if(obj._tomb&&obj._tomb[k]&&Object.keys(obj._tomb[k]).length)tb[k]=obj._tomb[k];});
   if(Object.keys(tb).length)o._tomb=tb;return o;}
 function canliRef(domen){return _fb.collection('isletme').doc(MAGAZA_ID).collection('veri').doc(domen);}
+/* 📏 BULUT BELGE BOYUTU (v207) — Firestore bir belgeyi en fazla 1.048.576 bayt saklar. Boyut Firebase'in depolama kuralıyla hesaplanır:
+   metin = UTF-8 bayt + 1 (ş ğ ı ü ö ç 2 bayt), sayı 8, mantıksal / boş 1, eşleme = anahtar + değer, dizi = değerler toplamı;
+   belge = yol adı (parçalar + 16) + alanlar + 32. Eski ölçüm karakter sayıyordu → Türkçe metinde gerçek boyutu küçük gösterirdi. */
+function _fsMetin(s){s=String(s);let n=0;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c<0x80)n+=1;else if(c<0x800)n+=2;else if(c>=0xD800&&c<=0xDBFF&&i+1<s.length){n+=4;i++;}else n+=3;}return n+1;}
+function _fsDeger(v){if(v===null||v===undefined)return 1;const t=typeof v;if(t==='string')return _fsMetin(v);if(t==='number')return 8;if(t==='boolean')return 1;
+  if(Array.isArray(v)){let n=0;for(const x of v)n+=_fsDeger(x);return n;}
+  if(t==='object'){let n=0;for(const k in v){if(v[k]===undefined||typeof v[k]==='function')continue;n+=_fsMetin(k)+_fsDeger(v[k]);}return n;}return 0;}
+function _fsBelge(domen,data){return ['isletme',MAGAZA_ID,'veri',domen].reduce((a,x)=>a+_fsMetin(x),16)+_fsDeger(data)+32;}
+function bulutBelgeBoyut(domen){return _fsBelge(domen,canliAl(db,domen));}
+function _fsFoto(v,o){o=o||{n:0,b:0};if(typeof v==='string'){if(v.startsWith('data:image')){o.n++;o.b+=_fsMetin(v);}}else if(v&&typeof v==='object')for(const k in v)_fsFoto(v[k],o);return o;}
+function _fsKB(b){return (b/1024).toLocaleString('tr-TR',{maximumFractionDigits:b<10240?1:0})+' KB';}
+const _FS_DOMEN_AD={stok:'Stok (ürün, malzeme, transfer)',cari:'Cariler',kasa:'Kasa (hesap, hareket, gün sonu)',satis:'Satışlar ve siparişler',cek:'Çekler',uretim:'Üretim',ayar:'Ayarlar',yonetim:'Yetkiler'};
+const _FS_ALAN_AD={satislar:'Satışlar',hareketler:'Kasa hareketleri',urunler:'Ürünler',cariler:'Cariler',hammadde:'Malzemeler',cekler:'Çekler',isemirleri:'İş emirleri',
+  _tomb:'Silme izleri',firmaLogo:'Firma logosu',musSiparis:'Müşteri siparişleri',bekleyenPortal:'Bekleyen portal siparişleri',islenenSiparis:'İşlenen siparişler',gunSonu:'Gün sonu',
+  transferler:'Transferler',maliyetler:'Maliyetler',hesaplar:'Kasalar',ortakHarcama:'Ortak harcamalar',poslar:'POS cihazları',malSiparis:'Malzeme siparişleri',uretimPlan:'Üretim planı',
+  kuponlar:'Kuponlar',stokBildirim:'Stok bildirimleri',spBildirim:'Sipariş bildirimleri',kirikTransfer:'Kırık transferler',lokasyonlar:'Lokasyonlar',duzenliGider:'Düzenli giderler',_ayarM:'Ayar damgaları'};
+function bulutBoyutEkrani(){
+  const S=1048576,list=Object.keys(CANLI_DOMEN).map(d=>{const data=canliAl(db,d),b=_fsBelge(d,data),f=_fsFoto(data);
+    const parca=Object.keys(data).map(k=>({k,b:_fsMetin(k)+_fsDeger(data[k]),n:Array.isArray(data[k])?data[k].length:null})).sort((x,y)=>y.b-x.b).slice(0,3);
+    return {d,b,y:b/S*100,f,parca};}).sort((x,y)=>y.b-x.b);
+  const en=list[0]||{y:0},renk=y=>y>=90?'var(--bad)':y>=70?'var(--warn)':'var(--good)';
+  const karar=en.y>=90?'🚨 KRİTİK — en büyük kayıt dosyası sınıra çok yakın; yazma reddedilebilir':en.y>=70?'⚠️ Sınıra yaklaşıyor — önlem planlanmalı':'✅ Güvenli — bütün kayıt dosyaları sınırın altında';
+  const b2=(function(){try{return bulut2Aktif()}catch(e){return false}})();
+  open_('📏 Bulut Kayıt Boyutu',`<div class="card" style="padding:12px 14px;border:2px solid ${renk(en.y)}"><b>${karar}</b>
+    <div class="mini" style="margin-top:6px;line-height:1.5">Her kayıt dosyası en fazla <b>1 MB</b> olabilir. Değerler bu cihazdaki verinin buluta yazılırken kaplayacağı boyuttur (Firebase'in hesaplama kuralıyla).</div>
+    ${b2?'<div class="mini" style="margin-top:6px;color:var(--warn)">Bulut 2 açık: kayıtlar ayrı ayrı saklanıyor, bu sınır eski düzen içindir.</div>':''}</div>`
+    +list.map(x=>`<div class="card" style="padding:11px 13px;margin-top:8px"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(_FS_DOMEN_AD[x.d]||x.d)}</b><b style="color:${renk(x.y)}">%${x.y.toLocaleString('tr-TR',{maximumFractionDigits:1})}</b></div>
+      <div style="height:8px;border-radius:6px;background:var(--ln);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,x.y).toFixed(1)}%;background:${renk(x.y)}"></div></div>
+      <div class="mini" style="margin-top:5px">${_fsKB(x.b)} / 1.024 KB${x.parca.length?' · en büyükler: '+x.parca.map(p=>esc(_FS_ALAN_AD[p.k]||p.k)+' '+_fsKB(p.b)+(p.n!=null?' ('+p.n+' kayıt)':'')).join(', '):''}</div>
+      ${x.f.n?`<div class="mini" style="margin-top:3px;color:var(--warn)">📷 İçinde ${x.f.n} fotoğraf gömülü (${_fsKB(x.f.b)}) — Ayarlar → Fotoğraf Depolama'dan Firebase deposuna taşınabilir</div>`:''}</div>`).join('')
+    +`<div class="mini" style="margin-top:10px;line-height:1.5">Yeşil: %70 altı · Sarı: %70–90 · Kırmızı: %90 ve üstü. Bu ekran yalnız ölçer, hiçbir veriyi değiştirmez ve buluta bağlanmaz.</div>`);}
 try{_mSnapInit()}catch(e){} // açılışta mevcut kayıtlar taban alınır (toplu yanlış damga olmasın)
 // localStorage boş/bozuksa IndexedDB güvence kopyasından kurtar — R2.2b.4 KURTARMA KAPISI (Ders 49).
 /* Karar: içerik aynıysa hiçbir şey yapılmaz. IndexedDB, localStorage'ın kayıt bazında (_m/_tomb) İLERİ uzantısıysa (ya da localStorage
@@ -1123,8 +1154,8 @@ function canliYaz(){
   clearTimeout(_canliYazT);
   _canliYazT=setTimeout(()=>{
     (ROL_YAZ[canliRol()]||_CTUM).forEach(domen=>{
-      const data=canliAl(db,domen); const js=JSON.stringify(data);
-      if(js.length>950000){window._boyutUyari2=window._boyutUyari2||{};const son=window._boyutUyari2[domen]||0;if(Date.now()-son>300000){window._boyutUyari2[domen]=Date.now();try{toast('🚨 '+domen+' verisi bulut belge sınırını aştı ('+Math.round(js.length/1024)+' KB / 1 MB) — Ayarlar > Fotoğraf Depolama\'dan fotoğrafları Firebase deposuna taşıyın; bu alan senkronlanamıyor')}catch(e){}}}
+      const data=canliAl(db,domen); const js=JSON.stringify(data); const bayt=js!==_canliGolge[domen]?_fsBelge(domen,data):0;
+      if(bayt>950000){window._boyutUyari2=window._boyutUyari2||{};const son=window._boyutUyari2[domen]||0;if(Date.now()-son>300000){window._boyutUyari2[domen]=Date.now();try{toast('🚨 '+domen+' verisi bulut belge sınırına dayandı ('+Math.round(bayt/1024)+' KB / 1.024 KB) — Ayarlar > Fotoğraf Depolama\'dan fotoğrafları Firebase deposuna taşıyın; bu alan senkronlanamıyor')}catch(e){}}}
       if(js!==_canliGolge[domen]){_canliGolge[domen]=js;
         canliRef(domen).set(data).then(()=>{try{_sbYaz(domen,data)}catch(x){}try{_senk.son=Date.now();_senk.hata='';senkRozetCiz()}catch(x){}}).catch(e=>{delete _canliGolge[domen];/* başarısız yazım: bir sonraki save() yeniden dener */try{_senk.hata=(e&&e.code)||'hata';senkRozetCiz()}catch(x){}console.warn('canlı-yaz',domen,e&&e.code);if(canliIzinHata(e)!=='permission-denied'&&/longer than|exceeds the maximum/i.test(''+e))toast('🚨 '+domen+' verisi 1 MB bulut sınırını aştı — Ayarlar > Fotoğraf Depolama\'dan fotoğrafları Firebase deposuna taşıyın');});}
     });
@@ -1139,8 +1170,8 @@ function canliYazHemen(domenler){
   const izin=ROL_YAZ[canliRol()]||_CTUM;
   const list=(domenler||izin).filter(dm=>izin.includes(dm));
   const ps=[];
-  list.forEach(domen=>{const data=canliAl(db,domen);const js=JSON.stringify(data);
-    if(js.length>900000){window._boyutUyari=window._boyutUyari||{};if(!window._boyutUyari[domen]){window._boyutUyari[domen]=1;try{toast('⚠️ '+domen+' verisi bulut sınırına yaklaşıyor ('+Math.round(js.length/1024)+'KB / 1MB) — eski kayıtları arşivlemek gerekebilir');}catch(e){}}}
+  list.forEach(domen=>{const data=canliAl(db,domen);const js=JSON.stringify(data);const bayt=js!==_canliGolge[domen]?_fsBelge(domen,data):0;
+    if(bayt>900000){window._boyutUyari=window._boyutUyari||{};if(!window._boyutUyari[domen]){window._boyutUyari[domen]=1;try{toast('⚠️ '+domen+' verisi bulut sınırına yaklaşıyor ('+Math.round(bayt/1024)+' KB / 1.024 KB) — eski kayıtları arşivlemek gerekebilir');}catch(e){}}}
     if(js!==_canliGolge[domen]){_canliGolge[domen]=js;ps.push(canliRef(domen).set(data).then(()=>{try{_sbYaz(domen,data)}catch(x){}}).catch(e=>{console.warn('canlı-yaz-hemen',domen,e&&e.code);_senk.hata=(e&&e.code)||'yazma hatası';if(canliIzinHata(e)!=='permission-denied'&&/longer than|exceeds the maximum/i.test(''+e))toast('🚨 '+domen+' verisi 1 MB sınırını aştı — buluta yazılamadı. Ayarlar > Fotoğraf Depolama\'dan fotoğrafları Firebase deposuna taşıyın.');}));}});
   const pr=Promise.all(ps);
   if(ps.length){_senk.bekleyen=true;try{senkRozetCiz()}catch(e){}
@@ -1359,6 +1390,7 @@ function canliBulutAyar(){
     <div class="mini" style="margin-top:12px;color:var(--warn);line-height:1.5">⚠️ "Yükle" bu cihazdaki veriyi buluta yazar. "Al" buluttakini alıp bu cihazdakinin üzerine yazar. İlk kuran <b>Yükle</b>, sonra katılanlar <b>Al</b> demeli.</div>`}
     <button class="btn ghost" style="margin-top:14px" onclick="canliTeshis()">🔍 Senkron Teşhis (neden çalışmıyor?)</button>
     <button class="btn ghost" style="margin-top:8px" onclick="defterKontrolAc()">🧮 Defter Tutarlılık Kontrolü</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="bulutBoyutEkrani()">📏 Bulut Kayıt Boyutu (1 MB sınırı)</button>
   `);
 }
 // 🧮 Defter tutarlılık kontrolü — bakiyeler ile kayıt defteri karşılaştırılır (olay-temelli muhasebeye geçiş hazırlığı)
@@ -1558,7 +1590,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-206'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-207'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -11349,6 +11381,7 @@ function rAyarlar(){
    if(kisitli&&!db.personelMod)guv+=`<div class="row" onclick="yoneticiDon()"><div class="av" style="background:var(--ind)">🔓</div><div class="mid"><div class="t">Yönetici (Patron) moduna dön</div><div class="s">${db.pin?'PIN gerekir':'güvenlik için PIN koymanı öneririm'}</div></div><span style="color:var(--sub)">›</span></div>`;
    if(guv)html+=`<div class="sec">Güvenlik</div><div class="card">${guv}</div>`;}
   if(!kisitli)html+=`<div class="sec">Veri Güvenliği</div><div class="card">
+    <div class="row" onclick="bulutBoyutEkrani()"><div class="av" style="background:var(--ind2)">📏</div><div class="mid"><div class="t">Bulut Kayıt Boyutu</div><div class="s">buluttaki kayıt dosyaları 1 MB sınırının ne kadarında · yalnız ölçer</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="otoYedekListe()"><div class="av" style="background:var(--good)">🕑</div><div class="mid"><div class="t">Otomatik Yedekler</div><div class="s">riskli işlemlerden önce alınır · geri yükle</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="renkKimlikDenetimEkrani()"><div class="av" style="background:var(--ind2)">🔎</div><div class="mid"><div class="t">Renk Kimliği Denetimi</div><div class="s">salt okunur geçiş raporu · hiçbir şeyi değiştirmez</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="renkGecisHazirlikEkrani()"><div class="av" style="background:var(--ind2)">🧭</div><div class="mid"><div class="t">Renk Geçiş Hazırlığı</div><div class="s">eski renkler: aday / elle mutabakat / engelli · kimlik atamaz</div></div><span style="color:var(--sub)">›</span></div>
