@@ -25,7 +25,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - Çalışma düzeni sadeleştirildi: görev yetkisi / çalışma modları / zorunlu staging süreci kaldırıldı.
 
 ## Bekleyen
-- CANLI = v204 (07.12.2026, kucaribrl/kodluyoruzilkrepo#3; v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- CANLI = v205 (07.12.2026, kucaribrl/kodluyoruzilkrepo#4; v204 = #3, v203 = #2, v202 = #1; eski bulut düzeni, Bulut 2 geçişi ayrı iş). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
 - Canlı Firestore kuralı: `firestore.rules` (v202) kullanıcı tarafından Console'dan yayınlandı (05.12.2026, kullanıcı bildirimi;
   buradaki Firebase yetkisi canlıya erişemediği için buradan doğrulanamaz — doğrulama: uygulamada gün sonu "sunucu onaylı").
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
