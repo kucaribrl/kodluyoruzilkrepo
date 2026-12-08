@@ -7,11 +7,8 @@
 //                [RİSK GÖZLENDİ] / [RİSK GÖZLENMEDİ] / [İŞ KURALINA UYGUN] / [İŞ KURALINA AYKIRI]
 //                ve "koddan tahmin" ile "gözlenen" değer yan yana yazılır.
 //
-// İki cihaz senaryoları (S3, S4, S5) TEK tarayıcı sayfasında simüle edilir: aynı tabandan
-// başlayan B cihazının durumu uygulamanın kendi fonksiyonlarıyla üretilir, sonra A cihazına
-// canliDomenUygula('stok', …) ile "buluttan gelen belge" olarak uygulanır (test 12 yöntemi).
-// Bu simülasyon gerçek Firestore yazma sırasını, onSnapshot zamanlamasını ve transaction
-// davranışını KANITLAMAZ; yalnızca istemci tarafı birleşim mantığını gözlemler.
+// v209: eski senkronun iki cihaz birleşim gözlemleri (S3, S4, S5) kaldırıldı — Bulut 2'de her değişiklik ayrı işlem olarak
+// sunucuda sıralanır (iki cihaz davranışı Bulut 2 testlerinde: 41–47 ve emülatör testleri).
 //
 // Gerçek Firebase bağlantısı yoktur: localhost dışındaki tüm istekler engellenir ve sayılır.
 import { chromium } from 'playwright';
@@ -67,8 +64,6 @@ await page.waitForFunction(() => typeof db !== 'undefined' && document.getElemen
 await page.addScriptTag({ content: `
   const TX = {
     D: 'L-depo', M: 'L-ana',
-    bekle: ms => new Promise(r => setTimeout(r, ms)),
-    kopya: o => JSON.parse(JSON.stringify(o)),
     kur(urunler) {
       db.lokasyonlar = [{ id: 'L-ana', ad: 'Mağaza', tip: 'magaza' }, { id: 'L-depo', ad: 'Depo', tip: 'depo' }];
       aktifLok = 'L-ana'; db.pin = null; db.transferler = [];
@@ -96,28 +91,14 @@ await page.addScriptTag({ content: `
     async iptal(id) { transferIptal(id); return await TX.kritikSil(); },
     t(id) { return (db.transferler || []).find(x => x.id === id) || null; },
     tOzet(id) { const t = TX.t(id); return t ? { durum: t.durum, iptal: !!t.iptal } : null; },
-    stokBelgesi() { return TX.kopya({ urunler: db.urunler, transferler: db.transferler }); },
-    // İki cihaz: aynı tabandan B'nin sonucu üretilir, A'ya "bulut belgesi" olarak uygulanır.
-    async ikiCihaz(bIslem, aIslem) {
-      _sbGuncelle('urunler', db.urunler);               // son senkron tabanı (iki cihaz için ortak)
-      const taban = TX.stokBelgesi();
-      await bIslem();                                    // B cihazı
-      const bBelge = TX.stokBelgesi();
-      db.urunler = TX.kopya(taban.urunler); db.transferler = TX.kopya(taban.transferler); stokProjYukle();
-      await TX.bekle(5);
-      await aIslem();                                    // A cihazı (B'den habersiz)
-      const aOnce = TX.stokBelgesi();
-      canliDomenUygula('stok', bBelge);                  // B'nin belgesi A'ya ulaşır
-      return { aOnce, bBelge };
-    },
   };
 ` });
 
 const ev = (fn, a) => page.evaluate(fn, a);
 
 // ---- Altyapı kontrolleri ----
-T('altyapı: canlı senkron kapalı (canliAcik=false)', await ev(() => canliAcik === false));
-T('altyapı: transfer fonksiyonları mevcut', await ev(() => ['transferForm', 'transferKaydet', 'transferTeslim', 'transferIptal', 'canliDomenUygula', '_sbGuncelle', 'silUrun'].every(f => typeof window[f] === 'function')));
+T('altyapı: bulut senkronu kapalı (_b2 yok)', await ev(() => _b2 === null));
+T('altyapı: transfer fonksiyonları mevcut', await ev(() => ['transferForm', 'transferKaydet', 'transferTeslim', 'transferIptal', 'silUrun'].every(f => typeof window[f] === 'function')));
 
 // ================= S1 =================
 const s1 = await ev(async () => {
@@ -166,63 +147,6 @@ const s2b = await ev(async () => {
 });
 G('S2b', 'teslim SONRASI iptal', { baslangic: 'D=100, M=20; transfer 30 teslim edildi (D=70, M=50)', islemler: 'iptal (SİL)', tahmin: { iptalCalisti: true, D: 100, M: 20 }, gozlenen: { iptalCalisti: s2b.onaylandi && !!(s2b.t && s2b.t.iptal), D: s2b.D, M: s2b.M }, kural: !(s2b.t && s2b.t.iptal) });
 console.log('   not       : Kural 2 (teslim sonrası iptal yok; iade ayrı transfer) — mevcut kod teslim sonrası iptale izin veriyorsa AYKIRI.');
-
-// ================= S3 =================
-const s3a = await ev(async () => {
-  TX.kur([{ id: 9105, ad: 'Polo S3a', loklar: { 'L-depo': 100, 'L-ana': 20 } }]);
-  const o = await TX.olustur([{ ad: 'Polo S3a', adetler: [30] }]);
-  await TX.ikiCihaz(async () => { transferTeslim(o.id); }, async () => { transferTeslim(o.id); });
-  return { ...TX.durum(9105), t: TX.tOzet(o.id) };
-});
-G('S3a', 'iki cihazda çift teslim (başka hareket yok)', { baslangic: 'ortak taban D=70, M=20, transfer yolda (30)', islemler: 'B teslim → A teslim (B\'den habersiz) → B belgesi A\'ya ulaşır', tahmin: { D: 70, M: 50 }, gozlenen: { D: s3a.D, M: s3a.M }, risk: s3a.M !== 50, kural: s3a.M === 50 });
-
-const s3b = await ev(async () => {
-  TX.kur([{ id: 9106, ad: 'Polo S3b', loklar: { 'L-depo': 100, 'L-ana': 20 } }]);
-  const o = await TX.olustur([{ ad: 'Polo S3b', adetler: [30] }]);
-  await TX.ikiCihaz(async () => {
-    const u = urun(9106); u.loklar['L-ana'] -= 5; stokProjYukle(); save();   // B: mağazada 5 satış (doğrudan loklar −5 ile simüle)
-    transferTeslim(o.id);
-  }, async () => { transferTeslim(o.id); });
-  return { ...TX.durum(9106), t: TX.tOzet(o.id) };
-});
-G('S3b', 'iki cihazda çift teslim + B\'de 5 satış', { baslangic: 'ortak taban D=70, M=20, transfer yolda (30)', islemler: 'B: satış −5, teslim (M=45) → A: teslim (M=50) → birleşim', tahmin: { D: 70, M: 75 }, gozlenen: { D: s3b.D, M: s3b.M }, risk: s3b.M !== 45, kural: s3b.M === 45 });
-console.log('   not       : İş açısından doğru sonuç M=45 (20 + 30 − 5). Satış loklar üzerinden doğrudan simüle edildi, satış ekranı kullanılmadı.');
-
-// ================= S4 =================
-const s4 = await ev(async () => {
-  TX.kur([{ id: 9107, ad: 'Polo S4', loklar: { 'L-depo': 100, 'L-ana': 20 } }]);
-  const o = await TX.olustur([{ ad: 'Polo S4', adetler: [30] }]);
-  await TX.ikiCihaz(async () => { await TX.iptal(o.id); }, async () => { transferTeslim(o.id); });
-  return { ...TX.durum(9107), t: TX.tOzet(o.id) };
-});
-G('S4', 'A teslim + B iptal çakışması', { baslangic: 'ortak taban D=70, M=20, transfer yolda (30); toplam 90 + 30 yolda', islemler: 'B iptal (D=100) → A teslim (M=50, daha yeni damga) → birleşim', tahmin: { D: 100, M: 50, toplam: 150, transfer: 'teslim' }, gozlenen: { D: s4.D, M: s4.M, toplam: s4.D + s4.M, transfer: s4.t && s4.t.durum }, risk: (s4.D + s4.M) !== 120, kural: (s4.D + s4.M) === 120 });
-console.log('   not       : İş açısından doğru: yalnızca biri geçerli (D=70,M=50 teslim veya D=100,M=20 iptal); toplam 120. Kural 3 sunucuda ilk kesinleşeni ister — simülasyon sunucu sırasını kanıtlamaz.');
-
-// ================= S5 =================
-const s5 = await ev(async () => {
-  TX.kur([{ id: 9108, ad: 'Polo S5', loklar: { 'L-depo': 100, 'L-ana': 20 } }]);
-  const o = await TX.olustur([{ ad: 'Polo S5', adetler: [30] }]);
-  _sbGuncelle('urunler', db.urunler);
-  const eskiNesne = TX.t(o.id);
-  transferIptal(o.id);                                   // A: iptal onay penceresi AÇIK
-  const pencereAcik = !!$('kk-txt');
-  // Pencere açıkken B'nin teslimi buluttan gelir
-  const bulut = TX.stokBelgesi(); const ileri = Date.now() + 1000;
-  bulut.urunler.find(u => u.id === 9108).loklar['L-ana'] = 50; bulut.urunler.find(u => u.id === 9108)._m = ileri;
-  const bt = bulut.transferler.find(t => t.id === o.id); bt.durum = 'teslim'; bt.teslimTarih = ileri; bt._m = ileri;
-  canliDomenUygula('stok', bulut);
-  const senkSonrasi = { ...TX.durum(9108), t: TX.tOzet(o.id), ayniNesne: TX.t(o.id) === eskiNesne, pencereHalaAcik: !!$('kk-txt') };
-  const onaylandi = await TX.kritikSil();                // A: "SİL" ile onaylar
-  return { pencereAcik, senkSonrasi, onaylandi, son: { ...TX.durum(9108), t: TX.tOzet(o.id), eskiNesneIptal: !!eskiNesne.iptal } };
-});
-G('S5', 'onay penceresi açıkken uzaktan teslim', {
-  baslangic: 'D=70, M=20, transfer yolda (30); A iptal penceresini açtı',
-  islemler: `buluttan B teslimi gelir (M=50, durum teslim) → A "SİL" ile onaylar (pencere açık kaldı mı: ${s5.senkSonrasi.pencereHalaAcik})`,
-  tahmin: { D: 100, M: 50, kayittakiDurum: 'teslim', iptalKaydiKayboldu: true },
-  gozlenen: { D: s5.son.D, M: s5.son.M, kayittakiDurum: s5.son.t && s5.son.t.durum, iptalKaydiKayboldu: s5.son.eskiNesneIptal && !(s5.son.t && s5.son.t.iptal) },
-  risk: (s5.son.D + s5.son.M) !== 120, kural: (s5.son.D + s5.son.M) === 120,
-});
-console.log(`   ek        : senkron kaydı yeni nesneyle değiştirdi mi: ${!s5.senkSonrasi.ayniNesne}; onay çalıştı: ${s5.onaylandi}`);
 
 // ================= S6 =================
 // S6/S8 v172'de güncellendi (negatif stok engeli). v171 gözlemleri için bkz. test/OKU.md.
@@ -276,7 +200,7 @@ console.log('   not       : Kural 1 (eksi stok engellenecek): uyarı gösterileb
 T('altyapı: sayfa hatası yok', errs.length === 0, errs);
 T('altyapı: hiçbir dış istek tamamlanmadı (Firebase dahil; localhost dışı engellendi)', disTamamlanan.length === 0 && !disIstek.some(h => /firestore|firebaseio|identitytoolkit|securetoken/.test(h)), { disTamamlanan, disIstek });
 console.log(`   engellenen dış istek: ${disIstek.length} (${[...new Set(disIstek)].join(', ') || '—'})`);
-T('altyapı: senkron sonunda da kapalı (canliAcik=false)', await ev(() => canliAcik === false));
+T('altyapı: senkron sonunda da kapalı (_b2 yok)', await ev(() => _b2 === null));
 
 console.log(`\nGÖZLEM ÖZETİ: risk gözlendi ${gozlem.riskVar}, risk gözlenmedi ${gozlem.riskYok}, iş kuralına aykırı ${gozlem.kuralAykiri}, uygun ${gozlem.kuralUygun}, koddan tahmin tutmadı ${gozlem.tahminTutmadi}`);
 console.log('(Gözlemler CI\'ı kırmaz; yalnızca PASS/FAIL satırları çıkış kodunu belirler.)');

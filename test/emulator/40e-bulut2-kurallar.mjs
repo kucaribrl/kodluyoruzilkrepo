@@ -287,30 +287,23 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   T('V35 mağaza "ilk yükleme" diyerek eksi stok OLUŞTURAMAZ', await uyg(M, { 'u|9998|-|L1': -1000 }, [], { aciklama: 'ilk yükleme' }) === 'red');
   await kapatCihaz(A, M, D, X); }
 
-// ================= E10 eski belge yollarının (veri/*) kapatılması — geçiş sonrası çift kayıt engeli =================
+// ================= E10 eski belge yolları (veri/*) — v209: kurallardan kaldırıldı, tamamen kapalı =================
 if (secili('E10')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
   const A = await cihaz('admin', { db: veri(), mod: 'yukle' }); await sakinlik(A); const M = await cihaz('magaza', { mod: 'katil' }); await sakinlik(M);
   const dene = (C, f) => C.p.evaluate(`(${f.toString()})().then(() => 'izin', e => e && e.code === 'permission-denied' ? 'red' : 'hata:' + (e && e.code) + ' ' + String(e).slice(0, 100))`);
   const eskiYaz = (d) => new Function(`return fs.collection('isletme').doc('iqbasics').collection('veri').doc('${d}').set({ guncelleme: Date.now(), cariler: [] }, { merge: true })`);
   const eskiOku = (d) => new Function(`return fs.collection('isletme').doc('iqbasics').collection('veri').doc('${d}').get()`);
-  T('V28 geçiş ÖNCESİ (bayrak yok): eski kip veri/cari ve veri/stok yazabilir (geri dönüş yolu açık)', await dene(A, eskiYaz('cari')) === 'izin' && await dene(M, eskiYaz('stok')) === 'izin');
-  T('V28 kapatma bayrağı istemciden AÇILAMAZ (işletme belgesi salt okunur)', await dene(A, new Function(`return fs.collection('isletme').doc('iqbasics').set({ eskiKapali: false }, { merge: true })`)) === 'red');
-  if (!(await sunucuYaz('isletme/iqbasics', { eskiKapali: true }))) throw new Error('bayrak yazılamadı');
-  const sonuc = {}; for (const d of ['stok', 'cari', 'satis', 'kasa', 'cek', 'uretim', 'ayar', 'yonetim', 'baska']) sonuc[d] = await dene(A, eskiYaz(d));
-  T('V29 eskiKapali=true: YÖNETİCİ dahil eski 8 belgenin HİÇBİRİNE yazılamaz (stok/cari/satış/kasa/çek/üretim/ayar/yönetim/diğer)', Object.values(sonuc).every(x => x === 'red'), sonuc);
-  T('V29 eskiKapali=true: mağaza da eski stok/cari/ayar belgesine yazamaz', await dene(M, eskiYaz('stok')) === 'red' && await dene(M, eskiYaz('cari')) === 'red' && await dene(M, eskiYaz('ayar')) === 'red');
-  T('V29 eskiKapali=true: eski belgeler OKUNABİLİR kalır (inceleme / geri dönüş için)', await dene(A, eskiOku('cari')) === 'izin' && await dene(M, eskiOku('stok')) === 'izin');
+  /* v209: eski 8 belgeli senkron uygulamadan ve kurallardan KALDIRILDI — veri/* için kural yok: yönetici dahil okuma ve yazma kapalı, bayrak gerekmez */
+  const v28 = {}; for (const d of ['stok', 'cari', 'satis', 'kasa', 'cek', 'uretim', 'ayar', 'yonetim', 'baska']) v28[d] = [await dene(A, eskiYaz(d)), await dene(A, eskiOku(d))];
+  T('V28 v209: YÖNETİCİ dahil eski 8 belgenin HİÇBİRİ yazılamaz ve okunamaz (stok/cari/satış/kasa/çek/üretim/ayar/yönetim/diğer)', Object.values(v28).every(x => x[0] === 'red' && x[1] === 'red'), v28);
+  T('V29 v209: mağaza da eski stok/cari/ayar belgesine yazamaz ve okuyamaz', await dene(M, eskiYaz('stok')) === 'red' && await dene(M, eskiYaz('cari')) === 'red' && await dene(M, eskiYaz('ayar')) === 'red' && await dene(M, eskiOku('stok')) === 'red');
+  T('V29 işletme belgesi istemciden yazılamaz (eski kapatma bayrağı dahil)', await dene(A, new Function(`return fs.collection('isletme').doc('iqbasics').set({ eskiKapali: false }, { merge: true })`)) === 'red');
   const n0 = await say('islemler'); const b0 = await ozetOku('c|9001|bakiye'); await A.p.evaluate(() => is.tahsilat(9001, 9101, 25)); await sakinlik(A);
-  T('V30 eskiKapali=true iken Bulut 2 işlemleri ÇALIŞMAYA devam eder (tahsilat 1 işlem, bakiye −25)', await say('islemler') === n0 + 1 && await ozetOku('c|9001|bakiye') === b0 - 2500 && await bak(A, () => m.durum().reddedilen) === 0);
-  await sunucuYaz('isletme/iqbasics', { eskiKapali: false });
-  T('V30 bayrak kapatılınca (sahip geri dönüş kararı) eski yol yeniden yazılabilir', await dene(A, eskiYaz('cari')) === 'izin');
+  T('V30 Bulut 2 işlemleri çalışır (tahsilat 1 işlem, bakiye −25)', await say('islemler') === n0 + 1 && await ozetOku('c|9001|bakiye') === b0 - 2500 && await bak(A, () => m.durum().reddedilen) === 0);
   /* v187: güvenilir sunucu kipi — sunucu denetimi zorunluyken ne Bulut 2 işlemi doğrudan yazılır ne de eski (denetimsiz) belgelere yazılır */
   if (!(await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: true }))) throw new Error('bayrak yazılamadı');
-  const s37 = {}; for (const d of ['stok', 'cari', 'satis', 'kasa', 'cek', 'uretim', 'ayar', 'yonetim', 'baska']) s37[d] = await dene(A, eskiYaz(d));
-  T('V37 sunucuZorunlu=true (eskiKapali kapalıyken bile): YÖNETİCİ dahil eski belgelerin HİÇBİRİNE yazılamaz; mağaza da yazamaz', Object.values(s37).every(x => x === 'red') && await dene(M, eskiYaz('stok')) === 'red', s37);
   const n1 = await say('islemler'), b1 = await ozetOku('c|9001|bakiye'); await A.p.evaluate(() => is.tahsilat(9001, 9101, 25)); await bekleKosul(() => A.p.evaluate(() => m.durum().bekleyen === 0)); await bekle(500);
   T('V37 sunucuZorunlu=true: yönetici istemcisi Bulut 2 işlemini DOĞRUDAN yazamaz (kural reddi) — işlem, özet, kayıt hiçbiri yazılmadı', await say('islemler') === n1 && await ozetOku('c|9001|bakiye') === b1 && await bak(A, () => m.durum().reddedilen) >= 1, { n: await say('islemler') - n1 });
-  T('V37 sunucuZorunlu=true: eski belgeler ve özetler OKUNABİLİR kalır', await dene(A, eskiOku('cari')) === 'izin');
   T('V37 sunucu kipi bayrağı istemciden kapatılamaz', await dene(A, new Function(`return fs.collection('isletme').doc('iqbasics').set({ sunucuZorunlu: false }, { merge: true })`)) === 'red');
   await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
   await kapatCihaz(A, M); }

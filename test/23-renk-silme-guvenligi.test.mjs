@@ -60,7 +60,7 @@ await page.addScriptTag({ content: `
 const ev = (fn, a) => page.evaluate(fn, a);
 const siyahVar = r => r.adlar.includes('Siyah');
 
-T('altyapı: canlı senkron kapalı, ürün kartı fonksiyonları var', await ev(() => canliAcik === false && ['formUrun', 'kaydetUrun', 'renkEkle', 'cogaltUrun'].every(f => typeof window[f] === 'function')));
+T('altyapı: canlı senkron kapalı, ürün kartı fonksiyonları var', await ev(() => _b2 === null && ['formUrun', 'kaydetUrun', 'renkEkle', 'cogaltUrun'].every(f => typeof window[f] === 'function')));
 
 // ---- Stok engelleri ----
 const t1 = await ev(() => { RS.kur({ loklar: { 'L-ana': 5 } }); return RS.xIleSilKaydet(); });
@@ -109,19 +109,19 @@ const t12 = await ev(() => { RS.kur({ loklar: { 'L-ana': 5, 'L-depo': 7 }, kirik
 T('T12 silme reddedilince ürün (ad, renkler, loklar, kirik, defo, diğer renk stoğu) ve ilgili kayıtlar hiç değişmez', t12.ayni && t12.ad === 'Renk Polo', t12);
 
 // ---- Eski _orj: kart açıkken başka cihazdan güncelleme ----
-const t13 = await ev(() => { RS.kur({ loklar: { 'L-ana': 5, 'L-depo': 7 } }); _sbGuncelle('urunler', db.urunler);
+const t13 = await ev(() => { RS.kur({ loklar: { 'L-ana': 5, 'L-depo': 7 } });
   formUrun(RS.ID);                                                       // kart açık
   const bulut = JSON.parse(JSON.stringify(RS.u())); const s = bulut.renkler[0]; s.loklar = { 'L-ana': 3, 'L-depo': 9 }; s.stok = 3; bulut._m = Date.now() + 1000;
-  canliDomenUygula('stok', { urunler: db.urunler.map(u => u.id === RS.ID ? bulut : u) });   // başka cihazın değişikliği gelir (ürün nesnesi değişir)
+  db.urunler = db.urunler.map(u => u.id === RS.ID ? bulut : u); stokProjYukle();   // başka cihazın değişikliği gelir (ürün nesnesi değişir)
   const nesneDegisti = renkObjs(RS.u())[0] !== fRenk[0]._orj;
   kaydetUrun(RS.ID);                                                     // kullanıcı stoğa dokunmadan kaydeder
   return { nesneDegisti, l: { ...renkObjs(RS.u())[0].loklar }, stok: renkObjs(RS.u())[0].stok }; });
 T('T13 kart açıkken gelen güncel stok (Mağaza 3, Depo 9) eski form/_orj değerleriyle (5, 7) ezilmez', t13.l['L-ana'] === 3 && t13.l['L-depo'] === 9 && t13.stok === 3, t13);
 
-const t13b = await ev(() => { RS.kur({ loklar: { 'L-ana': 5 } }); _sbGuncelle('urunler', db.urunler);
+const t13b = await ev(() => { RS.kur({ loklar: { 'L-ana': 5 } });
   formUrun(RS.ID);                                                       // kart açık
   const bulut = JSON.parse(JSON.stringify(RS.u())); bulut.renkler.push({ ad: 'Yeşil', hex: '#0a0', barkod: '8690000000035', stok: 0, loklar: { 'L-depo': 4 } }); bulut._m = Date.now() + 1000;
-  canliDomenUygula('stok', { urunler: db.urunler.map(u => u.id === RS.ID ? bulut : u) });   // başka cihaz Yeşil ekledi
+  db.urunler = db.urunler.map(u => u.id === RS.ID ? bulut : u); stokProjYukle();   // başka cihaz Yeşil ekledi
   kaydetUrun(RS.ID); const y = renkObjs(RS.u()).find(r => r.ad === 'Yeşil'); return { adlar: RS.adlar(), yesil: y ? y.loklar : null }; });
 T('T13b kart açıkken başka cihazda eklenen renk (Yeşil, Depo 4) kaydetmede silinmez', t13b.adlar.includes('Yeşil') && t13b.yesil && t13b.yesil['L-depo'] === 4, t13b);
 

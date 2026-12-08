@@ -188,12 +188,7 @@ T('G4 yönetici mutabakatı: bütün işlemlerden yeniden hesaplanan özetler su
 await istek(P.firestore, `${KOK}/ozet/${encodeURIComponent('c|9002|bakiye')}?updateMask.fieldPaths=deger`, 'PATCH', JSON.stringify({ fields: { deger: { integerValue: '1' } } }));
 const m2 = await cagir(A, 'mutabakat', { iid: 'iqbasics' });
 T('G4 özet işlemsiz bozulunca (sunucu yöneticisi doğrudan yazdı) mutabakat SORUNU bulur', m2.s === 200 && m2.b.result && m2.b.result.tamam === false && m2.b.result.sorunSayisi === 1, m2);
-T('G4 eski yol denetimi: geçiş zamanı yokken uyarı yok', m1.b.result && m1.b.result.gecis === null && Array.isArray(m1.b.result.eskiYazim) && m1.b.result.eskiYazim.length === 0, m1.b.result);
-// eski belge geçişten ÖNCE yazılmış (stok) → geçiş işareti (ayar, cihaz saati 2 sn ileride) → geçişten SONRA eski kipteki cihaz cari'ye yazar
-await sunucuYaz('isletme/iqbasics/veri/stok', { urunler: [] }); const gz = Date.now() + 2000;
-await sunucuYaz('isletme/iqbasics/veri/ayar', { bulutMimari: 2, bulutMimariZaman: gz }); await bekle(Math.max(0, gz - Date.now()) + 300); await sunucuYaz('isletme/iqbasics/veri/cari', { cariler: [] });
-const m4 = await cagir(A, 'mutabakat', { iid: 'iqbasics', pay: 0 }); const r4 = (m4.b && m4.b.result) || {};
-T('G4 eski yol denetimi: geçişten SONRA eski belgeye yazan cihaz bulunur (yalnız cari); geçiş öncesi stok ve geçiş işaretinin kendisi uyarı vermez', m4.s === 200 && JSON.stringify(r4.eskiYazim) === '["cari"]' && (r4.eskiYollar || []).length === 3 && r4.gecis === gz, r4);
+T('G4 v209: eski yol denetimi kaldırıldı — mutabakat eski belgeleri (veri/*) OKUMAZ, sonuçta eski yol alanı yok', m1.b.result && !('eskiYollar' in m1.b.result) && !('eskiYazim' in m1.b.result) && !('gecis' in m1.b.result), m1.b.result);
 const m3 = await cagir(M, 'mutabakat', { iid: 'iqbasics' });
 T('G4 mağaza mutabakat çağıramaz (yetki yok)', m3.s === 403 || (m3.b.error && /PERMISSION_DENIED/.test(m3.b.error.status)), m3);
 await kapat(A, M);

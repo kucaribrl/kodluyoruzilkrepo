@@ -1,8 +1,7 @@
 // Test 53 — BULUT 2 · v188 PORTAL SAF MANTIK (+ P5 kırık parça lokasyon kararı): sunucunun (js/bulut2/portal.mjs) ürettiği müşteri belgesi ve sipariş normalleştirmesi uygulamanınkiyle
 // (index.html musVeriBelge, siparisNormalize) BİREBİR aynı; portal kayıt kimliği belgeden türetilir (tekrar çalışmada aynı), teknik kimliklerle çakışmaz.
 // İşlem imzası: aynı içerik aynı imza (alan sırası önemsiz), farklı içerik farklı imza; türetilmiş işlem kimliği deterministik.
-// P5 (v188) lokasyonsuz kırık parça kararı: cihazda oluşan → aktif lokasyon; eski bulut senkronundan gelen → ayar belgesi gelene kadar ERTELENİR,
-// sonra çok lokasyonda "bilinmeyen" kova (tahmin yok); ürün kartında YENİ eklenen renk → aktif lokasyon (kaydetUrun çalışma anında sarılı).
+// P5 lokasyonsuz kırık parça kararı (v208: eski senkron kaldırıldı): cihazda oluşan ve ürün kartında eklenen renk → aktif lokasyon
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { siparisNormalize, portalKayitKimligi, portalBekleyenKaydi, musteriBelgesi } from '../js/bulut2/portal.mjs';
@@ -50,22 +49,18 @@ const op2 = { id: 'i-x', etki: { 'h|2|bakiye': -100, 'c|1|bakiye': 100 }, kayitl
 const op3 = { ...op1, etki: { 'c|1|bakiye': 101, 'h|2|bakiye': -101 } };
 T('P4 işlem imzası: aynı içerik (anahtar sırası / açıklama farkı önemsiz) aynı imza; tutar farkı farklı imza; türetilmiş kimlik deterministik ve bir kez türetilir',
   islemImzasi(op1) === islemImzasi(op2) && islemImzasi(op1) !== islemImzasi(op3) && islemKimligiTuret(op1) === islemKimligiTuret(op2) && ISLEM_EK.test(islemKimligiTuret(op1)) && !ISLEM_EK.test('i-x'));
-const kl = await p.evaluate(() => { const L0 = db.lokasyonlar, A0 = aktifLok, C0 = canliAcik, G0 = _canliAyarGeldi;
+const kl = await p.evaluate(() => { const L0 = db.lokasyonlar, A0 = aktifLok;
   db.lokasyonlar = [{ id: 'L-a', ad: 'A', tip: 'magaza' }, { id: 'L-b', ad: 'B', tip: 'depo' }]; aktifLok = 'L-a';
   const yeni = () => ({ ad: 'X', kirik: { S: 2, M: 1 } }), sonuc = {};
-  try { canliAcik = false; const a = yeni(); _kirikGecis(a); sonuc.yerel = a.kirikLok;
-    canliAcik = true; _canliAyarGeldi = false; const b = yeni(); _kirikProjYukle(b); sonuc.ertele = [b.kirikLok === undefined, JSON.stringify(b.kirik)];
-    _canliAyarGeldi = true; _kirikProjYukle(b); sonuc.uzak = [b.kirikLok, b.kirik];
+  try { const a = yeni(); _kirikGecis(a); sonuc.yerel = a.kirikLok;
     const eski = yeni(), kart = yeni(); window.__kirikKart = { nesne: new Set([eski]), anah: new Set() }; _kirikGecis(eski); _kirikGecis(kart); window.__kirikKart = null;
     sonuc.kart = [eski.kirikLok, kart.kirikLok, kaydetUrun.__kirik === 1];
-  } finally { db.lokasyonlar = L0; aktifLok = A0; canliAcik = C0; _canliAyarGeldi = G0; }
+  } finally { db.lokasyonlar = L0; aktifLok = A0; }
   return sonuc; });
 const KB = { S: 2, M: 1 };
 T('P5 kırık parça: cihazda oluşan lokasyonsuz kayıt → aktif lokasyon', JSON.stringify(kl.yerel) === JSON.stringify({ 'L-a': KB }), kl);
-T('P5 eski senkrondan gelen: ayar belgesi gelmeden karar ERTELENİR (izdüşüm aynen), gelince çok lokasyonda "bilinmeyen" kova — aktif mağazaya ATANMAZ',
-  kl.ertele[0] === true && kl.ertele[1] === JSON.stringify(KB) && JSON.stringify(kl.uzak[0]) === JSON.stringify({ '': KB }) && kl.uzak[1] === null, kl);
-T('P5 ürün kartında YENİ eklenen renk (eski senkron açıkken) → aktif lokasyon; aynı anda eski renk "bilinmeyen"; kaydetUrun sarılı',
-  JSON.stringify(kl.kart[0]) === JSON.stringify({ '': KB }) && JSON.stringify(kl.kart[1]) === JSON.stringify({ 'L-a': KB }) && kl.kart[2] === true, kl);
+T('P5 ürün kartında YENİ eklenen renk ve eski renk → aktif lokasyon (v208: eski senkron yok, "bilinmeyen" kovaya düşüren uzak yol kalktı); kaydetUrun sarılı',
+  JSON.stringify(kl.kart[0]) === JSON.stringify({ 'L-a': KB }) && JSON.stringify(kl.kart[1]) === JSON.stringify({ 'L-a': KB }) && kl.kart[2] === true, kl);
 T('Z sayfa hatası yok', HATA.length === 0, HATA);
 await br.close(); srv.close();
 console.log(`${ok} PASS, ${fail} FAIL`);

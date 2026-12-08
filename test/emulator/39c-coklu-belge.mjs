@@ -1,6 +1,6 @@
 // Ders 50.3c-3b-3 — P1–P3 SEKİZ BAĞIMSIZ BELGE YAZIMI: tutarlılık, kısmi başarısızlık, bağlantı kopması (yalnız YEREL emülatör; CI'ya GİRMEZ).
 // Çalıştırma: IQ_EMU_DIR=<firebase-tools + firebase@10.12.0 geçici klasörü> node test/emulator/39c-coklu-belge.mjs   (IQ_TEKRAR=20 varsayılan, en az 20)
-// Ölçülen model: uygulamanın canliYazHemen davranışı — 8 domen belgesi için BAĞIMSIZ, paralel set() çağrıları (batch / transaction DEĞİL).
+// Ölçülen model: eski senkronun (v209'da uygulamadan tamamen kaldırıldı) canliYazHemen davranışı — 8 domen belgesi için BAĞIMSIZ, paralel set() çağrıları (batch / transaction DEĞİL).
 // Yalıtım (39a/39b ile aynı): yalnız "demo-iqbasics-test"; deney sayfası uygulamayı YÜKLEMEZ, yalnız yerel Firebase 10.12.0 compat SDK;
 // emülatör 127.0.0.1, boş geçici ana klasör, ölü dış vekil; tarayıcı yeni boş profil, DNS düzeyinde localhost dışı çözümsüz + localhost dışı
 // her istek gerçekleşmeden engellenir; yalnız emulator_test/ yolları. Sunucu durumu YALNIZ emülatörün yerel arayüzünden okunur.

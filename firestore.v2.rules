@@ -92,7 +92,7 @@ service cloud.firestore {
       allow create, delete: if adminMi();
     }
 
-    // CANLI ORTAK VERİ — gerçek zamanlı çok cihaz senkron, ALAN + ROL bazlı izin.
+    // ROL YARDIMCILARI (personel yetkisi) — Bulut 2 ve kuyruk kuralları kullanır.
     // rolu(): kullanicilar/{uid}.rol  → admin | ortak | magaza | depocu
     // Onaylı mı? — rol yetkileri YALNIZ yönetici onayından sonra geçerli olur
     function onayliMi() {
@@ -102,33 +102,7 @@ service cloud.firestore {
     function rolVar(liste){ return sahipMi() || (girisli()
       && onayliMi()
       && (rolu() in liste)); }
-    // ESKİ BELGE YOLLARI (veri/*) — GEÇİŞ SONRASI KAPATMA ANAHTARI: işletme belgesinde eskiKapali=true iken eski 8 belgeli senkron
-    // YAZAMAZ (okuma geri dönüş/inceleme için açık kalır). Böylece güncellenmemiş eski sürüm bir cihaz ya da yanlışlıkla eski kipe dönen
-    // cihaz, Bulut 2'nin kaydettiği işlemleri eski belgelere İKİNCİ KEZ yazamaz. Bayrağı yalnız sahip Console'dan açar/kapatır
-    // (istemci isletme belgesini yazamaz). Adımlar: docs/GECIS-PLANI-bulut2.md
-    // v187: güvenilir sunucu kipi (sunucuZorunlu=true) da eski yolu kapatır — sunucu denetimi zorunluyken denetimsiz eski belgelere yazılamaz.
-    function eskiAcik(iid) { return !(exists(/databases/$(database)/documents/isletme/$(iid))
-      && (get(/databases/$(database)/documents/isletme/$(iid)).data.get('eskiKapali', false) == true
-          || get(/databases/$(database)/documents/isletme/$(iid)).data.get('sunucuZorunlu', false) == true)); }
-    match /isletme/{iid}/veri/stok   { allow read: if rolVar(['admin','ortak','magaza','depocu','fasontakip']); allow write: if rolVar(['admin','ortak','magaza','depocu','fasontakip']) && eskiAcik(iid); }
-    match /isletme/{iid}/veri/cari   { allow read: if rolVar(['admin','ortak','magaza']); allow write: if rolVar(['admin','ortak','magaza']) && eskiAcik(iid); }
-    match /isletme/{iid}/veri/satis  { allow read: if rolVar(['admin','ortak','magaza']); allow write: if rolVar(['admin','ortak','magaza']) && eskiAcik(iid); }
-    match /isletme/{iid}/veri/kasa   { allow read: if rolVar(['admin','ortak']); allow write: if rolVar(['admin','ortak']) && eskiAcik(iid); }
-    match /isletme/{iid}/veri/cek    { allow read: if rolVar(['admin','ortak']); allow write: if rolVar(['admin','ortak']) && eskiAcik(iid); }
-    match /isletme/{iid}/veri/uretim { allow read: if rolVar(['admin','ortak','fasontakip']); allow write: if rolVar(['admin','ortak','fasontakip']) && eskiAcik(iid); }
-    // ayar: tüm personel okur (firma/kur/ID sayacı); yazma yönetici+ortak (+ satış yapan mağaza — seq için)
-    match /isletme/{iid}/veri/ayar   {
-      allow read:  if rolVar(['admin','ortak','magaza','depocu','fasontakip']);
-      allow write: if rolVar(['admin','ortak','magaza','fasontakip']) && eskiAcik(iid);
-    }
-    // yonetim: rol izin matrisi (rolAyar) — tüm personel OKUR, yalnız yönetici+ortak YAZAR
-    // (personel kendi izinlerini genişletemesin diye ayar belgesinden ayrıldı)
-    match /isletme/{iid}/veri/yonetim {
-      allow read:  if rolVar(['admin','ortak','magaza','depocu','fasontakip']);
-      allow write: if rolVar(['admin','ortak']) && eskiAcik(iid);
-    }
-    // Diğer/yeni alanlar → yalnız yönetici+ortak
-    match /isletme/{iid}/veri/{domen} { allow read: if rolVar(['admin','ortak']); allow write: if rolVar(['admin','ortak']) && eskiAcik(iid); }
+    // v209: eski 8 belgeli senkronun yolları (isletme/{iid}/veri/*) KALDIRILDI — kural yok = okuma / yazma kapalı (belgeler silinmedi, Console'da durur).
 
     // WHATSAPP KUYRUĞU — uygulama mesajı ekler; kullanıcının whatsapp-web.js
     // sistemi (yönetici hesabıyla) okuyup gönderir ve durumu günceller.

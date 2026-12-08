@@ -1,11 +1,11 @@
 // Test 71 — v203 SENKRON ZORUNLU: canlı adreste bulut senkronu açık değilken HİÇBİR işlem yapılamaz (bütün roller; müşteri portalı dahil).
 // GERÇEK index.html; dış ağ KAPALI. Canlı adres yerine testte localStorage iq_senkronZorunlu = '1' kullanılır.
 //  K1 kilit açılışta görünür, ekranın tamamını kapatır (tıklama uygulamaya ulaşmaz), klavye / barkod engellenir, pencerelerde (giriş) klavye çalışır
-//  K2 durumlar: bulut yok → "Bulut kullanılamıyor" + yenile · girişsiz → tek "Giriş yap" · onaysız hesap → onay bekliyor · girişli, senkron kapalı → "Senkronu aç" · bağlanıyor
-//  K3 canlı senkron açılınca (canliAcik) ya da Bulut 2 çalışınca (_b2) kilit kalkar; kapanınca geri gelir
+//  K2 durumlar: bulut yok → "Bulut kullanılamıyor" + yenile · girişsiz → tek "Giriş yap" · onaysız hesap → onay bekliyor · girişli, bağlantı yok → "Yeniden bağlan" · bağlanıyor
+//  K3 Bulut 2 çalışınca (_b2) kilit kalkar; durunca geri gelir (v208: eski 8 belgeli senkron kaldırıldı)
 //  K4 müşteri cihazı (portal): kilit yok; girişsiz sepet kaydı ve kilitliyken sipariş gönderimi YAPILMAZ
 //  K5 yerel adreste (bayrak yok) kilit yok — geliştirme / öbür testler etkilenmez; sürüm = önbellek
-//  K6 tek giriş ekranı e-posta YA DA telefonla · K7 canlı adreste kapatılmış senkron açılışta yine bağlanır · K8 giriş cihazda kalıcı (LOCAL)
+//  K6 tek giriş ekranı e-posta YA DA telefonla · K7 girişli yönetici / onaylı personel açılışta Bulut 2'ye bağlanır, onaysız hesap bağlanmaz · K8 giriş cihazda kalıcı (LOCAL)
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 
@@ -49,7 +49,7 @@ const tik = await p.evaluate(() => { const nav = [...document.querySelectorAll('
   if (!nav) return null; const r = nav.getBoundingClientRect(); const u = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(u && u.closest('#senkron-kilit')); });
 T('K1c uygulamadaki bir düğmenin üstüne tıklama kilide gelir (uygulamaya ulaşmaz)', tik === true, tik);
 
-await p.evaluate(() => { window.bulutVar = () => true; window.bulutGirisli = () => false; _skT0 = 0; db.canliBulut = false; senkronKilitDenetle(); });
+await p.evaluate(() => { window.bulutVar = () => true; window.bulutGirisli = () => false; _skT0 = 0; senkronKilitDenetle(); });
 d = await durum(p);
 T('K2b girişsiz → "Giriş yapın" + tek "Giriş yap" (yönetici ve personel aynı ekran)', d.baslik === 'Giriş yapın' && d.butonlar.some(b => /^🔑 Giriş yap$/.test(b)) && !d.butonlar.some(b => /Personel|Yönetici/.test(b)), d);
 const gir = await p.evaluate(() => { document.querySelector('#senkron-kilit button').click(); const el = document.getElementById('oturumKilit');
@@ -57,11 +57,11 @@ const gir = await p.evaluate(() => { document.querySelector('#senkron-kilit butt
 T('K2b2 "Giriş yap" giriş ekranını açar (kilidin üstünde); alan "E-posta veya telefon"', gir.acik && gir.yer === 'E-posta veya telefon', gir);
 await p.evaluate(() => { window.bulutGirisli = () => true; senkronKilitDenetle(); });
 d = await durum(p);
-T('K2c girişli ama senkron kapalı → "Bulut senkronu kapalı" + "Senkronu aç"', d.baslik === 'Bulut senkronu kapalı' && d.butonlar.some(b => /Senkronu aç/.test(b)), d);
+T('K2c girişli ama buluta bağlı değil → "Buluta bağlanılamadı" + "Yeniden bağlan"', d.baslik === 'Buluta bağlanılamadı' && d.butonlar.some(b => /Yeniden bağlan/.test(b)), d);
 await p.evaluate(() => { bulutKul = { rol: 'magaza', onay: false }; senkronKilitDenetle(); });
 d = await durum(p);
 T('K2f onaysız personel hesabı → "Hesap onay bekliyor"', d.baslik === 'Hesap onay bekliyor', d);
-await p.evaluate(() => { bulutKul = null; db.canliBulut = true; _skT0 = Date.now(); senkronKilitDenetle(); });
+await p.evaluate(() => { bulutKul = null; _skT0 = Date.now(); senkronKilitDenetle(); });
 d = await durum(p);
 T('K2d açılışın ilk saniyelerinde "Buluta bağlanılıyor…" (kilit yine açık)', d.gorunur && /bağlanılıyor/.test(d.baslik), d);
 await p.evaluate(() => { _skT0 = 0; db.cariler = [{ id: 1, ad: 'x', tip: 'musteri', bakiye: 0 }]; db.ornek = false; senkronKilitDenetle(); });
@@ -69,16 +69,15 @@ d = await durum(p);
 T('K2e gerçek veri varsa "Bu cihazdaki veriyi yedek indir" düğmesi de var', d.butonlar.some(b => /yedek indir/.test(b)), d);
 
 // ===== K3 — senkron açılınca kilit kalkar =====
-await p.evaluate(() => { canliAcik = true; }); await bekle(p, 1300);
-d = await durum(p);
-T('K3a canlı senkron açılınca (canliAcik) kilit kendiliğinden kalkar', !d.gorunur, d);
-await p.evaluate(() => { canliAcik = false; }); await bekle(p, 1300);
-d = await durum(p);
-T('K3b senkron kapanınca kilit geri gelir', d.gorunur, d);
 await p.evaluate(() => { _b2 = {}; }); await bekle(p, 1300);
 d = await durum(p);
-T('K3c Bulut 2 çalışınca (_b2) kilit kalkar', !d.gorunur, d);
-await p.evaluate(() => { _b2 = null; senkronKilitDenetle(); });
+T('K3a Bulut 2 çalışınca (_b2) kilit kendiliğinden kalkar', !d.gorunur, d);
+await p.evaluate(() => { _b2 = null; }); await bekle(p, 1300);
+d = await durum(p);
+T('K3b Bulut 2 durunca kilit geri gelir', d.gorunur, d);
+const k3c = await p.evaluate(() => ['canliAcik', 'canliBaslat', 'canliDur', 'canliBulutAyar', 'canliRef'].filter(k => typeof window[k] !== 'undefined'));
+T('K3c eski 8 belgeli senkronun açma/kapama yolları yok (kilit yalnız Bulut 2 ile kalkar)', k3c.length === 0, k3c);
+await p.evaluate(() => { senkronKilitDenetle(); });
 
 // ===== K4 — müşteri portalı =====
 const k4 = await p.evaluate(() => { const r = {};
@@ -97,12 +96,20 @@ const k6 = await p.evaluate(async () => { const g = []; const eski = window.fire
   for (const v of ['0532 111 22 33', 'Patron@Ornek.com']) { $('ok-mail').value = v; $('ok-pw').value = 'gizli'; await oturumKilitGiris(); }
   const msg = $('ok-msg').textContent; window.firebase = eski; window.bulutBaslat = eskiB; $('ok-pw').value = ''; return { g, msg }; });
 T('K6 giriş ekranı telefonla da girer (telefon → hesap e-postası), e-posta küçük harfe çevrilir; hatalı şifre mesajı', JSON.stringify(k6.g) === JSON.stringify(['u05321112233@iqbasics.app', 'patron@ornek.com']) && /telefon veya şifre hatalı/.test(k6.msg), k6);
-const k7 = await p.evaluate(async () => { const c = []; const S = {}; for (const k of ['bulutVar', 'bulutBaslat', 'bulutGirisli', 'canliBaslat', 'canliRef']) S[k] = window[k];
-  window.bulutVar = () => true; window.bulutBaslat = () => true; window.bulutGirisli = () => true; window.canliBaslat = () => { c.push(1); return true; };
-  window.canliRef = () => ({ get: async () => ({ exists: false, metadata: {} }) }); const ornek = db.ornek; db.ornek = true; canliAcik = false; _b2 = null;
-  db.canliBulut = false; const zor = await otoSenkron(); localStorage.removeItem('iq_senkronZorunlu'); db.canliBulut = false; const serbest = await otoSenkron(); localStorage.setItem('iq_senkronZorunlu', '1');
-  for (const k in S) window[k] = S[k]; db.ornek = ornek; return { zor, serbest, cagri: c.length }; });
-T('K7 canlı adreste kullanıcı senkronu kapatmış olsa da açılışta yine bağlanır; yerel adreste eski davranış (bağlanmaz)', k7.zor === true && k7.serbest === false && k7.cagri === 1, k7);
+const k7 = await p.evaluate(async () => { const c = []; const S = {}; for (const k of ['bulutVar', 'bulutBaslat', 'bulutGirisli', 'bulut2Baslat']) S[k] = window[k]; const K0 = bulutKul, M0 = localStorage.getItem('iq_bulutMimari');
+  window.bulutVar = () => true; window.bulutBaslat = () => true; window.bulutGirisli = () => true; window.bulut2Baslat = async () => { c.push(1); return true; }; _b2 = null;
+  localStorage.removeItem('iq_bulutMimari'); bulutKul = { rol: 'magaza', onay: false }; const onaysiz = await otoSenkron(); const mimari0 = localStorage.getItem('iq_bulutMimari');
+  bulutKul = { rol: 'admin' }; const yonetici = await otoSenkron(); const mimari1 = localStorage.getItem('iq_bulutMimari');
+  for (const k in S) window[k] = S[k]; bulutKul = K0; if (M0 === null) localStorage.removeItem('iq_bulutMimari'); else localStorage.setItem('iq_bulutMimari', M0);
+  return { onaysiz, yonetici, cagri: c.length, mimari0, mimari1 }; });
+T('K7 girişli yönetici açılışta Bulut 2\'ye bağlanır (cihaz Bulut 2 olarak işaretlenir); onaysız personel hesabı bağlanmaz', k7.onaysiz === false && k7.mimari0 === null && k7.yonetici === true && k7.cagri === 1 && k7.mimari1 === '2', k7);
+const k7b = await p.evaluate(async () => { const c = []; const S = {}; for (const k of ['bulutVar', 'bulutBaslat', 'bulutGirisli', 'bulut2Baslat']) S[k] = window[k]; const K0 = bulutKul, O0 = db.ornek, C0 = db.cariler;
+  window.bulutVar = () => true; window.bulutBaslat = () => true; window.bulutGirisli = () => true; window.bulut2Baslat = async () => { c.push(1); return true; }; _b2 = null; localStorage.removeItem('iq_bulutMimari');
+  bulutKul = { rol: 'admin' }; db.ornek = false; db.cariler = [{ id: 77, ad: 'A', tip: 'musteri', bakiye: 0 }, { id: 77, ad: 'B', tip: 'musteri', bakiye: 0 }];
+  const r = await otoSenkron(); const ov = (document.getElementById('ov') || {}).innerText || ''; try { closeM(); } catch (e) { /* yok */ }
+  for (const k in S) window[k] = S[k]; bulutKul = K0; db.ornek = O0; db.cariler = C0; const m = localStorage.getItem('iq_bulutMimari'); localStorage.removeItem('iq_bulutMimari');
+  return { r, cagri: c.length, m, ov: /DURDURULDU/.test(ov) && /aynı kimlik/.test(ov) }; });
+T('K7b ilk bağlantıda aynı kimlikli iki kayıt varsa buluta HİÇBİR şey gönderilmez, cihaz Bulut 2 olarak işaretlenmez, neden ekranda yazar', k7b.r === false && k7b.cagri === 0 && k7b.m === null && k7b.ov, k7b);
 T('K8 giriş bu cihazda kalıcı: oturum LOCAL saklanır (her açılışta şifre sorulmaz)', /firebase\.auth\(\)\.setPersistence\(firebase\.auth\.Auth\.Persistence\.LOCAL\)/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
 
 // ===== K5 — yerel adres, bayrak yok =====

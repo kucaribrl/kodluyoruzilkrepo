@@ -145,7 +145,7 @@ const indexHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 //   Kaynak sözleşmesi + gerçek tarayıcıda yükleme ve sayaçlı (casus) motorla "iş akışı çağırmıyor" kanıtı.
 const t39Yukleyici = (indexHtml.match(/<script>(\s*\/\* R2\.2b\.1[\s\S]*?)<\/script>/) || [])[1] || '';
 const t39Disi = indexHtml.replace(t39Yukleyici, '');
-const t39IsFn = ['stokUygula', 'kirikStokUygula', 'defoUygula', 'applySatis', 'revertSatis', 'silSatis', 'satisGeriAl', 'transferStokUygula', '_isEmriStoklaCommit', 'portalOnay', 'canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir', 'kasaHareket'];
+const t39IsFn = ['stokUygula', 'kirikStokUygula', 'defoUygula', 'applySatis', 'revertSatis', 'silSatis', 'satisGeriAl', 'transferStokUygula', '_isEmriStoklaCommit', 'portalOnay', 'kasaHareket'];
 const t39Govde = (ad) => { const i = indexHtml.indexOf('function ' + ad + '('); return i < 0 ? '' : indexHtml.slice(i, indexHtml.indexOf('\nfunction ', i + 10)); };
 const t39Dogrula = t39Govde('_satisRidDogrula'), t39Hatasi = t39Govde('_satisRidHatasi'), t39Sep = t39Govde('sepEkle'), t39Kay = t39Govde('kaydetSatis'), t39Iptal = t39Govde('_satisIptalHazirla');
 const t39Kalan = [t39Dogrula, t39Hatasi, t39Sep, t39Kay, t39Iptal].reduce((h, g) => g ? h.replace(g, '') : h, t39Disi);

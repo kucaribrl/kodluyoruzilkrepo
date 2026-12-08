@@ -37,8 +37,8 @@ T('R1 [kaynak] tanılama kodunda Firebase / depo / localStorage yazımı / save 
   T('SAF [tanılama] her bulgu "incelenmeli" düzeyinde; USD cari izlenmiyor olarak işaretli', r.uyarilar.length > 0 && r.uyarilar.every(u => u.seviye === 'incelenmeli') && r.sayac.usdIzlenmiyor === 1 && r.olcum.cari.find(c => c.id === 3).izlenmiyor === true, r.sayac); }
 
 // Sayfa içi gözlem: ERP anlık görüntüsü + bütün yazma/okuma/bulut çağrı sayaçları (geçişli sarmalayıcılar; uygulama davranışı değişmez)
-const GOZLEM = () => { if (window.__g) return; const say = { save: 0, canliYaz: 0, canliYazHemen: 0, idbYaz: 0, cariEkstre: 0, sahteYaz: 0, sahteOku: 0, sahteAbone: 0, idbAc: {}, toast: [] };
-  for (const f of ['save', 'canliYaz', 'canliYazHemen', 'idbYaz', 'cariEkstre']) { const o = window[f]; if (typeof o === 'function') window[f] = function (...a) { say[f]++; return o.apply(this, a); }; }
+const GOZLEM = () => { if (window.__g) return; const say = { save: 0, idbYaz: 0, cariEkstre: 0, sahteYaz: 0, sahteOku: 0, sahteAbone: 0, idbAc: {}, toast: [] };
+  for (const f of ['save', 'idbYaz', 'cariEkstre']) { const o = window[f]; if (typeof o === 'function') window[f] = function (...a) { say[f]++; return o.apply(this, a); }; }
   for (const f of ['sahteYaz', 'sahteOku', 'sahteAbone']) { const o = window[f]; if (typeof o === 'function') window[f] = function (...a) { say[f]++; return o.apply(this, a); }; }
   const ao = indexedDB.open.bind(indexedDB); indexedDB.open = (ad, ...r) => { say.idbAc[ad] = (say.idbAc[ad] || 0) + 1; return ao(ad, ...r); };
   const to = window.toast; window.toast = function (m, ...r) { say.toast.push(String(m)); return to.call(this, m, ...r); };
@@ -57,11 +57,11 @@ const motorIstek = (p) => { const s = { n: 0 }; p.on('request', r => { if (/\/js
 const D = await duzenekKur(ROOT);
 
 // ===================================================================== R1 / R9 / arka plan ayrımı (bulutlu yönetici) =====================================================================
-{ const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11); const Bc = await D.cihazAc(B, 'B', 22); await D.yerles(B);
+{ const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11);
   const mi = motorIstek(A.page); await gozlemKur(A.page);
-  // Arka plan etkisi (kontrol): başka cihazın işlemi teslim edilince sayaçlar DEĞİŞİR → sayaçlar gerçekten ölçüyor
-  const k0 = await anlik(A.page); await islem.tahsilat(Bc, 9002, 25); await islem.gizle(Bc); await D.yerles(B); await bekle(1200); const k1 = await anlik(A.page);
-  T('ARKA PLAN [kontrol] başka cihazın tahsilatı teslim edilince ERP verisi ve sayaçlar değişir (gözlem düzeneği çalışıyor)', k1.db !== k0.db && Object.keys(sayFark(k0, k1)).length > 0, sayFark(k0, k1));
+  // Gözlem kontrolü: bir tahsilat yapılınca ERP verisi ve sayaçlar DEĞİŞİR → sayaçlar gerçekten ölçüyor (v208: eski senkronla cihazdan cihaza teslim yok; işlem bu cihazda)
+  const k0 = await anlik(A.page); await islem.tahsilat(A, 9002, 25); await bekle(1200); const k1 = await anlik(A.page);
+  T('ARKA PLAN [kontrol] tahsilat yapılınca ERP verisi ve sayaçlar değişir (gözlem düzeneği çalışıyor)', k1.db !== k0.db && Object.keys(sayFark(k0, k1)).length > 0, sayFark(k0, k1));
   // Sessiz dönem: hiçbir şey yapılmadan aynı süre — arka planda değişim yok
   const s0 = await anlik(A.page); await bekle(1500); const s1 = await anlik(A.page);
   T('ARKA PLAN [sessiz] işlem yokken 1,5 sn içinde hiçbir sayaç ve veri değişmez (taban çizgi)', JSON.stringify(sayFark(s0, s1)) === '{}' && s0.db === s1.db && s0.ls === s1.ls && s0.kv === s1.kv, sayFark(s0, s1));
@@ -79,12 +79,12 @@ const D = await duzenekKur(ROOT);
   const t1 = await calistir(A.page); const a1 = await anlik(A.page);
   T('R1 [çalıştı] düğmeyle tanılama çalıştı (motor 1 kez yüklendi), sonuç gösterildi', mi.n === 1 && /Uyarı yok|incelenmeli/.test(t1) && t1.includes('Bilinen uygulama kısıtları'), { mi: mi.n, t1: (t1 || '').slice(0, 300) });
   const f = sayFark(a0, a1); delete f.cariEkstre; // eski ekran cariEkstre ile devir hesaplar (okuma)
-  T('R1 [salt okunur] ekran + tanılama: db, localStorage, "iqbasics" güvence kopyası AYNI; save / canliYaz / canliYazHemen / idbYaz 0; sahte Firestore okuma/yazma/abone 0; hiçbir IndexedDB açılmadı; "iqbasics-defter" yok',
+  T('R1 [salt okunur] ekran + tanılama: db, localStorage, "iqbasics" güvence kopyası AYNI; save / idbYaz 0; sahte Firestore okuma/yazma/abone 0; hiçbir IndexedDB açılmadı; "iqbasics-defter" yok',
     a0.db === a1.db && a0.ls === a1.ls && a0.kv === a1.kv && JSON.stringify(f) === '{}' && !a1.dbs.includes('iqbasics-defter'), { f, dbs: a1.dbs });
   const t2 = await calistir(A.page); const a2 = await anlik(A.page);
   T('R1 [tekrar] ikinci çalıştırma aynı sonucu verir, motor yeniden indirilmez, yine hiçbir şey değişmez', t2 === t1 && mi.n === 1 && a2.db === a1.db && a2.ls === a1.ls && a2.kv === a1.kv && a2.say.sahteYaz === a1.say.sahteYaz && a2.say.save === a1.say.save);
-  T('R1 [altyapı] sayfa hatası yok', A.hatalar.length === 0 && Bc.hatalar.length === 0, [...A.hatalar, ...Bc.hatalar].slice(0, 3));
-  await A.ctx.close(); await Bc.ctx.close(); }
+  T('R1 [altyapı] sayfa hatası yok', A.hatalar.length === 0, A.hatalar.slice(0, 3));
+  await A.ctx.close(); }
 
 // ===================================================================== R2 / R3 yetki matrisi ve kurtarma kilidi =====================================================================
 { const B = D.bulutKur(); const A = await D.cihazAc(B, 'Y', 12); await D.yerles(B); const mi = motorIstek(A.page); await gozlemKur(A.page);
@@ -130,7 +130,7 @@ const D = await duzenekKur(ROOT);
   const html = await A.page.evaluate(() => document.getElementById('dk-izleme-sonuc').innerHTML);
   const bek = [['tekrarlanan kimlik', /cariler: aynı kimlik \(9001\)/], ['sayısal olmayan tutar', /"bakiye" alanı sayı değil/], ['var olmayan cariye bağlı hareket', /hareket #7102: carisi \(8888\) yok/], ['var olmayan cariye bağlı satış', /satış #7203: carisi \(9999\) yok/],
     ['eşleşmeyen tahsilat çeki', /çek #7001 \(120\) tahsilat\/ödeme ya da satış çeki ama eşleşen çekli hareket yok/], ['taksit uyuşmazlığı', /"Taksit" tahsilatları 55/], ['eski ödeme alanı', /1 satış eski ödeme alanıyla/], ['kur bilgisi eksik dövizli satış', /1 dövizli satışta kur bilgisi/],
-    ['bulut belge boyutu', /satis bulut belgesi \d+ KB \(sınır 1 MB/], ['uyarılar "İncelenmeli"', /İncelenmeli/], ['USD cari izlenmiyor', /İzlenmeyen \(USD\) cariler[\s\S]*İZLENMİYOR/],
+    ['uyarılar "İncelenmeli"', /İncelenmeli/], ['USD cari izlenmiyor', /İzlenmeyen \(USD\) cariler[\s\S]*İZLENMİYOR/],
     ['nakit iade bilinen kısıt', /Nakit iade ekstre gösterimi \(bilinen uygulama kısıtı\)[\s\S]*Bu cihazda: 1 cari, 1 hareket/], ['K8 kesin neden iddiası yok', /Ürün kartından tedarikçi borcu \(bilinen uygulama kısıtı\)[\s\S]*kesin neden bu kontrolle belirlenemez/],
     ['tedarikçi devri listesi', /Devri en yüksek 10 tedarikçi \/ fason[\s\S]*Ted <img/]];
   for (const [ad, re] of bek) T(`R5/R4 [uyarı] ${ad}`, re.test(t), (t || '').slice(0, 1500));

@@ -223,35 +223,29 @@ const e11 = await ev(async () => { Y.kur(); db.cariler[0].bakiye = 20000; db.sat
 T('E11 satırsız (yalnız taksitli) satış eskisi gibi iptal edilir: bakiye 20.000 → −10.000, stok değişmez (test 09 Y22 ile aynı davranış)', e11.r.iptal && e11.bakiye === -10000 && e11.urunAyni, e11);
 // ===== Kalıcı kayıt (save) başarısızlığı — Ders 48 son güvenlik sözleşmesi (RED: onay bekleyen hedef davranış) =====
 // Hedef: localStorage yazılamazsa iptal BAŞARILI SAYILMAZ: başarı mesajı yok, bellek eski hâline döner, bellek = localStorage = IndexedDB,
-// iptal edilmiş veri buluta GİTMEZ (bulut yazımı sahte canliRef ile yakalanır; gerçek ağ yok), yer açılınca tekrar denenebilir.
+// yer açılınca tekrar denenebilir. (v209: eski senkronun anında gönderimi kaldırıldı; Bulut 2 değişikliği yalnız başarılı save() içinde yakalar.)
 const kf = await ev(async ([COK, ODE]) => { Y.kur(); Y.satis('s-32', COK, { odemeler: ODE }); await new Promise(r => setTimeout(r, 1000));
   const gor = (d) => JSON.stringify({ s: d.satislar.map(x => [x.id, !!x.iptal]), u: d.urunler.map(u => (u.renkler || []).map(r => r.loklar)), c: d.cariler.map(c => c.bakiye), h: d.hesaplar.map(h => h.bakiye), ck: d.cekler.length, hr: d.hareketler.length });
   const once = gor(db);
   const damga = () => JSON.stringify({ m: [db.satislar, db.urunler, db.cariler, db.hesaplar, db.cekler, db.hareketler].map(L => L.map(r => [r.id, r._m])), seq: db.seq, tomb: db._tomb || null, ayarM: db._ayarM || null });
   const damgaOnce = damga();
-  const bulut = [], say = { hemen: 0 }; const eskiRef = window.canliRef, eskiHemen = window.canliYazHemen;
-  window.canliRef = (domen) => ({ set: (data) => { bulut.push({ domen, iptal: JSON.stringify(data).includes('"iptal":true') }); return Promise.resolve(); } });
-  window.canliYazHemen = function () { say.hemen++; return eskiHemen.apply(this, arguments); };
-  const eskiRol = window.canliRol; window.canliRol = () => 'admin'; canliAcik = true;
-  /* pozitif kontrol: sahte bulut yazımı gerçekten yakalanıyor mu? (demo veri işareti kapalı; save() başarılı yolda buluta yazmaz → doğrudan canliYazHemen) */ db.ornek = false; await eskiHemen(['satis', 'stok']); await new Promise(r => setTimeout(r, 100)); const kontrolYakalandi = bulut.length; bulut.length = 0;
+  db.ornek = false;
   const orj = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === KEY) throw new DOMException('kota', 'QuotaExceededError'); return orj.apply(this, arguments); };
   let r; try { r = await Y.iptal('s-32'); } finally { Storage.prototype.setItem = orj; }
   const bellek = gor(db), damgaGeri = damga();
   const snapTabani = ['satislar', 'urunler', 'cariler', 'hesaplar', 'cekler', 'hareketler'].every(L => db[L].every(r => _mSnap[L][r.id] === JSON.stringify(r, _mReplacer)) && Object.keys(_mSnap[L]).length === db[L].filter(r => r && r.id != null).length);
-  await new Promise(r => setTimeout(r, 1600)); const bulutZamanlayici = bulut.slice();
-  canliAcik = false; window.canliRef = eskiRef; window.canliYazHemen = eskiHemen; window.canliRol = eskiRol;
+  await new Promise(r => setTimeout(r, 1600));
   const ls = gor(JSON.parse(localStorage.getItem(KEY))), idb = gor(JSON.parse(await idbOku()));
   /* başka bir NORMAL kayıt (yer açıldı): iptal edilmiş satış yanlışlıkla yazılmamalı; yanlış damga / mezar taşı oluşmamalı */
   const normalOk = save(); const lsNormal = gor(JSON.parse(localStorage.getItem(KEY))), damgaNormal = damga();
   const hrOnce = db.hareketler.length; const r2 = await Y.iptal('s-32'); const r3 = await Y.iptal('s-32');
-  return { r, once, bellek, ls, idb, bulut, bulutZamanlayici, kontrolYakalandi, hemen: say.hemen, damgaOnce, damgaGeri, damgaNormal, snapTabani, normalOk, lsNormal, r2, r3,
+  return { r, once, bellek, ls, idb, damgaOnce, damgaGeri, damgaNormal, snapTabani, normalOk, lsNormal, r2, r3,
     iptalHr: db.hareketler.length - hrOnce, cek: db.cekler.length, cekPort: db.cekler.filter(c => c.durum === 'portfoyde').length, sonIptal: !!db.satislar.find(x => x.id === 's-32').iptal, siyah: Y.lok(9701, 0) }; }, [COK, ODE]);
 T('E12a kalıcı kayıt başarısızsa başarı mesajı gösterilmez; kayıt hatası bildirilir', kf.r && !/iptal edildi ✓/.test(kf.r.toast) && /kay[ıi]t|depola/i.test(kf.r.toast), kf.r);
 T('E12b kalıcı kayıt başarısızsa bellek iptal öncesi hâline döner (satış iptal değil; stok/cari/kasa/çek/hareket aynı)', kf.bellek === kf.once, { once: kf.once, bellek: kf.bellek });
 T('E12c bellek, localStorage ve IndexedDB aynı (iptal edilmemiş) durumda kalır', kf.bellek === kf.ls && kf.ls === kf.idb && kf.idb === kf.once, { bellek: kf.bellek, ls: kf.ls, idb: kf.idb });
-T('E12d başarısız işlem için iptal edilmiş veri buluta gönderilmez ve anında senkron (canliYazHemen) başlatılmaz', kf.kontrolYakalandi > 0 && kf.hemen === 0 && !kf.bulut.some(b => b.iptal), { kontrol: kf.kontrolYakalandi, hemen: kf.hemen, bulut: kf.bulut });
 T('E12e yer açılınca iptal tekrar denenebilir ve bir kez uygulanır (Siyah 10)', kf.r2 && kf.r2.iptal && /iptal edildi ✓/.test(kf.r2.toast) && kf.sonIptal && kf.siyah === 10, { r2: kf.r2, siyah: kf.siyah });
-T('E12f save() zamanlayıcıları GERÇEKTEN çalıştı (1,6 sn): bulut zamanlayıcısı yazdı ama yalnız eski (iptal edilmemiş) veriyi; IndexedDB eski', kf.bulutZamanlayici.length > 0 && !kf.bulutZamanlayici.some(b => b.iptal) && kf.idb === kf.once, { bulut: kf.bulutZamanlayici, idbEski: kf.idb === kf.once });
+T('E12f save() zamanlayıcıları GERÇEKTEN çalıştı (1,6 sn): IndexedDB yalnız eski (iptal edilmemiş) veriyi tutar', kf.idb === kf.once, { idbEski: kf.idb === kf.once });
 T('E12g geri alma sonrası değişiklik damgaları (_m), sayaç, mezar taşları ve ayar damgaları iptal öncesiyle birebir aynı', kf.damgaGeri === kf.damgaOnce, { once: kf.damgaOnce.slice(0, 200), geri: kf.damgaGeri.slice(0, 200) });
 T('E12h _mSnapInit: değişiklik tabanı geri alınmış veriye yeniden kuruldu (her kayıt için birebir, fazladan/eksik kayıt yok)', kf.snapTabani === true, kf.snapTabani);
 T('E12i sonraki NORMAL kayıt iptal edilmiş satışı yazmaz; yanlış damga / mezar taşı (silinmiş hareket/çek) oluşmaz', kf.normalOk === true && kf.lsNormal === kf.once && kf.damgaNormal === kf.damgaOnce, { normalOk: kf.normalOk, ls: kf.lsNormal === kf.once, damga: kf.damgaNormal === kf.damgaOnce });
@@ -279,15 +273,11 @@ const TABAN = {
   kirikStokUygula: 'f06e13d1da9f1767',
   defoUygula: '08930395b2c8a7f8',
   revertSatis: '1be85dd420636592',
-  satisGeriAl: '09c4da268ab54bc6',
+  satisGeriAl: '7ca725e9b5614f4b' /* v209: boş anında-bulut çağrısı çıkarıldı */,
   transferStokUygula: '06fd6711ac3da230',
   lokStokRenk: 'fd2ae5ad65c2edc8',
   _isEmriStoklaCommit: '14863def812dc9af',
-  portalOnay: '615ba0d5faeba870',
-  canliDomenUygula: '28cfaa0ea2260cea',
-  _recMerge: '7fb79bbce540700e',
-  _sbAl: 'db73110a61d221b3',
-  _kumulatifBirlestir: 'b844992000bd5e8e',
+  portalOnay: '72706d1003534416' /* v209: boş anında-bulut çağrısı çıkarıldı */,
   kasaHareket: 'a1cd577175e87b48',
   satisKilitliCek: '35bd950dd68909bc',
 };
@@ -298,7 +288,6 @@ const yan = await ev2(async () => { Y.kur(); const sonuc = {};
   db.satislar.push(s); applySatis(s); sonuc.satis = [Y.lok(9702, 0), db.cariler[0].bakiye];
   formSatis(null, 's-n'); sepet[0].renkler[0].mik = 5; sepet[0].mik = 5; kaydetSatis(); sonuc.duzenle = [Y.lok(9702, 0), db.satislar[0].kalemler[0].mik, db.cariler[0].bakiye];
   transferStokUygula([{ uid: 9702, renk: 'Kırmızı', adet: 2 }], 'L-ana', -1); transferStokUygula([{ uid: 9702, renk: 'Kırmızı', adet: 2 }], 'L-depo', 1); sonuc.transfer = [Y.lok(9702, 0), Y.lok(9702, 0, 'L-depo')];
-  sonuc.senkron = _recMerge([{ id: 1, _m: 5, a: 'y' }], [{ id: 1, _m: 3, a: 'b' }, { id: 2, _m: 1 }], { 2: 9 }).map(r => r.id + ':' + r.a).join();
   kasaHareket('h-32', 'in', 50, 'Test', 'x', null, 'L-ana'); sonuc.finans = [db.hesaplar[0].bakiye, db.hareketler.length];
   return sonuc; });
 T('T39 normal satış oluşturma değişmez (applySatis: stok 10→7, bakiye 60) + parmak izi', yan.satis && JSON.stringify(yan.satis) === '[7,60]' && fark(['applySatis', 'stokUygula', 'kirikStokUygula', 'defoUygula']).length === 0, { yan: yan.satis, f: fark(['applySatis', 'stokUygula', 'kirikStokUygula', 'defoUygula']) });
@@ -306,8 +295,6 @@ T('T40 satış düzenleme değişmez (revertSatis + applySatis: 3→5 adet, stok
 T('T41 transfer değişmez (davranış + parmak izi)', yan.transfer && JSON.stringify(yan.transfer) === '[3,2]' && fark(['transferStokUygula', 'lokStokRenk']).length === 0, yan.transfer);
 T('T42 üretim değişmez (_isEmriStoklaCommit parmak izi)', fark(['_isEmriStoklaCommit']).length === 0, null);
 T('T43 portal değişmez (portalOnay parmak izi)', fark(['portalOnay']).length === 0, null);
-/* Ders 49: save ve canliYazHemen kurtarma kapısıyla (R2.2b.4) bilinçli değişti → parmak izi listesinden çıkarıldı; davranışları test 33'te. */
-T('T44 senkron değişmez (_recMerge davranışı + canliDomenUygula/_sbAl/_kumulatifBirlestir parmak izi)', yan.senkron === '1:y' && fark(['canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir']).length === 0, { s: yan.senkron, f: fark(['canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir']) });
 T('T45 finansın normal akışı değişmez (kasaHareket davranışı + parmak izi)', yan.finans && yan.finans[0] === 1050 && yan.finans[1] === 1 && fark(['kasaHareket', 'satisKilitliCek']).length === 0, yan.finans);
 T('T45b motor değişmez; index.html motor kopyası içermez; renkCoz tek çağrı noktası', !/function renkCoz\b|function globalRidTara\b/.test(html) && (html.match(/renkCoz\(/g) || []).length === 1, null);
 await S2.ctx.close();

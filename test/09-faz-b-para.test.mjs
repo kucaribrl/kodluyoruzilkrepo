@@ -92,11 +92,6 @@ await wait(200);
 const rap = await ev(() => { try { const R = (typeof rapVeri === 'function') ? rapVeri() : {}; const h = rapStok(R); const bek = db.urunler.reduce((a, u) => a + (+u.stok || 0) * urunAlisTL(u) * (u.birim === 'seri' ? (+u.seri || 1) : 1), 0); return { h, bek, tl: TL(bek) }; } catch (e) { return { h: 'ERR ' + e.message }; } });
 T('Y25: stok maliyet değeri dövizli ürünü kura çevirerek toplar (Dolar Ürün 100×$10×40 dahil)', rap.bek >= 40000 && typeof rap.h === 'string' && rap.h.includes(rap.tl), { bek: rap.bek, tl: rap.tl });
 
-// ---- Y8: ayar alan bazlı birleştirme ----
-const y8 = await ev(() => { db.kurUSD = 41; save(); const m1 = (db._ayarM || {}).kurUSD || 0; canliDomenUygula('ayar', { kurUSD: 99, _ayarM: { kurUSD: m1 - 5000 } }); const a = db.kurUSD; canliDomenUygula('ayar', { kurUSD: 77, _ayarM: { kurUSD: m1 + 5000 } }); const b = db.kurUSD; return { m1, a, b }; });
-T('Y8: bayat bulut değeri yereli EZMEZ (41 kalır), yeni değer alınır (77)', y8.m1 > 0 && y8.a === 41 && y8.b === 77, y8);
-await ev(() => { db.kurUSD = 40; save(); });
-
 // ---- kasa transfer çift sayım ----
 await ev(() => { const h0 = db.hesaplar[0].id; kasaHareket(h0, 'in', 5000, 'Gelir', 'test'); kasaHareket(h0, 'out', 3000, 'Transfer', '→ Banka'); kasaHareket(7001, 'in', 3000, 'Transfer', '← Kasa'); save(); go('kasa'); });
 await wait(250);

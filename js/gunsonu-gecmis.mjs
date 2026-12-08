@@ -1,6 +1,6 @@
 /* IQ Basics — v202 GÜN SONU GEÇMİŞİ (saf mantık + Firestore işlemleri).
    Güvenilir kayıt sunucudadır: isletme/{iid}/gunSonuGuncel/{gün_mağaza} (güncel hal) + gunSonuGecmis/{gün_mağaza~sıra} (yalnız eklenebilir sürümler).
-   İkisi TEK işlemde (transaction) yazılır; firestore.rules (v202 bloğu) kimliği, sunucu zamanını, sırayı, zinciri, değişmez alanları (beklenen /
+   İkisi TEK işlemde (transaction) yazılır; firestore.v2.rules (v202 bloğu) kimliği, sunucu zamanını, sırayı, zinciri, değişmez alanları (beklenen /
    kur / kur zamanı) ve farkı yeniden doğrular. Bu dosya kuralların yerine geçmez: yalnız aynı kuralı önceden uygular ki kullanıcı reddi baştan görsün.
    Gün = İstanbul (UTC+3, yaz saati yok) gece yarısının milisaniyesi. Stok / cari / kasa / satış / çek verisine DOKUNMAZ. */
 export const MOTOR_SURUM = 1;

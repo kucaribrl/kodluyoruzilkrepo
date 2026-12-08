@@ -13,21 +13,23 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 ## Kendiliğinden yapma (kullanıcı açıkça isterse yapılır)
 - Canlı yayın: yayın dalı `claude/textile-wholesale-app-4zqrky`, `main`; PR açma / birleştirme (Git güvenlik hook'u da engeller).
 - Canlı Firestore verisine yazma / silme / toplu güncelleme / geri yükleme; `enAzSurum` değişikliği.
-- `firestore.rules` / `firestore.v2.rules` / `storage.rules` yayınlama: kullanıcı Firebase Console'da yapar. Değişikliği hazırla, hangi dosyanın
-  hangi projeye yükleneceğini söyle (staging = `firestore.v2.rules`; canlıda hangisinin yayında olduğunu kullanıcıyla doğrula).
+- `firestore.v2.rules` / `storage.rules` / `functions` yayınlama: kullanıcı Console ya da Cloud Shell'den yapar. Değişikliği hazırla, hangi dosyanın
+  hangi projeye yükleneceğini söyle (v209'dan beri tek Firestore kural dosyası `firestore.v2.rules`; eski `firestore.rules` silindi).
 - Staging işlemleri (staging verisi, staging kuralları, staging deploy): KAPALI.
 
 ## Mimari (kısa)
 - Tek sayfa PWA: tüm kod `index.html` içinde (HTML+CSS+JS, framework/derleme yok).
   `sw.js` önbellek/çevrimdışı, `qrcode.js` yerel kütüphane, `js/*.mjs` modüller, Firebase SDK CDN'den.
-- Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.rules` (eski) / `firestore.v2.rules` (Bulut 2) / `storage.rules`.
+- Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.v2.rules` / `storage.rules` (+ `functions/`).
 - `yazici-agent/`, `wa-agent/` (Node.js, Windows): buluttaki `yazdirma` ve `wa_kuyruk` kuyruklarını dinler. `sessiz-yazici/`: sessiz baskı betiği.
 - Yayın: GitHub Pages (yayın dalı). Çalışma dalına push yalnız GitHub testlerini çalıştırır.
 
 ## Veri modeli
 - Tüm veri tek `db` nesnesi → localStorage (`KEY`) + IndexedDB yedeği. `save()` ile yazılır.
-- Bulut senkronu: `CANLI_DOMEN` (domain başına TEK Firestore belgesi: stok/cari/kasa/satis/cek/uretim/ayar/yonetim). Yeni bir liste ekliyorsan
-  ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; sayaç gibi toplanan alanlar `KUMULATIF` (üç yönlü birleşim, K5).
+- Bulut senkronu (v208'den beri YALNIZ Bulut 2, `js/bulut2/*`): her kayıt ayrı belge, her değişiklik `save()` içinde işlem olarak yakalanır (`_b2Yakala`).
+  Eski 8 belgeli senkron (`isletme/{iid}/veri/*`) ve birleştirme kodu (v209) tamamen kaldırıldı; kurallarda `veri/*` yolu yok. `CANLI_DOMEN` / `MERGE_LISTELER`
+  Bulut 2'nin alan listesidir (`_b2Alanlar`) — yeni listeyi ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; toplanan sayaç alanları (bakiye/stok)
+  `js/bulut2/cekirdek.mjs` `OZET_ALAN` / `STOK_LISTE`.
 - Kayıtlar `_m` damgası taşır; silinenler `_tomb` ile izlenir. Kayıt fiziksel silinmez: iptal = `iptal:true` (çizili kalır).
 - Para: `kalem.fiyat` HER ZAMAN TL; satışın `tutar`/`odenen`/`tasima`/`ekstralar` alanları satışın para biriminde (`s.pb`); çevirme `satisDiv(s)`.
   Ürün fiyatı `urunSatisTL(u)` / `urunAlisTL(u)`. Seri üründe `u.alis`/`u.satis` PARÇA başıdır, `birimAdet(u)` seri adedi.
@@ -63,9 +65,9 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Parola / erişim anahtarını hiçbir belgeye yazma. Kullanıcının e-posta/telefon bilgisini dış servislere gönderme.
 
 ## Bilinen riskler (dokunurken dikkat)
-- v202 gün sonu kuralları HİÇBİR ortamda yayınlı değil (blok iki kural dosyasında aynı). v202 canlıya alınmadan ÖNCE canlıda yayındaki kural dosyasının v202 hâli yayınlanmalı;
-  yoksa bulut kullanan cihazlarda gün sonu kaydı taslakta bekler (veri kaybolmaz ama kesinleşmez).
-- Firestore belge sınırı 1 MB: `satis`/`kasa` belgeleri büyüyor.
+- v202 gün sonu kural bloğu yalnız `firestore.v2.rules`'ta: kural dosyası yayınlanırken bu blok eksik kalırsa bulut kullanan cihazlarda gün sonu kaydı
+  taslakta bekler (veri kaybolmaz ama kesinleşmez).
+- Bulut 2 kaydı başına 1 MB: gömülü (base64) fotoğraflı kayıt bekletilir, fotoğraf Storage'a taşınınca gönderilir.
+- `aktifLok` hâlâ `CANLI_DOMEN.ayar` içinde (Bulut 2 ayar alanı olarak yazılıyor, okunurken yok sayılıyor: aktif lokasyon cihaza özel `iq_aktifLok`).
 - localStorage kotası: fotoğraflar Cloudinary yoksa base64 olarak içeride.
-- `aktifLok` hâlâ `CANLI_DOMEN.ayar` içinde (yazılıyor, okunurken yok sayılıyor).
 - Eski testler (01–06) sabit port kullanıyor: çalıştırıcı onları kendi aralarında sıralı çalıştırır.

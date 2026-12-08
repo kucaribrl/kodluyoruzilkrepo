@@ -40,7 +40,7 @@ await page.addScriptTag({ content: `
 const ev = (fn, a) => page.evaluate(fn, a);
 const RIDV = /^r_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-T('altyapı: canlı senkron kapalı', await ev(() => canliAcik === false));
+T('altyapı: canlı senkron kapalı', await ev(() => _b2 === null));
 
 // ---- Global rid bütünlüğü (gerçek formUrun / kaydetUrun) ----
 const t1 = await ev(() => { RB.kur([RB.urun(9701, [{ ad: 'Siyah', barkod: '1', rid: 'r_ayni', loklar: { 'L-ana': 1 } }, { ad: 'Beyaz', barkod: '2', rid: 'r_ayni', loklar: { 'L-ana': 2 } }])]);
@@ -74,7 +74,7 @@ T('T7 / T25 çoğaltma (gerçek cogaltUrun → kaydetUrun) kopyada iki renge de 
 const t8 = await ev(() => { RB.kur([RB.urun(9710, [{ ad: 'Siyah', barkod: '1', rid: 'r_benim', loklar: { 'L-ana': 2 } }]), RB.urun(9711, [{ ad: 'Gri', barkod: '5', rid: 'r_diger', loklar: {} }])]);
   formUrun(9710);                                                                   // kart açık
   const bulut = JSON.parse(JSON.stringify(urun(9711))); bulut.renkler.push({ ad: 'Mor', barkod: '7', rid: 'r_benim', loklar: {} }); bulut._m = Date.now() + 1000;
-  canliDomenUygula('stok', { urunler: db.urunler.map(u => u.id === 9711 ? bulut : u) });   // başka cihaz 9711'e aynı rid'li renk ekledi
+  db.urunler = db.urunler.map(u => u.id === 9711 ? bulut : u); stokProjYukle();   // başka cihaz 9711'e aynı rid'li renk ekledi
   const once = RB.durum(); $('u-ad').value = 'Değişmemeli'; $('toast').textContent = ''; kaydetUrun(9710); return { m: $('toast').textContent, ayni: RB.durum() === once }; });
 T('T8 kart açıkken başka üründe oluşan çakışma kayıt anında GÜNCEL veriden tespit edilir → reddedilir', t8.ayni && /kimli/i.test(t8.m), t8);
 

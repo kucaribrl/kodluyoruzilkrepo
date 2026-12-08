@@ -154,7 +154,7 @@ T('T29 zincir db/Firebase/ağ/DOM/depo erişimi olmadan çalışır (erişim tuz
 // ---- Ders 39–41 ve ürün kartı ----
 const t30 = await page.evaluate(() => { const v = { urunler: [{ id: 1, ad: 'X', kod: 'K', renkler: [{ ad: 'Siyah', barkod: '1' }] }] };
   return { f: ['renkKimlikDenetle', 'renkGecisHazirlikDenetle', 'renkKimlikDenetimEkrani', 'renkGecisHazirlikEkrani', 'kaydetUrun', 'formUrun', 'cogaltUrun', 'yeniRid'].every(n => typeof window[n] === 'function'),
-    den: renkKimlikDenetle(v).ozet.kimliksiz === 1, gec: renkGecisHazirlikDenetle(v).ozet.ADAY === 1, rid: /^r_[0-9a-f]{8}-/.test(yeniRid() || ''), senk: canliAcik === false }; });
+    den: renkKimlikDenetle(v).ozet.kimliksiz === 1, gec: renkGecisHazirlikDenetle(v).ozet.ADAY === 1, rid: /^r_[0-9a-f]{8}-/.test(yeniRid() || ''), senk: _b2 === null }; });
 T('T30 Ders 39–41 fonksiyonları ve ürün kartı fonksiyonları yerinde ve çalışıyor (tam regresyon test 22–26 ile)', t30.f && t30.den && t30.gec && t30.rid && t30.senk, t30);
 
 T('altyapı: dış istek tamamlanmadı (Firebase dahil)', !dis.some(h => /firestore|firebaseio|identitytoolkit|securetoken/.test(h)), dis);

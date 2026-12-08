@@ -207,10 +207,10 @@ const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.rea
 const N = (html.match(/APP_SURUM = '2026\.07\.24-(\d+)'/) || [])[1], C = (sw.match(/const CACHE = 'iqbasics-v(\d+)'/) || [])[1];
 T('D1 sürüm ve önbellek aynı numara; gün sonu motoru İSTEĞE BAĞLI önbellek listesinde (kritik liste yalnız renk motoru — test 30 / 36)', N && N === C && /const ISTEGE_BAGLI = \[[^\]]*'\.\/js\/gunsonu-gecmis\.mjs'/.test(sw) && !/const KRITIK = \[[^\]]*gunsonu/.test(sw), { N, C });
 const blok = f => { const s = fs.readFileSync(path.join(ROOT, f), 'utf8'); const i = s.indexOf('// >>> v202 GÜN SONU'), j = s.indexOf('// <<< v202 GÜN SONU'); return i > 0 && j > i ? s.slice(i, j) : ''; };
-const b1 = blok('firestore.rules'), b2 = blok('firestore.v2.rules');
-T('D2 gün sonu kural bloğu iki kural dosyasında BİREBİR aynı; temel korumalar yerinde (geçmiş güncellenemez / silinemez, güncel kayıt silinemez, sunucu zamanı, atomik bağ, sıra, kimlik)',
-  b1.length > 3000 && b1 === b2 && /match \/isletme\/\{iid\}\/gunSonuGecmis\/\{id\} \{[\s\S]*?allow update, delete: if false;/.test(b1) && /gunSonuGuncel\/\{a\} \{[\s\S]*?allow delete: if false;/.test(b1)
-    && /d\.z == request\.time/.test(b1) && /getAfter\(/.test(b1) && /d\.kul == request\.auth\.uid/.test(b1) && /request\.resource\.data\.rev == resource\.data\.rev \+ 1/.test(b1) && /d\.kulAd == gsKulAd\(\)/.test(b1), { b1: b1.length, b2: b2.length });
+const b1 = blok('firestore.v2.rules'); /* v209: eski firestore.rules kaldırıldı — tek kural dosyası */
+T('D2 gün sonu kural bloğu kural dosyasında (firestore.v2.rules) yerinde; eski firestore.rules yok; temel korumalar yerinde (geçmiş güncellenemez / silinemez, güncel kayıt silinemez, sunucu zamanı, atomik bağ, sıra, kimlik)',
+  b1.length > 3000 && !fs.existsSync(path.join(ROOT, 'firestore.rules')) && /match \/isletme\/\{iid\}\/gunSonuGecmis\/\{id\} \{[\s\S]*?allow update, delete: if false;/.test(b1) && /gunSonuGuncel\/\{a\} \{[\s\S]*?allow delete: if false;/.test(b1)
+    && /d\.z == request\.time/.test(b1) && /getAfter\(/.test(b1) && /d\.kul == request\.auth\.uid/.test(b1) && /request\.resource\.data\.rev == resource\.data\.rev \+ 1/.test(b1) && /d\.kulAd == gsKulAd\(\)/.test(b1), { b1: b1.length });
 
 // ===== E =====
 T('E1 bütün gün sonu işlemlerinden sonra ürün / stok, cari, kasa hesapları, kasa hareketleri, satış, çek, POS DEĞİŞMEDİ', (await defter()) === D0);

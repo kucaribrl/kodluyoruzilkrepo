@@ -187,15 +187,14 @@ const mS = await ev(() => { const r = []; const o = [db.kurDamgaUSD, db.kurDamga
 e = await mEkran();
 T('M5 damga SİLİNDİ / boş / bozuk (yalnız sayı, zamansız, değersiz, başka değer) → hep BİLİNMİYOR (0); euro damgası etkilenmedi; ekranda dolar "zamanı bilinmiyor" + uyarı',
   mS.r.every(x => x === 0) && mS.eurDokunulmadi && /zamanı bilinmiyor/.test(e.kurUSD) && !/bilinmiyor/.test(e.kurEUR) && /Dolar/.test(e.uyariMetni) && !/Euro/.test(e.uyariMetni), { mS, e });
-/* eşzamanlı iki cihaz, buluttan gelen ayar belgesi (gerçek birleşim fonksiyonu canliDomenUygula: alan başına en yeni damga kazanır) */
-const mC = await ev(() => { const s = Date.now(), o = []; db._ayarM = db._ayarM || {};
-  db.kurUSD = 43; db.kurDamgaUSD = { v: 43, t: s - 60000 }; db._ayarM.kurUSD = db._ayarM.kurDamgaUSD = s - 60000;
-  /* öbür cihaz 44 yazdı; değer alanı daha yeni geldi ama damga alanı bu cihazdakinden ESKİ damgalı (yazımlar karıştı) */
-  canliDomenUygula('ayar', { kurUSD: 44, kurDamgaUSD: { v: 44, t: s - 30000 }, _ayarM: { kurUSD: s - 30000, kurDamgaUSD: s - 90000 } }); o.push([db.kurUSD, kurZamani('USD')]);
-  /* öbür cihaz 45'i tutarlı yazdı (değer ve damga birlikte, ikisi de daha yeni) */
-  canliDomenUygula('ayar', { kurUSD: 45, kurDamgaUSD: { v: 45, t: s - 10000 }, _ayarM: { kurUSD: s - 10000, kurDamgaUSD: s - 10000 } }); o.push([db.kurUSD, kurZamani('USD'), s - 10000]);
-  /* eski sürüm cihazın belgesi: damga alanı hiç yok, kur 41 daha yeni */
-  canliDomenUygula('ayar', { kurUSD: 41, kurTarih: s, _ayarM: { kurUSD: s, kurTarih: s } }); o.push([db.kurUSD, kurZamani('USD')]); return o; });
+/* iki cihazın yazımı karışırsa (değer bir cihazdan, damga ötekinden) — v209: bulut birleşimi yerine sonuç durumu doğrudan kurulur */
+const mC = await ev(() => { const s = Date.now(), o = [];
+  /* değer 44 geldi ama damga hâlâ 43'e ait (yazımlar karıştı) */
+  db.kurUSD = 44; db.kurDamgaUSD = { v: 43, t: s - 60000 }; o.push([db.kurUSD, kurZamani('USD')]);
+  /* 45 tutarlı yazıldı (değer ve damga birlikte) */
+  db.kurUSD = 45; db.kurDamgaUSD = { v: 45, t: s - 10000 }; o.push([db.kurUSD, kurZamani('USD'), s - 10000]);
+  /* eski sürüm cihaz yalnız kuru yazdı (41), damga 45'te kaldı */
+  db.kurUSD = 41; db.kurTarih = s; o.push([db.kurUSD, kurZamani('USD')]); return o; });
 T('M6 iki cihazın yazımı karıştı (değer 44, damga 43\'e ait) → BİLİNMİYOR; tutarlı yazım (45 + damgası) → o damga; ardından eski sürüm belgesi (41, damgasız) → BİLİNMİYOR',
   mC[0][0] === 44 && mC[0][1] === 0 && mC[1][0] === 45 && mC[1][1] === mC[1][2] && mC[2][0] === 41 && mC[2][1] === 0, mC);
 const mY = await ev(() => { formKur(); $('k-usd').value = '44.25'; $('k-eur').value = ''; kaydetKur(); return { u: db.kurUSD, d: db.kurDamgaUSD, t: db.kurTarih }; }); await ev(() => { try { closeM(); } catch (e) {} });

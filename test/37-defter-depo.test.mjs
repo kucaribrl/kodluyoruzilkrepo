@@ -131,7 +131,7 @@ const HAZIRLA = async (page) => page.evaluate(async (buyukKaynak) => {
       const v = await ac('iqbasics'); const kv = await new Promise((ok) => { const tx = v.transaction('kv', 'readonly'), s = tx.objectStore('kv'), k = s.getAllKeys(), d = s.getAll(); tx.oncomplete = () => ok(JSON.stringify([k.result, d.result])); }); v.close();
       return { ls, kv, db: JSON.stringify(db), say: { ...window.__say } }; },
   };
-  if (!window.__say) { window.__say = { save: 0, canliYaz: 0, canliYazHemen: 0, idbYaz: 0 }; for (const f of Object.keys(window.__say)) { const o = window[f]; window[f] = function (...a) { window.__say[f]++; return o.apply(this, a); }; } }
+  if (!window.__say) { window.__say = { save: 0, idbYaz: 0 }; for (const f of Object.keys(window.__say)) { const o = window[f]; window[f] = function (...a) { window.__say[f]++; return o.apply(this, a); }; } }
 }, buyuk.toString());
 const ev = (page, fn, arg) => page.evaluate(fn, arg);
 const B = D.bulutKur(); const A = await D.cihazAc(B, 'A', 11); await D.yerles(B); await HAZIRLA(A.page);

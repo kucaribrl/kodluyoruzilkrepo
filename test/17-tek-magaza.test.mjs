@@ -58,7 +58,7 @@ const car2 = await ev(() => $('app').textContent);
 T('TM8: açınca karşılaştırma satırları ve tüm müşteriler geri gelir', /Mağaza Mağaza/.test(car2) && /Güngören Müşteri/.test(car2), car2.slice(0, 200));
 await ev(() => { lokHepsiToggle(); });
 // 4) seçim cihaza özel: buluttan gelen başka cihazın seçimi bunu değiştirmez; yeniden açılışta korunur
-await ev(() => { db.aktifLok = ANA_LOK; canliDomenUygula('ayar', { aktifLok: ANA_LOK }); });
+await ev(() => { db.aktifLok = ANA_LOK; _b2Uygulandi(); }); /* v209: Bulut 2'nin gelen veri sonrası kancası (aktif lokasyon cihaza özel iq_aktifLok'tan) */
 T('TM9: başka cihazın mağaza seçimi bu cihazı değiştirmez', await ev(() => aktifLok === 'L-mer'));
 await ev(() => { db.aktifLok = ANA_LOK; save(); });
 await page.reload(); await page.waitForFunction(() => typeof db !== 'undefined' && document.getElementById('app')); await wait(400);

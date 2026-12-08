@@ -41,11 +41,11 @@ await ev(() => { db.personelMod = true; setRol('depocu'); });
 T('personel modunda setRol değişmez', await ev(() => db.rol === 'magaza'));
 await ev(() => { db.personelMod = false; setRol('patron', true); });
 T('setRol("patron", zorla): PIN/yönetici yolu çalışır', await ev(() => db.rol === 'patron' && adminMi()));
-T('rolAyar ayrı "yonetim" domeninde, ayar belgesinde değil', await ev(() => CANLI_DOMEN.yonetim && CANLI_DOMEN.yonetim.includes('rolAyar') && !CANLI_DOMEN.ayar.includes('rolAyar') && ROL_OKU.magaza.includes('yonetim') && !ROL_YAZ.magaza.includes('yonetim')));
+T('rolAyar ayrı "yonetim" domeninde, ayar belgesinde değil', await ev(() => CANLI_DOMEN.yonetim && CANLI_DOMEN.yonetim.includes('rolAyar') && !CANLI_DOMEN.ayar.includes('rolAyar') && ROL_OKU.magaza.includes('yonetim')));
 
 // ---- K1: sıfırla mezar taşı üretmez, senkron bayrağı kapanır ----
 await ev(() => { db.urunler.push({ id: 777001, ad: 'Gerçek Ürün', kod: 'GR1', kat: 'X', renkler: [{ ad: 'Siyah', stok: 3 }], stok: 3, fiyat: 10, alis: 5 }); db.cariler.push({ id: 777002, ad: 'Gerçek Cari', tip: 'musteri', bakiye: 0 }); save(); });
-T('otoSenkron: canliBulut=false iken bağlanmaz', await ev(async () => (await otoSenkron()) === false));
+T('otoSenkron: bulut girişi yokken bağlanmaz', await ev(async () => (await otoSenkron()) === false));
 
 // ---- K2: IndexedDB silme ----
 T('idbSil: yazılan kopya silinir', await ev(async () => { db._t = Date.now(); await new Promise(r => { idbYaz(); setTimeout(r, 1000); }); const once = await idbOku(); const s = await idbSil(); const sonra = await idbOku(); return !!once && s === true && sonra === null; }));
