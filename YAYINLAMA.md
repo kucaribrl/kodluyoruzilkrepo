@@ -4,10 +4,11 @@ Bu uygulama tek dosyalık bir web uygulamasıdır (`index.html`). Bulut olmadan 
 kendi cihazında tam çalışır. Aşağıdakiler, **müşteri / çalışan / fasonun kendi
 telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır.
 
-> Güvenlik ilkesi: Senin **cari / çek / kâr / kasa** verilerin buluta **hiç
-> gitmez**, kendi cihazında kalır. Bulutta yalnız katalog, siparişler, müşteriye
-> özel bakiye/geçmiş ve fason iş emirleri bulunur — herkes yalnız **kendi**
-> verisini görür (Firestore kuralları sunucu tarafında zorlar).
+> Güvenlik ilkesi: **Canlı senkron kapalıyken** cari / çek / kasa verilerin
+> yalnız kendi cihazında kalır. **Canlı senkron açıksa** bu veriler
+> `isletme/iqbasics/veri/*` altında buluta gider ve yalnız **onaylı** personel,
+> rolünün izin verdiği kadarını görür (Firestore kuralları sunucuda zorlar).
+> Müşteri ve fason yalnız **kendi** verisini görür.
 
 ---
 
@@ -78,6 +79,10 @@ telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır
 
 ## Sık sorulanlar
 - **Ücret?** Firebase Spark (ücretsiz) + GitHub Pages = 0₺.
-- **Kayıt olan admin olur mu?** Hayır. Kayıtta rol yalnız müşteri/çalışan/fason olabilir,
-  onaysız başlar. Admin yalnız Firestore'dan elle atanır (sadece sen).
+- **Kayıt olan admin olur mu?** Hayır. Kayıtta seçilen rol (müşteri, çalışan, fason, ortak,
+  mağaza, depocu, fason takipçi) yalnız bir **istektir**: hesap onaysız (`onay:false`) başlar
+  ve sen onaylayana kadar **hiçbir veriye erişemez**. "🚫 Erişimi Kapat" erişimi anında keser.
+  Admin yalnız Firestore'dan elle atanır (sadece sen).
+- **Kurallar güncellendi mi?** `firestore.rules` her değiştiğinde Firebase Console →
+  Firestore → Rules'a yapıştırıp **Publish** etmen gerekir; yoksa eski kurallar geçerli kalır.
 - **Müşteri başka müşteriyi görür mü?** Hayır — Firestore kuralları kendi verisine hapseder.
