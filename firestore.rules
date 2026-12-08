@@ -21,10 +21,14 @@ service cloud.firestore {
     function rolu() {
       return get(/databases/$(database)/documents/kullanicilar/$(request.auth.uid)).data.rol;
     }
-    function adminMi() {
-      return sahipMi() || (girisli()
+    // Onaylı mı? Yönetici "Erişimi Kapat" deyince (onay:false) TÜM erişim kesilir.
+    function onayli() {
+      return girisli()
         && exists(/databases/$(database)/documents/kullanicilar/$(request.auth.uid))
-        && rolu() == 'admin');
+        && get(/databases/$(database)/documents/kullanicilar/$(request.auth.uid)).data.onay == true;
+    }
+    function adminMi() {
+      return sahipMi() || (onayli() && rolu() == 'admin');
     }
 
     // KULLANICILAR — kimlik + rol
@@ -33,10 +37,14 @@ service cloud.firestore {
       allow read: if girisli() && (request.auth.uid == uid || adminMi());
       // Kendi kaydını oluşturur; onaysız + admin OLMADAN (kendini yönetici yapamaz).
       // İstisna: işletme sahibi (sahipMi) kendi belgesini admin olarak oluşturabilir.
+      // Kayıtta rol yalnız İSTEKTİR: onay=false başlar, onaylanana kadar hiçbir veriye erişemez
+      // (rolVar/adminMi onayli() ister). Cari bağlantısını yalnız yönetici yapar (cariId 0 olmalı).
       allow create: if (girisli()
         && request.auth.uid == uid
         && request.resource.data.onay == false
-        && request.resource.data.rol in ['musteri','calisan','fason','magaza','depocu','ortak','fasontakip'])
+        && request.resource.data.rol in ['musteri','calisan','fason','magaza','depocu','ortak','fasontakip']
+        && request.resource.data.get('cariId', 0) == 0
+        && request.resource.data.keys().hasOnly(['rol','ad','tel','mail','girisMail','onay','cariId','istenenCari','olusturma']))
         || (sahipMi() && request.auth.uid == uid);
       // Sahip kendi belgesini güncelleyebilir; onay / rol / silme yönetici (sahip dahil)
       allow update, delete: if adminMi() || (sahipMi() && request.auth.uid == uid);
@@ -51,41 +59,51 @@ service cloud.firestore {
     // SİPARİŞLER — giriş yapmış kullanıcı KENDİ adına oluşturur,
     // kendi siparişini okur; yönetici hepsini okur/günceller.
     match /siparisler/{id} {
-      allow create: if girisli() && request.resource.data.uid == request.auth.uid;
+      // Yalnız ONAYLI kullanıcı, kendi adına, 'yeni' durumda ve makul boyutta sipariş açar
+      allow create: if onayli()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.durum == 'yeni'
+        && request.resource.data.magaza == 'iqbasics'
+        && request.resource.data.kalemler is list
+        && request.resource.data.kalemler.size() <= 200;
       allow read:   if girisli() && (resource.data.uid == request.auth.uid || adminMi());
       allow update, delete: if adminMi();
     }
 
     // MÜŞTERİ ÖZEL VERİ (fiyat/bakiye/geçmiş) — yalnız o müşteri + yönetici (Faz 2b)
     match /musteri_veri/{uid} {
-      allow read:  if girisli() && (request.auth.uid == uid || adminMi());
+      allow read:  if (onayli() && request.auth.uid == uid) || adminMi();
       allow write: if adminMi();
     }
 
     // FASON İŞ EMİRLERİ — yalnız o fason (okur+durum günceller) + yönetici (Faz 3)
     match /fason_isemri/{id} {
-      allow read:   if girisli() && (resource.data.fasonUid == request.auth.uid || adminMi());
-      allow update: if girisli() && (resource.data.fasonUid == request.auth.uid || adminMi());
+      allow read:   if (onayli() && resource.data.fasonUid == request.auth.uid) || adminMi();
+      // Fason yalnız DURUM bildirir: ücret/adet/fasonUid/aktif gibi alanlara dokunamaz
+      allow update: if adminMi() || (onayli()
+        && resource.data.fasonUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['durum','teslimAdet','guncelleme'])
+        && request.resource.data.durum in ['yeni','basladi','bitti','teslim']
+        && (!('teslimAdet' in request.resource.data) || (request.resource.data.teslimAdet is number && request.resource.data.teslimAdet >= 0)));
       allow create, delete: if adminMi();
     }
 
     // CANLI ORTAK VERİ — gerçek zamanlı çok cihaz senkron, ALAN + ROL bazlı izin.
     // rolu(): kullanicilar/{uid}.rol  → admin | ortak | magaza | depocu
-    function rolVar(liste){ return sahipMi() || (girisli()
-      && exists(/databases/$(database)/documents/kullanicilar/$(request.auth.uid))
-      && (rolu() in liste)); }
-    match /isletme/{iid}/veri/stok   { allow read, write: if rolVar(['admin','ortak','magaza','depocu','fasontakip']); }
-    match /isletme/{iid}/veri/cari   { allow read, write: if rolVar(['admin','ortak','magaza']); }
-    match /isletme/{iid}/veri/satis  { allow read, write: if rolVar(['admin','ortak','magaza']); }
-    match /isletme/{iid}/veri/kasa   { allow read, write: if rolVar(['admin','ortak']); }
-    match /isletme/{iid}/veri/cek    { allow read, write: if rolVar(['admin','ortak']); }
-    match /isletme/{iid}/veri/uretim { allow read, write: if rolVar(['admin','ortak','fasontakip']); }
+    // Yalnız ONAYLI personel; işletme kimliği sabit (başka iid altında veri açılamaz)
+    function rolVar(liste){ return sahipMi() || (onayli() && (rolu() in liste)); }
+    match /isletme/{iid}/veri/stok   { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza','depocu','fasontakip']); }
+    match /isletme/{iid}/veri/cari   { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza']); }
+    match /isletme/{iid}/veri/satis  { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza']); }
+    match /isletme/{iid}/veri/kasa   { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak']); }
+    match /isletme/{iid}/veri/cek    { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak']); }
+    match /isletme/{iid}/veri/uretim { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','fasontakip']); }
     // ayar: tüm personel okur (firma/kur/ID sayacı); yazma yönetici+ortak (+ satış yapan mağaza — seq için)
     match /isletme/{iid}/veri/ayar   {
-      allow read:  if rolVar(['admin','ortak','magaza','depocu','fasontakip']);
-      allow write: if rolVar(['admin','ortak','magaza','fasontakip']);
+      allow read:  if iid == 'iqbasics' && rolVar(['admin','ortak','magaza','depocu','fasontakip']);
+      allow write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza','fasontakip']);
     }
     // Diğer/yeni alanlar → yalnız yönetici+ortak
-    match /isletme/{iid}/veri/{domen} { allow read, write: if rolVar(['admin','ortak']); }
+    match /isletme/{iid}/veri/{domen} { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak']); }
   }
 }

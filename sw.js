@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v4';
+const CACHE = 'iqbasics-v5';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -48,8 +48,12 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req.url, { cache: 'no-store' }).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+        // Yalnız uygulama sayfasının BAŞARILI yanıtını sakla (404/500 sayfası offline uygulamanın yerine geçmesin)
+        const p = new URL(req.url).pathname;
+        if (res.ok && res.type === 'basic' && (p.endsWith('/') || p.endsWith('/index.html'))) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
+        }
         return res;
       }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
     );
@@ -64,6 +68,6 @@ self.addEventListener('fetch', (e) => {
         caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
       }
       return res;
-    }).catch(() => hit))
+    }).catch(() => hit || Response.error()))
   );
 });
