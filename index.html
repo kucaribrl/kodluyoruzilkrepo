@@ -587,6 +587,10 @@ const ROL_YAZ={admin:_CTUM,ortak:_CTUM,magaza:['stok','cari','satis','ayar'],dep
 // Bilinen rol → kendisi; bilinmeyen/'?' (sahip, kullanicilar belgesi yoksa) → admin (bulut kuralları asıl kapıyı tutar)
 function canliRol(){const r=(bulutKul&&bulutKul.rol);return (r&&ROL_OKU[r])?r:'admin';}
 let canliAcik=false,_canliUnsub=[],_canliGolge={},_canliUygulaniyor=false,_canliYazT=null,_canliUyari=false;
+// Bu bağlantıda sunucudan ilk veri ALINDI mı (alınmadan yazma yok) / bulutta hiç yok mu (personel doldurmaz)
+let _canliAlindi={},_canliYok={};
+// Firestore iç içe 'undefined' kabul etmez (yazma sessizce düşüyordu) → JSON ile temizle
+function fsTemiz(o){return JSON.parse(JSON.stringify(o))}
 function canliIzinHata(e){const c=(e&&e.code)||'';if(c==='permission-denied'&&!_canliUyari){_canliUyari=true;toast('☁️ Senkron İZNİ YOK — Firebase Rules güncel mi + yönetici hesabıyla giriş yaptın mı?');}return c;}
 function canliAl(obj,domen){const o={};CANLI_DOMEN[domen].forEach(k=>{if(obj[k]!==undefined)o[k]=obj[k];});return o;}
 function canliRef(domen){return _fb.collection('isletme').doc(MAGAZA_ID).collection('veri').doc(domen);}
@@ -594,14 +598,15 @@ function canliRef(domen){return _fb.collection('isletme').doc(MAGAZA_ID).collect
 function canliBaslat(sessiz){
   if(canliAcik)return true; if(_asilDb)return false; if(!bulutBaslat())return false;
   try{autoYedek('senkron öncesi')}catch(e){} // buluttan gelen ilk veri yerelin üzerine yazmadan önce güvenlik yedeği
-  canliAcik=true; db.canliBulut=true;
+  canliAcik=true; db.canliBulut=true; _canliAlindi={}; _canliYok={};
   (ROL_OKU[canliRol()]||_CTUM).forEach(domen=>{
     const un=canliRef(domen).onSnapshot(snap=>{
       if(!snap.exists){ // bulutta bu alan henüz yok (ilk kurulum) → sunucu doğruladıysa yerel veriyi yüklemeye izin ver
-        if(!(snap.metadata&&snap.metadata.fromCache)&&_canliGolge[domen]===undefined){
+        if(!(snap.metadata&&snap.metadata.fromCache)&&!_canliAlindi[domen]){_canliAlindi[domen]=true;
           // personel cihazı (yerelde örnek/boş veri) bulutu doldurmaz — bunu yalnız yönetici cihazı yapar
-          if(db.personelMod)_canliGolge[domen]=JSON.stringify(canliAl(db,domen));else{_canliGolge[domen]='{}';canliYaz();}}
+          if(db.personelMod){_canliYok[domen]=true;_canliGolge[domen]=JSON.stringify(canliAl(db,domen));}else{_canliGolge[domen]='{}';canliYaz();}}
         return;}
+      _canliAlindi[domen]=true;_canliYok[domen]=false;
       const d=snap.data(); const uzak=canliAl(d,domen); const js=JSON.stringify(uzak);
       if(js===_canliGolge[domen])return; // kendi yazımızın yankısı → atla
       // 3-yollu birleştirme: henüz gönderilmemiş YEREL değişiklikler (kayıt bazında) korunur, gerisi buluttan gelir
@@ -624,12 +629,12 @@ function canliBaslat(sessiz){
   if(!sessiz)toast('☁️ Canlı senkron açık');
   return true;
 }
-function canliDur(){_canliUnsub.forEach(u=>{try{u()}catch(e){}});_canliUnsub=[];canliAcik=false;db.canliBulut=false;localStorage.setItem(KEY,JSON.stringify(db));}
+function canliDur(){clearTimeout(_canliYazT);_canliYazT=null;_canliUnsub.forEach(u=>{try{u()}catch(e){}});_canliUnsub=[];canliAcik=false;_canliAlindi={};db.canliBulut=false;localStorage.setItem(KEY,JSON.stringify(db));}
 // Bu cihazın verisini buluta gönder (ilk kurulum / ana cihaz)
 async function canliGonder(){
   if(!bulutBaslat())return false;
   for(const domen of Object.keys(CANLI_DOMEN)){
-    const data=canliAl(db,domen); _canliGolge[domen]=JSON.stringify(data);
+    const data=fsTemiz(canliAl(db,domen)); _canliGolge[domen]=JSON.stringify(data); _canliAlindi[domen]=true;
     try{await canliRef(domen).set(data);}catch(e){toast('Yükleme hatası ('+domen+'): '+(e.message||e).slice(0,60));return false;}
   }
   return true;
@@ -656,12 +661,15 @@ function canliBirlestir(Y,G,U){const out={};
 function canliYaz(){
   if(!canliAcik||_canliUygulaniyor)return;
   clearTimeout(_canliYazT);
-  _canliYazT=setTimeout(()=>{
+  _canliYazT=setTimeout(()=>{_canliYazT=null;
+    if(!canliAcik||_asilDb||_canliUygulaniyor)return; // senkron kapandı / portal kopyası aktif → YAZMA
     (ROL_YAZ[canliRol()]||_CTUM).forEach(domen=>{
-      if(_canliGolge[domen]===undefined)return; // bulut verisi henüz gelmedi → eski veriyle ÜZERİNE YAZMA
-      const data=canliAl(db,domen); const js=JSON.stringify(data);
-      if(js!==_canliGolge[domen]){_canliGolge[domen]=js;
-        canliRef(domen).set(data).catch(e=>{console.warn('canlı-yaz',domen,e&&e.code);if(canliIzinHata(e)!=='permission-denied'&&(''+e).includes('longer than'))toast('⚠️ '+domen+' verisi çok büyük (fotoğraflar) — canlı senkron için küçültün');});}
+      if(!_canliAlindi[domen]||_canliGolge[domen]===undefined)return; // bu bağlantıda bulut verisi henüz gelmedi → eski veriyle ÜZERİNE YAZMA
+      if(db.personelMod&&_canliYok[domen])return; // bulutta olmayan alanı personel cihazı (örnek veriyle) doldurmasın
+      const js=JSON.stringify(canliAl(db,domen)); const data=JSON.parse(js);
+      if(js!==_canliGolge[domen]){const onceki=_canliGolge[domen];_canliGolge[domen]=js;
+        let pr;try{pr=canliRef(domen).set(data)}catch(e){_canliGolge[domen]=onceki;console.warn('canlı-yaz',domen,e);return;}
+        pr.catch(e=>{if(_canliGolge[domen]===js)_canliGolge[domen]=onceki;console.warn('canlı-yaz',domen,e&&e.code);if(canliIzinHata(e)!=='permission-denied'&&(''+e).includes('longer than'))toast('⚠️ '+domen+' verisi çok büyük (fotoğraflar) — canlı senkron için küçültün');});}
     });
   },450);
 }
@@ -669,8 +677,9 @@ function canliYaz(){
 // (Eskiden katalog asıl db'nin üzerine yazılıyordu → yönetici cihazında cari/ürün listesi siliniyordu.)
 var _asilDb=null,_portalCanli=false;
 var _PORTAL_ALAN=['portalFav','portalTaslak','stokBildirim'];
-function portalDbAyir(){if(_asilDb)return;_portalCanli=canliAcik;
-  if(canliAcik){_canliUnsub.forEach(u=>{try{u()}catch(e){}});_canliUnsub=[];canliAcik=false;}
+function portalDbAyir(){if(_asilDb)return;_portalCanli=canliAcik;clearTimeout(_canliYazT);_canliYazT=null;
+  try{siparisDinlemeDur()}catch(e){} // portal açıkken gelen sipariş kopyaya düşüp kaybolmasın (kapanınca yeniden dinlenir)
+  if(canliAcik){_canliUnsub.forEach(u=>{try{u()}catch(e){}});_canliUnsub=[];canliAcik=false;_canliAlindi={};}
   _asilDb=db;db=JSON.parse(JSON.stringify(db));}
 function portalDbGeriAl(){if(!_asilDb)return;_PORTAL_ALAN.forEach(k=>{if(db[k]!==undefined)_asilDb[k]=db[k]});
   db=_asilDb;_asilDb=null;bulutMusteriMod=false;save();
@@ -883,7 +892,7 @@ async function bulutKatalogYukle(){if(!bulutBaslat())return false;
 // Müşteri cihazı: siparişi buluta yaz (admin çeker)
 async function bulutSiparisGonder(o){if(!bulutBaslat())return false;
   if(!bulutKul||!bulutKul.uid){toast('Sipariş için giriş yapmalısınız');return false}
-  try{await _fb.collection('siparisler').add({...o,uid:bulutKul.uid,magaza:MAGAZA_ID,durum:'yeni',olusturma:Date.now()});return true;}catch(e){toast('Sipariş gönderilemedi: '+(e.message||e));return false}}
+  try{await _fb.collection('siparisler').add(fsTemiz({...o,uid:bulutKul.uid,magaza:MAGAZA_ID,durum:'yeni',olusturma:Date.now()}));return true;}catch(e){toast('Sipariş gönderilemedi: '+(e.message||e));return false}}
 // 🛡️ Buluttan gelen siparişi TEMİZLE: müşteri cihazından gelir → güvenilmez. Sayılar sayı, metinler kısa metin,
 // birim yalnız seri/adet. (XSS ve bozuk veri yönetici cihazına sızmasın.)
 function _sipMetin(x,n){return (x==null?'':String(x)).slice(0,n||200)}
