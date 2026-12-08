@@ -19,20 +19,20 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - v205/v206: açılış veri kurtarma — iki yerel kopya çatışınca kilit/ekran YOK: kopyalar IndexedDB arşivine, sonra kayıt kayıt birleşim
   (`_kBirlestir`; yeni `_m` kazanır, bakiye/stok toplanmaz). Okunamayan veri arşivlenir, buluttan gelir. Kilit yalnız teknik engelde. Test 33 K21–K23i.
 - Bulut 2 yayını (07.12.2026): kullanıcı Cloud Shell'den `firestore.v2.rules` + dizinler + 5 işlev (europe-west1; veritabanı eur3) yayınladı; bulutta `veri/*` yoktu.
-- v208 (yayında DEĞİL): eski 8 belgeli senkron uygulamadan kaldırıldı (v207 boyut ekranı ve test 72 dahil); giriş yapan yönetici / onaylı personel doğrudan
+- v208: eski 8 belgeli senkron uygulamadan kaldırıldı (v207 boyut ekranı ve test 72 dahil); giriş yapan yönetici / onaylı personel doğrudan
   Bulut 2'ye bağlanır, ilk bağlantıda kimliksiz / aynı kimlikli kayıt varsa yüklemez (71 K7b). Personel çıkışı önce kuyruğu boşaltır. Silinen testler: 34, 35, 72,
   emülatör 39d, 40k; 40l / 40m yerel veriyle ilk yüklemeye çevrildi. Tam takım + emülatör 40e–40p geçti.
-- v209 (yayında DEĞİL): eski birleştirme kodu (`canliDomenUygula`, `_recMerge`, `KUMULATIF`, boş `canliYazHemen`) çıktı; eski `db._sb` açılışta atılır;
+- v209: eski birleştirme kodu (`canliDomenUygula`, `_recMerge`, `KUMULATIF`, boş `canliYazHemen`) çıktı; eski `db._sb` açılışta atılır;
   `firestore.rules` silindi, `firestore.v2.rules`'tan `veri/*` yolları, `functions` mutabakatından eski yol denetimi çıktı. Yedekten geri dönüş değişmedi.
 
 ## Bekleyen
-- CANLI = v207 (07.12.2026, kucaribrl/kodluyoruzilkrepo#6; v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1). v208 + v209 yayın PR'ı açıldı (kullanıcı birleştirir). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
-- Canlı Firestore kuralı: 07.12.2026'dan beri `firestore.v2.rules` (eski kuralların tamamı + Bulut 2; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
+- CANLI = v209 (08.12.2026, kucaribrl/kodluyoruzilkrepo#7 — v208 dahil; v207 = #6, v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- Canlı Firestore kuralı: `firestore.v2.rules` (08.12.2026 v209 hâli: `veri/*` yolları yok; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
 - `enAzSurum` (staging'de 193) ve Console bayrakları (`sunucuZorunlu`, `muhasebeModeli`): kararı kullanıcıda; değiştirilmedi.
-- v209 için kullanıcı Cloud Shell'den `firestore.v2.rules` + `functions` (mutabakat) yayınlar; uygulama yayını ile sırası önemsiz (hiçbir sürüm `veri/*` kullanmıyor).
+- İşlevler: 08.12.2026 `mutabakat` v209 hâliyle güncellendi (eski yol denetimi yok); diğer 4 işlev 07.12.2026 hâlinde.
 
 ## Ortam notları
 - Emülatör testleri (CI dışı): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs` (araçlar depo dışında).
