@@ -1958,7 +1958,7 @@ function formSatis(pre,editId){if(editId){const _n=satisKilitNedeni(db.satislar.
   if(!db.urunler.length)return toast('Önce ürün ekle (Stok)');
   let eIsk=0,eKdv=10,eTasima=0,eSevk='',eKesik=0;
   if(editId){const s=db.satislar.find(x=>x.id===editId);if(s){sMusId=s.mid;sPB=s.pb;sDurum=s.teslimDurum||'teslim';eIsk=s.iskonto||0;eKdv=s.kdv||0;eTasima=s.tasima||0;eSevk=s.sevkiyat||'';eKesik=s.kesik||0;sDepo=!!s.depo;sFoto=s.foto||'';sOdemeler=(s.odemeler||(s.odenen>0?[{tur:s.odemeTur||'Nakit',tutar:s.odenen,pb:s.pb,hesapId:s.odemeHesapId||0,vade:s.cekVade||0,foto:s.cekFoto||''}]:[])).map(l=>({...l}));sepet=s.kalemler.map(k=>({uid:k.uid,urun:k.urun,mik:k.mik,birim:k.birim,fiyat:k.fiyat,renkler:k.renkler?k.renkler.map(r=>({...r})):undefined}))}}
-  else if(pre){const u=urun(pre);if(u){sMusId=0;sepet.push({uid:u.id,urun:u.ad,mik:1,birim:u.birim,fiyat:u.satis*birimAdet(u)})}}
+  else if(pre){const u=urun(pre);if(u){sMusId=0;sepet.push({uid:u.id,urun:u.ad,mik:1,birim:u.birim,fiyat:Math.round(u.satis*birimAdet(u)*pbKur(u.pb)*100)/100})}}
   if(!sOdemeler.length)sOdemeler=[{tur:'Nakit',tutar:0,pb:sPB,hesapId:(db.hesaplar[0]&&db.hesaplar[0].id)||0,vade:0,foto:''}];
   const musName=sMusId?(cari(sMusId)?.ad||''):'';
   open_(editId?'Satışı Düzenle':'Yeni Satış',`
@@ -3029,7 +3029,7 @@ function cekForm(editId){
   const al=c?c.tip==='alinan':cekTab==='alinan';
   ckFotoOn=c?.foto||'';ckFotoArka=c?.fotoArka||'';ckFormAl=al;ckCariId=c?.cariId||0;
   const carAd=c&&c.cariId&&cari(c.cariId)?cari(c.cariId).ad:'';
-  const vv=c?new Date(c.vade).toISOString().slice(0,10):yerelTarih(Date.now()+30*86400000);
+  const vv=c?yerelTarih(c.vade):yerelTarih(Date.now()+30*86400000);
   open_(editId?'✏️ Çek Düzenle':(al?'📥 Alınan Çek Ekle':'📤 Verilen Çek Ekle'),`
     <label>${al?'Kimden aldın?':'Kime verdin?'}</label>
     <input id="ck-cari-in" placeholder="${al?'müşteri':'tedarikçi/fason'} adı yaz..." autocomplete="off" value="${esc(carAd)}" oninput="cekCariAra()" onfocus="cekCariAra()">
@@ -3739,7 +3739,8 @@ function isEmriTamamlaGoster(id){
 function isEmriStokla(id){
   const i=db.isemirleri.find(v=>v.id===id);if(!i||i.durum==='tamam'||i.stoklandi)return; // çift stoklama koruması
   const birim=ieBirimMaliyet(i);const setMal=$('ta-maliyet')?.checked;
-  const parcaMal=birim/ieCarpan(i); // ürün alış/satış fiyatı PARÇA başıdır (iş emri maliyeti seri başı olabilir)document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el=>rowsData.push({ad:el.getAttribute('data-ad')||'',adet:+el.value||0}));
+  const parcaMal=birim/ieCarpan(i); // ürün alış/satış fiyatı PARÇA başıdır (iş emri maliyeti seri başı olabilir)
+  const rowsData=[];document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el=>rowsData.push({ad:el.getAttribute('data-ad')||'',adet:+el.value||0}));
   if(rowsData.some(r=>r.adet<0))return toast('Adet eksi olamaz');
   const toplam=rowsData.reduce((a,r)=>a+r.adet,0);
   if(toplam<=0)return toast('Stoğa alınacak adet gir');
@@ -4245,7 +4246,7 @@ function portalKapat(){
 // güncel birim (seri) fiyat: promosyon (indirimli) varsa o, yoksa satış — parça fiyatı × seri
 function portalFiyat(u){const s=+u.satis||0,p=+u.promosyon||0;const base=(p>0&&p<s)?p:s;return base*birimAdet(u)*pbKur(u.pb)}
 // indirim varsa üstü çizgili eski (seri) fiyat (yoksa 0)
-function portalEskiFiyat(u){const s=+u.satis||0,p=+u.promosyon||0;return (p>0&&p<s)?s*birimAdet(u):0}
+function portalEskiFiyat(u){const s=+u.satis||0,p=+u.promosyon||0;return (p>0&&p<s)?s*birimAdet(u)*pbKur(u.pb):0}
 function portalIndirimYuzde(u){const e=portalEskiFiyat(u);return e?Math.round((e-portalFiyat(u))/e*100):0}
 const BATTAL_BED=['XXL','2XL','3XL','4XL','5XL','6XL'];
 function urunBedenler(u){return (u.bedenler||[]).map(x=>typeof x==='object'?x.beden:x).filter(Boolean)}
@@ -4912,7 +4913,7 @@ function rapStok(R){let h='';
   }else h+=`<div class="mini">Tüm stoklar yeterli 👍</div>`;
   h+=`</div>`;
   if(R.kar){
-    const marjList=db.urunler.map(u=>{const bk=(+u.satis||0)-(+u.alis||0);return {ad:u.ad,bk,m:u.satis?Math.round(bk/u.satis*100):0,satis:+u.satis||0}}).filter(x=>x.satis>0);
+    const marjList=db.urunler.map(u=>{const k=pbKur(u.pb);const bk=((+u.satis||0)-(+u.alis||0))*k;return {ad:u.ad,bk,m:u.satis?Math.round(((+u.satis||0)-(+u.alis||0))/u.satis*100):0,satis:(+u.satis||0)*k}}).filter(x=>x.satis>0);
     const enKarli=[...marjList].sort((a,b)=>b.m-a.m).slice(0,8);
     if(enKarli.length){
       h+=`<div class="sec">Ürün Kâr Marjı <span class="mini" style="text-transform:none;font-weight:600">birim bazında</span></div><div class="card" style="padding:4px 13px">`+enKarli.map(x=>`<div class="exrow"><div class="exl"><b>${esc(x.ad)}</b><small>birim kâr +₺${Math.round(x.bk).toLocaleString('tr-TR')}</small></div><div class="exb" style="color:${x.m>=30?'var(--good)':x.m>=15?'var(--warn)':'var(--bad)'};font-weight:800">%${x.m}</div></div>`).join('')+`</div>`;
