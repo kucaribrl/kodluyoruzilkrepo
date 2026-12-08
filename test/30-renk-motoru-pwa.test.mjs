@@ -165,18 +165,16 @@ const akis = await dene(() => p2.evaluate(async () => {
   db.satislar.push(s); applySatis(s); sonuc.satis = [lok('L-ana'), db.cariler[0].bakiye, db.hesaplar[0].bakiye];
   silSatis('s-ak'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await kritikOnayla(); } sonuc.iptal = [lok('L-ana'), db.cariler[0].bakiye, db.hesaplar[0].bakiye, !!s.iptal];
   transferStokUygula([{ uid: 7001, renk: 'Siyah', adet: 2 }], 'L-depo', -1); transferStokUygula([{ uid: 7001, renk: 'Siyah', adet: 2 }], 'L-ana', 1); sonuc.transfer = [lok('L-ana'), lok('L-depo')];
-  const m = _recMerge([{ id: 1, _m: 5, a: 'yerel' }, { id: 2, _m: 1 }], [{ id: 1, _m: 3, a: 'bulut' }, { id: 3, _m: 2 }], { 2: 9 }); sonuc.senkron = m.map(r => r.id + ':' + (r.a || '')).sort().join(',');
   kasaHareket('h-ak', 'in', 50, 'Test', 'akış', null, 'L-ana'); sonuc.finans = [db.hesaplar[0].bakiye, db.hareketler.length];
   stokUygula({ uid: 7001, mik: 1, renkler: [{ ad: 'Yeşil', mik: 1 }] }, -1, 'L-ana'); sonuc.otoRenk = urun(7001).renkler.map(r => r.ad).join(',');
   sonuc.casus = [casus0, globalThis.__renkCozSayac]; return sonuc; }));
 T('T14 satış iptali davranışı değişmedi (stok 7→10, bakiye 40→0, kasa 120→100, iptal:true)', akis.iptal && JSON.stringify(akis.iptal) === JSON.stringify([10, 0, 100, true]), akis);
 T('T15 satış oluşturma davranışı değişmedi (stok 10→7, bakiye 40, kasa 120)', akis.satis && JSON.stringify(akis.satis) === JSON.stringify([7, 40, 120]), akis.satis);
 T('T16 transfer davranışı değişmedi (Depo 5→3, Mağaza 10→12)', akis.transfer && JSON.stringify(akis.transfer) === JSON.stringify([12, 3]), akis.transfer);
-T('T19 senkron birleşim davranışı değişmedi (_recMerge: LWW + tomb)', akis.senkron === '1:yerel,3:', akis.senkron);
 T('T20 finans davranışı değişmedi (kasaHareket bakiye + hareket)', akis.finans && akis.finans[0] === 150 && akis.finans[1] >= 1, akis.finans);
 T('T42 iptal dışı satış stok yolunda otomatik renk açma davranışı DEĞİŞMEDİ (bilinen risk, R2.2c kapsamı)', akis.otoRenk === 'Siyah,Yeşil', akis.otoRenk);
 T('T43 iş akışları motoru ÇAĞIRMIYOR (casus motor yüklendi, çağrı sayısı 0)', akis.casus && akis.casus[0] === 0 && akis.casus[1] === 0, akis.casus);
-SV.motorSahte = null; await ctx2.close(); davranis += 7;
+SV.motorSahte = null; await ctx2.close(); davranis += 6;
 
 const TABAN = {
   stokUygula: '8756afbaf86825a6',
@@ -184,18 +182,14 @@ const TABAN = {
   defoUygula: '08930395b2c8a7f8',
   applySatis: '37274ab71919979c',
   revertSatis: '1be85dd420636592',
-  silSatis: '4c4422b31b4d1a9f',
-  satisGeriAl: '09c4da268ab54bc6',
+  silSatis: 'bf518f0dd1220643',
+  satisGeriAl: '7ca725e9b5614f4b' /* v209: boş anında-bulut çağrısı çıkarıldı */,
   kaydetSatis: 'f9403cd00e9ff0cd',
   sepEkle: '207dd5bf1b029ab3',
   _isEmriStoklaCommit: '14863def812dc9af',
   lokStokRenk: 'fd2ae5ad65c2edc8',
   transferStokUygula: '06fd6711ac3da230',
-  portalOnay: '615ba0d5faeba870',
-  canliDomenUygula: '28cfaa0ea2260cea',
-  _recMerge: '7fb79bbce540700e',
-  _sbAl: 'db73110a61d221b3',
-  _kumulatifBirlestir: 'b844992000bd5e8e',
+  portalOnay: '72706d1003534416' /* v209: boş anında-bulut çağrısı çıkarıldı */,
   kasaHareket: 'a1cd577175e87b48',
 };
 const govde = (ad) => { const i = (html || '').indexOf('function ' + ad + '('); return i < 0 ? '' : html.slice(i, html.indexOf('\nfunction ', i + 10)); };
@@ -205,7 +199,7 @@ const isFn = ['stokUygula', 'kirikStokUygula', 'defoUygula', 'applySatis', 'reve
 T('T13 index.html stok/iptal fonksiyonları değişmedi (Ders 46 başlangıç parmak izi; sepEkle/kaydetSatis test 31\'de davranışla)', farkli(isFn).length === 0, farkli(isFn));
 T('T17 üretim davranışı değişmedi (_isEmriStoklaCommit ve ilgili fonksiyonlar)', farkli(['_isEmriStoklaCommit', 'lokStokRenk', 'transferStokUygula']).length === 0 && (await page.evaluate(() => typeof _isEmriStoklaCommit === 'function')) === true, farkli(['_isEmriStoklaCommit']));
 T('T18 portal davranışı değişmedi (portalOnay)', farkli(['portalOnay']).length === 0 && (await page.evaluate(() => typeof portalOnay === 'function')) === true, farkli(['portalOnay']));
-T('T19b senkron/finans fonksiyonları değişmedi (canliDomenUygula, _recMerge, _sbAl, _kumulatifBirlestir, kasaHareket)', farkli(['canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir', 'kasaHareket']).length === 0, farkli(['canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir', 'kasaHareket']));
+T('T19b finans fonksiyonu değişmedi (kasaHareket; v209: eski senkron birleştirme kaldırıldı)', farkli(['kasaHareket']).length === 0, farkli(['kasaHareket']));
 await ctx.close();
 
 // ====== 5. Motor eksik / sürüm uyuşmaz → sessiz alternatif yok ======
@@ -284,7 +278,7 @@ const r28k = calis('28-renk-cozumleme.test.mjs');
 T('T35 Ders 44 testleri (28) geçiyor', r28k.kod === 0 && /0 FAIL/.test(r28k.son), r28k);
 const t29Hash = createHash('sha256').update(oku('test/29-satis-iptal-guvenligi.test.mjs') || '').digest('hex').slice(0, 16);
 const r29k = calis('29-satis-iptal-guvenligi.test.mjs');
-T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === 'f5de86cf9eef6efd' /* Ders 47: yalnız onaylı T34b değişikliği sonrası test 29 */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
+T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === 'a1a7532a74572917' /* v209: T36'dan eski senkron fonksiyonları çıkarıldı (imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
 T('T37 bu çalıştırma commit/push yapmadı (HEAD aynı) ve motor/test git veya yayın komutu içermiyor', gitHead() === headBasta && !/git (commit|push)|gh-pages|deploy/i.test((motorKaynak || '') + (yardimci || '')), null);
 T('T38 Firebase / gerçek veri erişimi yok (localhost dışı istekler engellendi; normal ve SW\'li bağlamda Firebase SDK yüklenmedi)', fb1 === 'undefined' && fb2 === 'undefined' && disari.length > 0, { fb1, fb2, disari: [...new Set(disari)] });
 T('T39 testler gerçek davranışı çalıştırıyor (Node + tarayıcı + SW davranış kontrolü ≥ 25), parmak izi yalnız ek kanıt', davranis >= 25, davranis);

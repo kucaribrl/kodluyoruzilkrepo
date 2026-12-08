@@ -109,9 +109,9 @@ const t12 = await ev(() => { RD.kur(9608, []); const ilk = RD.yeniRenk(9608, 'Si
 T('T12 formda rid alanı yok; forma rid yazılsa da kayıt yok sayar (mevcut korunur, yeni renk güvenli rid alır)', !t12.inputVar && t12.siyah === t12.ilk && /^r_[0-9a-f]{8}-/.test(t12.mavi) && t12.mavi !== 'r_hack2', t12);
 
 // T13 kart açıkken başka cihazdan gelen yeni renk
-const t13 = await ev(() => { RD.kur(9609, []); const s = RD.yeniRenk(9609, 'Siyah', 2).rid; _sbGuncelle('urunler', db.urunler);
+const t13 = await ev(() => { RD.kur(9609, []); const s = RD.yeniRenk(9609, 'Siyah', 2).rid;
   formUrun(9609); const bulut = JSON.parse(JSON.stringify(urun(9609))); bulut.renkler.push({ ad: 'Yeşil', hex: '#0a0', barkod: '3', rid: 'r_uzak-1111', stok: 0, loklar: { 'L-depo': 4 } }); bulut._m = Date.now() + 1000;
-  canliDomenUygula('stok', { urunler: db.urunler.map(u => u.id === 9609 ? bulut : u) }); kaydetUrun(9609);
+  db.urunler = db.urunler.map(u => u.id === 9609 ? bulut : u); stokProjYukle(); kaydetUrun(9609);
   const r = RD.r(9609); return { s, siyah: r.find(x => x.ad === 'Siyah').rid, yesil: (r.find(x => x.ad === 'Yeşil') || {}).rid }; });
 T('T13 kart açıkken başka cihazda eklenen renk (rid r_uzak-1111) korunur; mevcut rid değişmez', /^r_[0-9a-f]{8}-/.test(t13.s || '') && t13.siyah === t13.s && t13.yesil === 'r_uzak-1111', t13);
 

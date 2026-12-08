@@ -121,6 +121,5 @@ export const islem = {
     if ($('ck-isle')) $('ck-isle').checked = true; const n0 = db.cekler.length; kaydetCek(); return db.cekler.length > n0 ? db.cekler[db.cekler.length - 1].id : null; }, [cid, t]),
   cekTahsil: (C, id) => C.page.evaluate((id) => { cekTahsil(id); }, id),
   kasaGelirGider: (C, yon, t) => C.page.evaluate(([yon, t]) => { formKasaHareket(9101); khTur(yon); $('kh-t').value = String(t); $('kh-a').value = yon === 'in' ? 'Sentetik gelir' : 'Sentetik gider'; kaydetKasaHareket(); }, [yon, t]),
-  gizle: (C) => C.page.evaluate(() => { canliYazHemen(); }), // sekme gizlendi / kapandı
   ekstreDevir: (C, cid) => C.page.evaluate((cid) => cariEkstre(cid).devir, cid)
 };

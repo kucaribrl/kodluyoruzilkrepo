@@ -87,12 +87,12 @@ T('14 aynı girdi aynı raporu üretir', saf && saf.belirleyici, saf);
 
 // ---- Saf fonksiyon db / kayıt / ağ kullanmaz ----
 const yan = await ev((V) => { if (typeof renkKimlikDenetle !== 'function') return null;
-  let saveN = 0, canliN = 0; const s0 = window.save, c0 = window.canliYazHemen; const dbOnce = JSON.stringify(db); const ls0 = localStorage.getItem(KEY);
-  window.save = function () { saveN++; return s0.apply(this, arguments); }; window.canliYazHemen = function () { canliN++; return c0.apply(this, arguments); };
+  let saveN = 0; const s0 = window.save; const dbOnce = JSON.stringify(db); const ls0 = localStorage.getItem(KEY);
+  window.save = function () { saveN++; return s0.apply(this, arguments); };
   try { renkKimlikDenetle(V); renkKimlikDenetle({ urunler: db.urunler, satislar: db.satislar, transferler: db.transferler, isemirleri: db.isemirleri, bekleyenPortal: db.bekleyenPortal }); }
-  finally { window.save = s0; window.canliYazHemen = c0; }
-  return { saveN, canliN, dbAyni: JSON.stringify(db) === dbOnce, lsAyni: localStorage.getItem(KEY) === ls0 }; }, VERI);
-T('13b denetim save/canliYazHemen çağırmaz, db ve localStorage değişmez', yan && yan.saveN === 0 && yan.canliN === 0 && yan.dbAyni && yan.lsAyni, yan);
+  finally { window.save = s0; }
+  return { saveN, dbAyni: JSON.stringify(db) === dbOnce, lsAyni: localStorage.getItem(KEY) === ls0 }; }, VERI);
+T('13b denetim save çağırmaz (bulut yakalaması da save içindedir), db ve localStorage değişmez', yan && yan.saveN === 0 && yan.dbAyni && yan.lsAyni, yan);
 
 // ---- Yönetici erişimi ----
 const yetki = await ev(() => { if (typeof renkKimlikDenetimEkrani !== 'function') return null;

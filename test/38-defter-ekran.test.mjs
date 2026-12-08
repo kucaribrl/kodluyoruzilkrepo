@@ -37,8 +37,8 @@ T('R1 [kaynak] tanılama kodunda Firebase / depo / localStorage yazımı / save 
   T('SAF [tanılama] her bulgu "incelenmeli" düzeyinde; USD cari izlenmiyor olarak işaretli', r.uyarilar.length > 0 && r.uyarilar.every(u => u.seviye === 'incelenmeli') && r.sayac.usdIzlenmiyor === 1 && r.olcum.cari.find(c => c.id === 3).izlenmiyor === true, r.sayac); }
 
 // Sayfa içi gözlem: ERP anlık görüntüsü + bütün yazma/okuma/bulut çağrı sayaçları (geçişli sarmalayıcılar; uygulama davranışı değişmez)
-const GOZLEM = () => { if (window.__g) return; const say = { save: 0, canliYaz: 0, canliYazHemen: 0, idbYaz: 0, cariEkstre: 0, sahteYaz: 0, sahteOku: 0, sahteAbone: 0, idbAc: {}, toast: [] };
-  for (const f of ['save', 'canliYaz', 'canliYazHemen', 'idbYaz', 'cariEkstre']) { const o = window[f]; if (typeof o === 'function') window[f] = function (...a) { say[f]++; return o.apply(this, a); }; }
+const GOZLEM = () => { if (window.__g) return; const say = { save: 0, idbYaz: 0, cariEkstre: 0, sahteYaz: 0, sahteOku: 0, sahteAbone: 0, idbAc: {}, toast: [] };
+  for (const f of ['save', 'idbYaz', 'cariEkstre']) { const o = window[f]; if (typeof o === 'function') window[f] = function (...a) { say[f]++; return o.apply(this, a); }; }
   for (const f of ['sahteYaz', 'sahteOku', 'sahteAbone']) { const o = window[f]; if (typeof o === 'function') window[f] = function (...a) { say[f]++; return o.apply(this, a); }; }
   const ao = indexedDB.open.bind(indexedDB); indexedDB.open = (ad, ...r) => { say.idbAc[ad] = (say.idbAc[ad] || 0) + 1; return ao(ad, ...r); };
   const to = window.toast; window.toast = function (m, ...r) { say.toast.push(String(m)); return to.call(this, m, ...r); };
@@ -79,7 +79,7 @@ const D = await duzenekKur(ROOT);
   const t1 = await calistir(A.page); const a1 = await anlik(A.page);
   T('R1 [çalıştı] düğmeyle tanılama çalıştı (motor 1 kez yüklendi), sonuç gösterildi', mi.n === 1 && /Uyarı yok|incelenmeli/.test(t1) && t1.includes('Bilinen uygulama kısıtları'), { mi: mi.n, t1: (t1 || '').slice(0, 300) });
   const f = sayFark(a0, a1); delete f.cariEkstre; // eski ekran cariEkstre ile devir hesaplar (okuma)
-  T('R1 [salt okunur] ekran + tanılama: db, localStorage, "iqbasics" güvence kopyası AYNI; save / canliYaz / canliYazHemen / idbYaz 0; sahte Firestore okuma/yazma/abone 0; hiçbir IndexedDB açılmadı; "iqbasics-defter" yok',
+  T('R1 [salt okunur] ekran + tanılama: db, localStorage, "iqbasics" güvence kopyası AYNI; save / idbYaz 0; sahte Firestore okuma/yazma/abone 0; hiçbir IndexedDB açılmadı; "iqbasics-defter" yok',
     a0.db === a1.db && a0.ls === a1.ls && a0.kv === a1.kv && JSON.stringify(f) === '{}' && !a1.dbs.includes('iqbasics-defter'), { f, dbs: a1.dbs });
   const t2 = await calistir(A.page); const a2 = await anlik(A.page);
   T('R1 [tekrar] ikinci çalıştırma aynı sonucu verir, motor yeniden indirilmez, yine hiçbir şey değişmez', t2 === t1 && mi.n === 1 && a2.db === a1.db && a2.ls === a1.ls && a2.kv === a1.kv && a2.say.sahteYaz === a1.say.sahteYaz && a2.say.save === a1.say.save);

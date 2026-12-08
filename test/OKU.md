@@ -188,6 +188,8 @@ PLAYWRIGHT_CHROMIUM=/usr/bin/chromium node test/01-hata-duzeltmeleri.test.mjs
 
 **v208 (eski 8 belgeli bulut senkronu kaldırıldı):** yalnız eski senkronu ölçen 34 (iki cihaz), 35 (defter kayması), 72 (belge boyutu) ve emülatör 39d (dinleyici geri yazma), 40k (eski belgelerden geçiş provası) silindi; 40l / 40m eski veriyi cihazda yerel tutup girişle ilk yüklemeye çevrildi; 36'nın C/E bölümleri çıkarıldı. Eski senkron şartları (`canliAcik`) `_b2`'ye çevrildi; 71 K7b ilk bağlantı denetimini (kimliksiz / aynı kimlikli kayıt varsa buluta gönderilmez) ölçer.
 
+**v209 (eski birleştirme kodu da kaldırıldı):** `canliDomenUygula`, `_recMerge`, `KUMULATIF` / `_sbAl` / `_kumulatifBirlestir`, `canliAl`, `canliSatisUzlas` ve boş `canliYazHemen` uygulamadan çıktı. Parmak izi testleri (28–32) bu fonksiyonları artık izlemez; `portalOnay`, `silSatis`, `satisGeriAl` yalnız boş çağrı çıkarıldığı için yeni parmak izi aldı. Test 29 imzası aynı (37 PASS / 9 FAIL), dosya özeti test 30 T36'da güncellendi. 12 yeniden yazıldı (aşağıda); 20'nin eski iki cihaz gözlemleri (S3–S5), 09 Y8, 30 T19, 31 T35, 32 T44 / E12d çıkarıldı; 17, 23, 25, 26 ve 68 "başka cihazdan gelen değişikliği" doğrudan veri değişimiyle kurar.
+
 | Dosya | Ne test eder |
 |---|---|
 | 01 | 50 hatalık denetimin kritik düzeltmeleri: iade kuru, dövizli ürün fiyatı, çek kilidi/karşılıksız, parti stoğu, dagit, kampanya tarihi, fiş toplamları, portal kupon, rol/temizlik (v190: USD satış USD borca, iade USD'den, iade satırı USD ekstresinde — eskiden TL × kur bekleniyordu.) |
@@ -200,7 +202,7 @@ PLAYWRIGHT_CHROMIUM=/usr/bin/chromium node test/01-hata-duzeltmeleri.test.mjs
 | 09 | Faz B para doğruluğu: bosBaslat hesap id, ayar alan bazlı birleştirme, satışa bağlı çek koruması, üretim renk eşleşmesi, renksiz düşüm, renkli ürün satış kuralı, düzenlemede vade/kur, müşteri ekleme stash, taksitli iptal, dövizli stok raporu, kasa transfer, kritik 0, open_ kaçış |
 | 10 | Faz C: portal şifre özeti + oturum belirteci, dönem kıyası (aynı gün sayısı), tahsilat tek tanım, karşılıksız çek kasa, ciro ekstre, taksit yuvarlama, waTel 00, gunFark, fiş guard, aksesuar gelen kadar, katalog gizli fiyat/kupon |
 | 11 | Kumaş tüketiminde kg↔metre dönüşümü (gramaj × en) ve iş emri iptali (kumaş + 'elimde var' malzeme geri, otomatik alım siparişi iptal, başlamış üretimde engel) |
-| 12 | K5 üç yönlü kümülatif birleşim: iki cihaz aynı cari/kasa/ürün stoğunu değiştirince taban + yerel fark + bulut fark (LWW para/stok silmez); taban yerelde, bulut belgesine gitmez |
+| 12 | K5 (v209): eski kümülatif birleşimin kapsamı Bulut 2'ye eksiksiz devredildi (cari TL/USD/EUR/kesik + kasa bakiyesi özet alanı, ürün/malzeme stoğu stok listesi); eski birleştirme kodu uygulamada yok; eski taban `db._sb` açılışta atılır; yerel kurtarma birleşimi bakiyeleri toplamaz |
 | 13 | PIN güvenliği: tuzlu PBKDF2 özeti, eski djb2 kaydın yükseltilmesi, 5 yanlışta 30 sn kilit, kilit/yönetici dönüşü/tutar gösterme akışları |
 | 14 | Fotoğraf deposu: Cloudinary → Firebase Storage → cihaz önceliği, izin hatasında base64'e düşüş, cihazdaki fotoğrafları toplu buluta taşıma |
 | 07 | Envanter malzeme siparişi: gramaj/en/foto/kartela+renk kodu, tüm türlerde çeşit satırları, teslimde çoklu parti + fiş foto + kapat, iş emri önizleme/yazdır, tekrar sipariş, sade bekleyen ekranı, WA dönüşü |

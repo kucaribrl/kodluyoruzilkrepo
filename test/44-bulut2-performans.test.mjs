@@ -97,7 +97,8 @@ T('P1 büyük veride (2000 ürün, 12000 stok özeti, 14000 kayıt) Bulut 2 save
 const olc = async (ad, f) => { const n = A.ops.length; await f(); await sakin(A); const yeni = A.ops.slice(n);
   const yaz = yeni.reduce((a, o) => a + 1 + Object.keys(o.etki).length + o.kayitlar.length + o.skalerler.length, 0), bayt = yeni.reduce((a, o) => a + JSON.stringify(o).length, 0);
   return { ad, islem: yeni.length, yaz, bayt }; };
-const eskiBayt = (domenler) => A.p.evaluate((dm) => dm.reduce((a, d) => a + JSON.stringify(canliAl(db, d)).length, 0), domenler);
+/* eski mimari (v209'da kaldırıldı) her değişiklikte domen belgesinin TAMAMINI yazardı: aynı alan listesinden (CANLI_DOMEN) hesaplanır */
+const eskiBayt = (domenler) => A.p.evaluate((dm) => dm.reduce((a, d) => { const o = {}; CANLI_DOMEN[d].forEach(k => { if (db[k] !== undefined) o[k] = db[k]; }); return a + JSON.stringify(o).length; }, 0), domenler);
 const m1 = await olc('tahsilat', () => A.p.evaluate(() => { formOdeme(9001); $('o-t').value = '50'; $('o-tur').value = 'Nakit'; $('o-hesap').value = '9101'; kaydetOdeme(9001); }));
 const m2 = await olc('satış', () => A.p.evaluate(() => { const u = db.urunler[5], r = u.renkler[0]; const s = { id: nid('s'), tip: 'satis', lokId: 'L-ana', mid: 9001, mus: 'x', kalemler: [{ uid: u.id, urun: u.ad, mik: 1, birim: 'adet', fiyat: 100, renkler: [{ ad: r.ad, mik: 1 }] }], tutar: 100, odenen: 0, pb: 'TL', satisKur: 1, durum: 'tamam', tarih: Date.now() }; db.satislar.push(s); applySatis(s); b2Etiket({ tur: 'satis' }); save(); }));
 const m3 = await olc('transfer', () => A.p.evaluate(() => { transferForm(); trSatirEkle(20005, 'Ürün 5', 'R1', 1); $('tr-from').value = 'L-ana'; $('tr-to').value = 'L-2'; transferKaydet(); }));

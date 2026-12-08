@@ -684,10 +684,9 @@ function seqFix(d){ // id çakışmasını önle: her sıra numarasını mevcut 
     }
   });
 }
-/* ===== Gerçek zamanlı bulut senkron (çok cihaz / çok kullanıcı) =====
-   Alan bazlı bölünmüş belgeler: isletme/{id}/veri/{domen}. Böylece rol bazlı
-   güvenlik (depocu stoku görür, cari/kâr göremez) belge seviyesinde uygulanır.
-   save() tek çıkış noktası: yalnız DEĞİŞEN domen buluta yazılır (JSON diff). */
+/* ===== Bulut alan listesi (çok cihaz / çok kullanıcı) =====
+   Bulut 2'nin yazdığı alanlar domen domen (_b2Alanlar) ve rollerin okuyabildiği domenler (ROL_OKU).
+   save() tek çıkış noktası: değişiklik Bulut 2'de işlem olarak yakalanır (_b2Yakala). */
 const CANLI_DOMEN={
   stok:['urunler','hammadde','malSiparis','malKat','transferler','spBildirim','kirikTransfer'],
   cari:['cariler'],
@@ -696,69 +695,23 @@ const CANLI_DOMEN={
   cek:['cekler'],
   uretim:['isemirleri','maliyetler','uretimPlan'],
   ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','kurDamgaUSD','kurDamgaEUR','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','waOtoMod','durakSablon'],
-  yonetim:['rolAyar'] // rol izin matrisi — yalnız admin/ortak yazar (firestore.rules), personel okur
+  yonetim:['rolAyar'] // rol izin matrisi — yalnız admin/ortak yazar (firestore.v2.rules), personel okur
 };
 // Rol → hangi alanları OKUR / YAZAR (veri seviyesinde sınır; arayüz gizlemesiyle birlikte)
 const _CTUM=Object.keys(CANLI_DOMEN);
 const ROL_OKU={admin:_CTUM,ortak:_CTUM,magaza:['stok','cari','satis','ayar','yonetim'],depocu:['stok','ayar','yonetim'],fasontakip:['stok','uretim','ayar','yonetim'],fason:[],musteri:[],calisan:[]};
 // Bilinen rol → kendisi; bilinmeyen/'?' (sahip, kullanicilar belgesi yoksa) → admin (bulut kuralları asıl kapıyı tutar)
-// İşletme sahibi e-postaları (firestore.rules'taki sahipMi listesiyle aynı — zaten herkese açık)
+// İşletme sahibi e-postaları (firestore.v2.rules'taki sahipMi listesiyle aynı — zaten herkese açık)
 const SAHIP_MAILLER=['birol575@hotmail.com'];
 function canliRol(){const r=(bulutKul&&bulutKul.rol);if(r&&ROL_OKU[r])return r;
   const mail=((bulutKul&&bulutKul.mail)||'').toLowerCase();
   return SAHIP_MAILLER.includes(mail)?'admin':'musteri';} // bilinmeyen rol → EN DÜŞÜK yetki (kurallar asıl kapı)
-/* ====== ÇOK CİHAZ AKILLI BİRLEŞTİRME ======
-   Eskiden bir domen belgesi geldiğinde liste KOMPLE değiştirilirdi (geç yazan erkeni ezerdi).
-   Artık id'li listeler kayıt-kayıt birleşir: her kayıt son değişiklik damgası (_m) taşır,
-   silinenler mezar taşına (_tomb) yazılır. İki cihaz aynı anda FARKLI kayıtlarda çalışırsa
-   hiçbir şey kaybolmaz; AYNI kaydı aynı anda değiştirirlerse son değişiklik kazanır. */
+/* ====== KAYIT DAMGALARI ======
+   id'li listelerde her kayıt son değişiklik damgası (_m) taşır, silinenler mezar taşına (_tomb) yazılır.
+   Bulut 2 değişen kaydı bu damgayla yakalar; yerel kurtarma birleşimi (_kBirlestir) de aynı damgaları kullanır. */
 const MERGE_LISTELER=['satislar','musSiparis','spBildirim','uretimPlan','kirikTransfer','cariler','urunler','hammadde','cekler','isemirleri','malSiparis','hesaplar','hareketler','bekleyenPortal','maliyetler','ortakHarcama','transferler','gunSonu','poslar'];
-function _recMerge(local,cloud,tomb){local=local||[];cloud=cloud||[];tomb=tomb||{};const by={};
-  cloud.forEach(r=>{if(r&&r.id!=null)by[r.id]=r;});
-  local.forEach(r=>{if(r&&r.id!=null){const c=by[r.id];if(!c||(+r._m||0)>(+c._m||0))by[r.id]=r;}}); // eşitlikte bulut kazanır (yakınsama)
-  const out=[];for(const id in by){const r=by[id];const td=+tomb[id]||0;if(td&&td>=(+r._m||0))continue;out.push(r);}return out;}
-/* 🧮 KÜMÜLATİF ALANLAR (bakiye / stok) — "son yazan kazanır" para/stok hareketini SİLER:
-   kasa PC cariyi 100→120 (veresiye), telefon çevrimdışı aynı cariyi 100→70 (tahsilat) yaparsa LWW 70 der; doğrusu 90.
-   Çözüm: son senkrondaki TABAN (db._sb, yalnız bu alanlar) saklanır; birleşimde
-   sonuç = taban + (yerel − taban) + (bulut − taban). Tek taraf değiştiyse onun değeri alınır (LWW'nin kaybettirdiği delta da kurtulur). */
-const KUMULATIF={cariler:['bakiye','bakiyeUSD','kesikToplam'],hesaplar:['bakiye'],urunler:['stok'],hammadde:['stok']};
-function _sbAl(L,r){const o={};(KUMULATIF[L]||[]).forEach(f=>o[f]=+r[f]||0);
-  if((L==='urunler'||L==='hammadde')&&Array.isArray(r.renkler)){o.renk={};r.renkler.forEach(x=>{if(x&&typeof x==='object'&&x.ad!=null)o.renk[x.ad]=+x.stok||0});}
-  if(L==='urunler'){ // çok-lokasyon: loklar da kümülatif tabana — iki mağaza farklı lokasyonları aynı anda değiştirince kayıp olmaz (LWW yerine lokasyon bazlı toplam)
-    if(r.loklar&&typeof r.loklar==='object'){o.loklar={};for(const lk in r.loklar)o.loklar[lk]=+r.loklar[lk]||0;}
-    if(Array.isArray(r.renkler)){o.renkLok={};r.renkler.forEach(x=>{if(x&&typeof x==='object'&&x.ad!=null&&x.loklar&&typeof x.loklar==='object'){const m={};for(const lk in x.loklar)m[lk]=+x.loklar[lk]||0;o.renkLok[x.ad]=m;}});}
-  }
-  return o;}
-function _sbGuncelle(L,arr){if(!KUMULATIF[L])return;db._sb=db._sb||{};const m={};(arr||[]).forEach(r=>{if(r&&r.id!=null)m[r.id]=_sbAl(L,r)});db._sb[L]=m;}
-function _kumulatifBirlestir(L,yerel,bulut,sonuc){
-  const base=(db._sb||{})[L];if(!base||!KUMULATIF[L])return 0;
-  const yi={};(yerel||[]).forEach(r=>{if(r&&r.id!=null)yi[r.id]=r});const bi={};(bulut||[]).forEach(r=>{if(r&&r.id!=null)bi[r.id]=r});
-  const uc=(hedef,f,bv,yv,cv,yaz)=>{if(yv===bv&&cv===bv)return 0;if(yv===cv){if(hedef!==yv){yaz(yv);return 1}return 0;}
-    const dy=yv-bv,dc=cv-bv;const v=(dy&&dc)?+(bv+dy+dc).toFixed(3):(dy?yv:cv);if(hedef!==v){yaz(v);return 1}return 0;};
-  let n=0;
-  (sonuc||[]).forEach(r=>{if(!r||r.id==null)return;const b=base[r.id],y=yi[r.id],c=bi[r.id];if(!b||!y||!c||y===c)return;
-    const ys=_sbAl(L,y),cs=_sbAl(L,c);let k=0;
-    KUMULATIF[L].forEach(f=>{k+=uc(+r[f]||0,f,+b[f]||0,+ys[f]||0,+cs[f]||0,v=>{r[f]=v});});
-    if(b.renk&&ys.renk&&cs.renk&&Array.isArray(r.renkler)){let rk=0;
-      r.renkler.forEach(x=>{if(!x||typeof x!=='object'||x.ad==null)return;const bv=b.renk[x.ad],yv=ys.renk[x.ad],cv=cs.renk[x.ad];if(bv==null||yv==null||cv==null)return;rk+=uc(+x.stok||0,'stok',bv,yv,cv,v=>{x.stok=v});});
-      if(rk){r.stok=+(r.renkler.reduce((a,x)=>a+(+(x&&x.stok)||0),0)).toFixed(3);k+=rk;}}
-    if(L==='urunler'){ // loklar (çok-lokasyon) lokasyon anahtarı bazında kümülatif birleşir — .stok senkron sonrası stokProjYukle ile loklar'dan türetilir
-      const lokMerge=(bl,yl,cl,hedef)=>{if(!bl||!yl||!cl||!hedef)return 0;let kk=0;const keys=new Set([...Object.keys(bl),...Object.keys(yl),...Object.keys(cl),...Object.keys(hedef)]);
-        keys.forEach(lk=>{kk+=uc(+hedef[lk]||0,'lk',+bl[lk]||0,+yl[lk]||0,+cl[lk]||0,v=>{hedef[lk]=v});});return kk;};
-      if(b.loklar&&ys.loklar&&cs.loklar){r.loklar=r.loklar||{};k+=lokMerge(b.loklar,ys.loklar,cs.loklar,r.loklar);}
-      if(b.renkLok&&ys.renkLok&&cs.renkLok&&Array.isArray(r.renkler))r.renkler.forEach(x=>{if(!x||typeof x!=='object'||x.ad==null)return;if(!b.renkLok[x.ad]||!ys.renkLok[x.ad]||!cs.renkLok[x.ad])return;x.loklar=x.loklar||{};k+=lokMerge(b.renkLok[x.ad],ys.renkLok[x.ad],cs.renkLok[x.ad],x.loklar);});
-    }
-    if(k){r._m=Date.now();n+=k;} // birleşmiş değer en yeni → buluta geri yayılır
-  });
-  return n;}
-let _kumToastT=0;
-function _kumulatifBildir(L,n){if(Date.now()-_kumToastT<20000)return;_kumToastT=Date.now();const ad={cariler:'cari bakiyesi',hesaplar:'kasa bakiyesi',urunler:'ürün stoğu',hammadde:'malzeme stoğu'}[L]||L;try{toast('🔀 '+n+' '+ad+' iki cihazda aynı anda değişmişti — farklar toplandı, kayıp yok')}catch(e){}}
 function _seqMerge(a,b){const o={...(a||{})};for(const k in (b||{}))o[k]=Math.max(+o[k]||0,+b[k]||0);return o;}
-function _unionDizi(a,b){return Array.from(new Set([...(a||[]),...(b||[])]));}
 function _tombMerge(a,b){const o={...(a||{})};for(const k in (b||{}))o[k]=Math.max(+o[k]||0,+b[k]||0);return o;}
-// 🏬 Lokasyon listesi id bazında BİRLEŞİR — hiçbir mağaza/depo toptan ezilmez (bir cihazda eklenen diğerinde kaybolmaz).
-// Ortak id'lerde alan düzenleri (ad/tür/pasif) daha yeni damgalı tarafa göre; yalnız birinde olan id her hâlükârda korunur.
-function _lokMerge(a,b,bulutYeni){const m={};(a||[]).forEach(l=>{if(l&&l.id!=null)m[l.id]=l;});(b||[]).forEach(l=>{if(!l||l.id==null)return;if(!m[l.id]||bulutYeni)m[l.id]=l;});return Object.values(m);}
 // Değişiklik damgalama: save() sırasında bir önceki durumla kayıt-kayıt kıyaslanır,
 // değişen/eklenen kayda _m vurulur, silinen mezar taşına yazılır.
 let _mSnap={},_aySnap={};var _mSon=0;
@@ -779,38 +732,7 @@ function _damgala(){/* kesin artan damga: aynı milisaniyedeki iki kayıtta da d
   const esik=now-30*86400000; // 30 günden eski mezar taşlarını buda
   for(const L in db._tomb){for(const id in db._tomb[L]){if(db._tomb[L][id]<esik)delete db._tomb[L][id];}if(!Object.keys(db._tomb[L]).length)delete db._tomb[L];}
 }
-// Buluttan gelen domen verisini yerel db'ye AKILLI uygular (test edilebilir tek nokta)
-function canliDomenUygula(domen,d){
-  db._tomb=db._tomb||{};
-  const yIslenen=(domen==='satis')?(db.islenenSiparis||[]).slice():null;
-  const ySatis=(domen==='satis')?(db.satislar||[]).slice():null;
-  CANLI_DOMEN[domen].forEach(k=>{if(d[k]===undefined)return;
-    const gelenTomb=(d._tomb&&d._tomb[k])||null;
-    if(MERGE_LISTELER.includes(k)&&Array.isArray(d[k])){
-      const tomb=_tombMerge(db._tomb[k],gelenTomb);
-      if(Object.keys(tomb).length)db._tomb[k]=tomb;
-      const _yerelOnce=db[k];
-      db[k]=_recMerge(db[k],d[k],tomb);
-      if(KUMULATIF[k]){try{const n=_kumulatifBirlestir(k,_yerelOnce,d[k],db[k]);if(n)_kumulatifBildir(k,n);}catch(e){console.warn('kümülatif birleşim',e)}try{_sbGuncelle(k,db[k])}catch(e){}} // taban = birleşmiş hâl
-    }else if(k==='seq'){db.seq=_seqMerge(db.seq,d.seq);}
-    else if(k==='islenenSiparis'||k==='portalFav'){db[k]=_unionDizi(db[k],d[k]);}
-    else if(domen==='ayar'){ // alan bazlı: yalnız daha yeni damgalı değer alınır (yerel daha yeniyse korunur → geri yayılır)
-      const gm=+((d._ayarM||{})[k]||0),ym=+((db._ayarM||{})[k]||0);
-      if(k==='lokasyonlar'){ // 🏬 lokasyon listesi ASLA toptan ezilmez — id bazında birleşir (hiçbir mağaza/depo kaybolmaz)
-        db[k]=_lokMerge(db[k],d[k],gm>=ym);(db._ayarM=db._ayarM||{})[k]=Math.max(gm,ym);_aySnap[k]=JSON.stringify(db[k]===undefined?null:db[k]);}
-      else if(gm>=ym||db[k]===undefined){db[k]=d[k];(db._ayarM=db._ayarM||{})[k]=Math.max(gm,ym);_aySnap[k]=JSON.stringify(d[k]===undefined?null:d[k]);}}
-    else db[k]=d[k];
-  });
-  if(domen==='satis'){canliSatisUzlas(yIslenen,ySatis);
-    // aynı bulut siparişi iki cihazda ayrı id ile eklendiyse tekle (küçük id kalır)
-    const gor=new Set();db.bekleyenPortal=(db.bekleyenPortal||[]).sort((a,b)=>(+a.id||0)-(+b.id||0)).filter(o=>{if(!o||!o.bulutId)return !!o;if(gor.has(o.bulutId))return false;gor.add(o.bulutId);return true;});}
-  if(domen==='stok'){try{stokProjYukle()}catch(e){}} // buluttan gelen loklar → aktif lokasyon projeksiyonu
-  // aktif mağaza artık her cihaza özel (localStorage) — başka cihazın seçimi bu cihazı değiştirmez
-}
-function canliAl(obj,domen){const o={};CANLI_DOMEN[domen].forEach(k=>{if(obj[k]!==undefined)o[k]=obj[k];});
-  if(domen==='ayar'&&obj._ayarM)o._ayarM=obj._ayarM;
-  const tb={};CANLI_DOMEN[domen].forEach(k=>{if(obj._tomb&&obj._tomb[k]&&Object.keys(obj._tomb[k]).length)tb[k]=obj._tomb[k];});
-  if(Object.keys(tb).length)o._tomb=tb;return o;}
+try{if(db&&db._sb)delete db._sb;}catch(e){} /* v209: eski senkronun kümülatif tabanı artık kullanılmıyor */
 try{_mSnapInit()}catch(e){} // açılışta mevcut kayıtlar taban alınır (toplu yanlış damga olmasın)
 // localStorage boş/bozuksa IndexedDB güvence kopyasından kurtar — R2.2b.4 KURTARMA KAPISI (Ders 49).
 /* Karar: içerik aynıysa hiçbir şey yapılmaz. IndexedDB, localStorage'ın kayıt bazında (_m/_tomb) İLERİ uzantısıysa (ya da localStorage
@@ -913,22 +835,21 @@ async function _kurtarmaBaslat(){
 /* v206 OTOMATİK BİRLEŞTİRME — iki yerel kopya (localStorage + IndexedDB / korumalı kopya) farklı yönlerde ilerlemişse kullanıcıya SORULMAZ.
    Bulut senkronunun kuralıyla kayıt kayıt birleşir: aynı kimlikte daha yeni damgalı (_m) kayıt kazanır (eşitlikte ana kopya), yalnız bir kopyadaki
    kayıt korunur, mezar taşı (_tomb) yalnız kayıttan yeniyse siler. Kopyalar AYNI cihazın farklı anlardaki hâlleri olduğundan bakiye/stok farkları
-   toplanmaz (yeni kayıt eskiyi zaten içerir); kümülatif taban (_sb) kaydı veren kopyadan alınır, bulutla üç yönlü birleşim tutarlı kalır.
+   toplanmaz (yeni kayıt eskiyi zaten içerir).
    Ayar alanları ayar damgası (_ayarM) yüksek olandan; lokasyonlar kimlik bazında birleşir; sayaçlar (seq) en büyüğü. Önce bütün kopyalar
    IndexedDB arşivine alınır (yedek_ls_ / kurtarma_arsiv_), sonra mevcut korumalı yoldan (_kKurtar) yazılır. */
 function _kKopya(o){return JSON.parse(JSON.stringify(o));}
 function _kBirlestir(kop){const t=_kKopya(kop[0]),tomb={};
   kop.forEach(d=>{const tb=d._tomb||{};for(const L in tb)tomb[L]=_tombMerge(tomb[L],tb[L]);});
-  MERGE_LISTELER.forEach(L=>{const by={},kaynak={},idsiz=[];let var_=false;
+  MERGE_LISTELER.forEach(L=>{const by={},idsiz=[];let var_=false;
     kop.forEach((d,i)=>{if(!Array.isArray(d[L]))return;var_=true;d[L].forEach(x=>{if(!x||x.id==null){if(i===0)idsiz.push(x);return;}
-      const c=by[x.id];if(!c||(+x._m||0)>(+c._m||0)){by[x.id]=x;kaynak[x.id]=i;}});});
+      const c=by[x.id];if(!c||(+x._m||0)>(+c._m||0))by[x.id]=x;});});
     if(!var_)return;const out=[],gor=new Set();
     kop.forEach(d=>(Array.isArray(d[L])?d[L]:[]).forEach(x=>{if(!x||x.id==null||gor.has(String(x.id)))return;gor.add(String(x.id));
       const r=by[x.id],td=+((tomb[L]||{})[x.id])||0;if(td&&td>=(+r._m||0))return;out.push(_kKopya(r));}));
-    t[L]=out.concat(idsiz);
-    if(KUMULATIF[L]){const sb={};let n=0;out.forEach(r=>{const v=((kop[kaynak[r.id]]._sb||{})[L]||{})[r.id];if(v){sb[r.id]=_kKopya(v);n++;}});
-      t._sb=t._sb||{};if(n)t._sb[L]=sb;else delete t._sb[L];}});
+    t[L]=out.concat(idsiz);});
   t._tomb=tomb;
+  delete t._sb; /* eski senkronun kümülatif tabanı (v209'da kaldırıldı) */
   const atla=new Set([...MERGE_LISTELER,'_t','_tomb','_ayarM','_nesil','seq','ornek','_sb']),anah=new Set();kop.forEach(d=>Object.keys(d).forEach(k=>anah.add(k)));
   anah.forEach(k=>{if(atla.has(k))return;let en=-1,enM=(k in kop[0])?(+((kop[0]._ayarM||{})[k])||0):-1;
     kop.forEach((d,i)=>{if(!(k in d))return;const m=+((d._ayarM||{})[k])||0;if(m>enM){en=i;enM=m;}});if(en>=0)t[k]=_kKopya(kop[en][k]);});
@@ -996,20 +917,6 @@ window.addEventListener('error',e=>{if(e&&e.error&&e.error.kurtarmaKilidi){e.pre
 window.addEventListener('unhandledrejection',e=>{if(e&&e.reason&&e.reason.kurtarmaKilidi){e.preventDefault();_kUyar();}});
 try{Object.defineProperty(window,'kurtarmaDurumu',{configurable:false,enumerable:false,get(){return Object.freeze({durum:_kurtarma.durum,neden:_kurtarma.neden,nesil:_kurtarma.nesil});}});}catch(e){}
 _kurtarmaBaslat();
-// Buluttan gelen 'satis' verisi ESKİ olabilir (onay henüz buluta yazılmadan sekme kapandıysa).
-// Yerelde onaylanan portal siparişlerini KORU ve bekleyenden temizle — böylece onaylanan sipariş
-// tekrar "bekleyen" olarak geri gelmez, satışı da kaybolmaz.
-function canliSatisUzlas(yerelIslenen,yerelSatis){
-  const merged=Array.from(new Set([...(yerelIslenen||[]),...(db.islenenSiparis||[])]));
-  db.islenenSiparis=merged;const kset=new Set(merged);
-  const satKey=s=>s.bulutId?s.bulutId:('bp'+(s.portalId||''));
-  const bulutSatisId=new Set((db.satislar||[]).map(s=>s.id));
-  const bulutKeys=new Set((db.satislar||[]).map(satKey));
-  // yerelde onaylanıp buluta gitmemiş portal satışlarını KORU (bulutId olsun olmasın)
-  (yerelSatis||[]).forEach(s=>{ if(!s||s.kaynak!=='portal')return; const k=satKey(s); if(kset.has(k)&&!bulutSatisId.has(s.id)&&!bulutKeys.has(k)){db.satislar.push(s);bulutSatisId.add(s.id);bulutKeys.add(k);} });
-  // işlenmiş (onay/red) siparişleri bekleyenden temizle — anahtar bulutId ya da yerel id
-  db.bekleyenPortal=(db.bekleyenPortal||[]).filter(o=>{const k=sipKey(o);return !(kset.has(k)||(o&&o.bulutId&&bulutKeys.has(o.bulutId)));});
-}
 /* ☁️ OTOMATİK BULUT (v208) — eski 8 belgeli senkron (isletme/{iid}/veri/*) KALDIRILDI. Giriş yapan yönetici / onaylı personel cihazı doğrudan
    Bulut 2'ye bağlanır: bulutta hiç işlem yoksa bu cihazın (örnek olmayan) verisi yüklenir, varsa cihaz buluttakini alır (öncesinde yerel yedek).
    Daha önce Bulut 2'ye bağlanmış cihaz (iq_bulutMimari=2) profil okunamasa da (çevrimdışı açılış) bağlanmaya devam eder. */
@@ -1029,8 +936,6 @@ function bulut2GecisDenetimi(d){d=d||db;const engel=[];
     a.forEach(r=>{if(!r||typeof r!=='object')return;if(r.id==null||r.id===''){kimsiz++;return;}const k=String(r.id);if(gor.has(k))cift.add(k);gor.set(k,1);});
     if(kimsiz)engel.push(L+': '+kimsiz+' kayıtta kimlik yok (yüklenmez)');if(cift.size)engel.push(L+': aynı kimlik birden fazla kayıtta ('+[...cift].slice(0,5).join(', ')+') — biri ötekinin üzerine yazılırdı');});
   return {engel};}
-/* Parmak iziyle korunan fonksiyonlar (silSatis, satisGeriAl, portalOnay) hâlâ çağırır; Bulut 2 değişikliği save() içinde işlem olarak yakalar → yapılacak iş yok */
-function canliYazHemen(){return Promise.resolve();}
 /* 💾 IndexedDB GÜVENCE KATMANI — localStorage kotası dolsa bile verinin tam
    kopyası IndexedDB'de tutulur (kota ~5MB yerine yüzlerce MB). localStorage
    boş/bozuksa açılışta IndexedDB kopyasından otomatik kurtarılır. */
@@ -1365,7 +1270,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-208'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-209'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1518,7 +1423,7 @@ async function bulutKayit(mail,pw,ad,tel,rolIstek,istenenCari){
   try{
     const cred=await firebase.auth().createUserWithEmailAndPassword(authMail,pw);
     const uid=cred.user.uid;
-    // firestore.rules: kayıt anında yalnız rol musteri/fason yazılabilir; personel isteği istenenRol'de tutulur, admin onayda verir
+    // firestore.v2.rules: kayıt anında yalnız rol musteri/fason yazılabilir; personel isteği istenenRol'de tutulur, admin onayda verir
     const prof={rol:(r==='fason'?'fason':'musteri'),istenenRol:r,ad:ad||'',tel:tel||'',mail:(mail||'').trim(),girisMail:authMail,onay:false,cariId:0,istenenCari:+istenenCari||0,olusturma:Date.now()};
     await _fb.collection('kullanicilar').doc(uid).set(prof);
     bulutKul={uid,...prof};
@@ -1820,8 +1725,6 @@ function hesapYeter(hesapId,tutar){const h=hesap(hesapId);return !h||h.bakiye>=t
    Kur yönü TEK tanım: kurYon "A/B" → 1 B = kur × A (TL içeren çiftte A = TL; USD↔EUR'da A = USD, B = EUR).
    Hesap tamsayı alt birimde (kuruş / sent), kur 6 ondalık (kurMikro); mahsup BigInt ile yarım yukarı. */
 function pbGecerli(pb){return pb==='TL'||pb==='USD'||pb==='EUR';}
-/* EUR bakiyesi de iki cihaz arası (eski senkron) FARK olarak birleşir: KUMULATIF satırı parmak izli bölgede → çalışma anında eklenir */
-try{if(KUMULATIF.cariler.indexOf('bakiyeEUR')<0)KUMULATIF.cariler.push('bakiyeEUR');}catch(e){}
 function pbAlan(pb){return pb==='USD'?'bakiyeUSD':pb==='EUR'?'bakiyeEUR':'bakiye';}
 function cariBak(c,pb){return +((c||{})[pbAlan(pb)])||0;}
 function cariBakEkle(c,pb,d){if(!c||!d)return;const a=pbAlan(pb);c[a]=yuv2(cariBak(c,pb)+d);}
@@ -6549,7 +6452,7 @@ function silSatis(id){const s0=db.satislar.find(x=>x.id===id);
      save()'in kurduğu IndexedDB / bulut / yayın zamanlayıcıları veriyi çalıştıkları anda okur → geri alınmış (eski) durumu yazar. */
   if(bulut2Aktif()){const _ipN=+s.iptalSay||0;s.iptalSay=_ipN+1;b2Etiket({tur:'satisIptal',id:'ipt-'+_b2Parca(id)+'-'+_ipN,aciklama:'Satış iptal #'+id});} /* kimlik satıştan + iptal sırasından türetilir → iki cihaz AYNI iptali yaparsa ikincisi REDDEDİLİR (stok/bakiye iki kez geri alınmaz); geri alıp yeniden iptal yeni kimlik alır */if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
   if(p.tak>0&&p.m)setTimeout(()=>toast('ℹ️ Ödenmiş taksitler ('+money(p.tak,s.pb||'TL')+') müşteri alacağına yazıldı — kasa değişmedi'),900);
-  try{canliYazHemen(['satis','stok','cari','cek','kasa'])}catch(e){}try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış iptal edildi ✓ (çizili olarak duruyor)')},'İptal Et','Satış İptali')}
+  try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış iptal edildi ✓ (çizili olarak duruyor)')},'İptal Et','Satış İptali')}
 // İptal edilmiş satışı tekrar aktifleştir (müşteri siparişi iptal edip yeniden almak isterse) — silSatis'in birebir tersi
 function satisGeriAl(id){const s0=db.satislar.find(x=>x.id===id);
   if(!s0||!s0.iptal)return toast('Bu satış iptal değil');
@@ -6557,7 +6460,7 @@ function satisGeriAl(id){const s0=db.satislar.find(x=>x.id===id);
   askKritik('İptal geri alınsın mı? Satış yeniden aktif olur: stok tekrar düşülür, bakiye yüklenir, ödemeler ve çekler yeniden oluşur.',()=>{
   const s=db.satislar.find(x=>x.id===id);applySatis(s);
   {const _tak=(s.taksitler||[]).filter(t=>t.odendi).reduce((a,t)=>a+(+t.tutar||0),0);if(_tak>0){const _m=cari(s.mid);if(_m){_m.bakiye+=_tak*satisDiv(s);setTimeout(()=>toast('ℹ️ Ödenmiş taksit alacağı ('+money(_tak,s.pb||'TL')+') geri alındı'),900);}}}
-  s.iptal=false;delete s.iptalTarih;save();try{canliYazHemen(['satis','stok','cari','cek','kasa'])}catch(e){}try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış yeniden aktif ✓')},'Geri Al','İptali Geri Al')}
+  s.iptal=false;delete s.iptalTarih;save();try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış yeniden aktif ✓')},'Geri Al','İptali Geri Al')}
 
 /* ---------- CARİ ---------- */
 let cariTab='musteri', cariLokFilt='hepsi';
@@ -6852,7 +6755,7 @@ function waOtoAyar(){
     <button class="btn ${db.otoSipTakip!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipTakip=${db.otoSipTakip!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipTakip!==false?'⏹ Otomatik başlatmayı kapat':'▶️ Otomatik başlatmayı aç'}</button>
     <div class="card" style="margin-top:10px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Aşama değişince otomatik WhatsApp</span><b style="color:${db.otoSipBildir!==false?'var(--good)':'var(--sub)'}">${db.otoSipBildir!==false?'AÇIK':'kapalı'}</b></div>
     <button class="btn ${db.otoSipBildir!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipBildir=${db.otoSipBildir!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipBildir!==false?'🔕 Otomatik bildirimi kapat':'🔔 Otomatik bildirimi aç'}</button>
-    <div class="mini" style="margin-top:12px;line-height:1.5">⚠️ Bu özellik için Firebase kurallarına <b>wa_kuyruk</b> bölümü eklendi — Console'da <b>firestore.rules</b>'u bir kez daha yayınla.</div>`);
+    <div class="mini" style="margin-top:12px;line-height:1.5">⚠️ Bu özellik için Firebase kurallarına <b>wa_kuyruk</b> bölümü eklendi — Console'da <b>firestore.v2.rules</b>'u bir kez daha yayınla.</div>`);
 }
 function waTestMesaj(){const tel=db.firmaWp||db.firmaTel||'';
   if(!waTel(tel))return toast('Önce Ayarlar > Firma bölümüne kendi WhatsApp numaranı yaz');
@@ -7253,7 +7156,7 @@ function gsFark(){const kn=window._gsKn||{},kay=window._gsKayit&&!_gsDuzen?windo
   const f=kay?+kay.fark||0:gsFarkTL(say,kn,window._gsKur||(_gsDuzen?{USD:1,EUR:1}:_gsKurSimdi()));el.innerHTML=Math.abs(f)<1?'<span style="color:var(--good)">✓ Sayılanların hepsi tutuyor</span>':f<0?`<span style="color:var(--bad)">⚠️ Toplam ${TL(-f)} eksik</span>`:`<span style="color:var(--thr)">▲ Toplam ${TL(f)} fazla</span>`;
 }
 /* ===== v202 — GEREKÇELİ GÜN SONU DEĞİŞİKLİĞİ VE DEĞİŞİKLİK GEÇMİŞİ =====
-   Bulut kullanılan cihazda kayıt / değişiklik SUNUCUDA doğrulanır (js/gunsonu-gecmis.mjs + firestore.rules v202 bloğu): güncel kayıt + yalnız eklenebilir
+   Bulut kullanılan cihazda kayıt / değişiklik SUNUCUDA doğrulanır (js/gunsonu-gecmis.mjs + firestore.v2.rules v202 bloğu): güncel kayıt + yalnız eklenebilir
    geçmiş TEK işlemde yazılır; kullanıcı Firebase oturumundan, zaman sunucudan alınır; beklenen / kur / kur zamanı ilk sürümden sonra değişmez.
    Sunucu kabul etmeden hiçbir kayıt KESİNLEŞMİŞ gösterilmez: bugünkü işlem internet yoksa TASLAK olarak saklanır (KEY_gsTaslak) ve bağlantı gelince
    gönderilir; geçmiş gün kaydı / düzeltmesi internet ister. İki cihaz aynı sürümü değiştirirse ikincisi reddedilir (sessizce ezilmez): taslak
@@ -9477,7 +9380,7 @@ function portalOnay(id,override,force){
   if(o.kupon&&o.kupon.kod){const kp=(db.kuponlar||[]).find(k=>(k.kod||'').toUpperCase()===(o.kupon.kod||'').toUpperCase());if(kp)kp.kullanim=(+kp.kullanim||0)+1;}
   siparisIsle(o);
   db.bekleyenPortal=db.bekleyenPortal.filter(x=>x.id!==id);
-  save();try{canliYazHemen(['satis'])}catch(e){} // onayı ANINDA buluta yaz (sekme kapanmadan)
+  save();
   try{musVeriGuncelle(sat.mid)}catch(e){} // müşterinin portaldaki geçmişi hemen güncellensin
   closeM&&closeM();go('portal');toast('Sipariş onaylandı ✓ '+TL(tutar)+' · mal ayrıldı');
 }
@@ -9689,7 +9592,7 @@ function cariKulPaylas(id){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2
 // ☁️ Patron, atadığı şifreyle müşteri için BULUT hesabı açar — müşteri her cihazdan telefon+şifre ile girer, verisi bulutta kalır.
 // Patron oturumu bozulmasın diye hesap İKİNCİL Firebase uygulamasında oluşturulur.
 // ☁️ Satış/tahsilat sonrası: bulut hesabı olan müşterinin geçmişini+bakiyesini ANINDA güncelle
-/* müşterinin bulut özel belgesi (yalnız o müşteri + yönetici okur — firestore.rules musteri_veri): bakiye, iptal edilmemiş son 20 satış ve
+/* müşterinin bulut özel belgesi (yalnız o müşteri + yönetici okur — firestore.v2.rules musteri_veri): bakiye, iptal edilmemiş son 20 satış ve
    AÇIK siparişleri (istenen / teslim edilen / ayrılan — kısmi teslim görünür; fiyat ve iç not gönderilmez). Bekleyen siparişler: v184 */
 function musVeriBelge(c){const gecmis=(db.satislar||[]).filter(s=>s.mid===c.id&&s.tip!=='iade'&&!s.iptal).sort((a,b)=>b.tarih-a.tarih).slice(0,20)
     .map(s=>({tarih:s.tarih,tutar:s.tutar,pb:s.pb||'TL',kalemler:(s.kalemler||[]).map(k=>({urun:k.urun,mik:k.mik,birim:k.birim}))}));

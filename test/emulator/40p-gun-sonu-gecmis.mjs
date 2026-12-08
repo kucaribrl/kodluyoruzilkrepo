@@ -35,7 +35,7 @@ const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), 'iq-emu-')), EV = path.join
 fs.mkdirSync(path.join(EV, '.cache/firebase'), { recursive: true });
 const onbellek = path.join(os.homedir(), '.cache/firebase/emulators'); if (!fs.existsSync(onbellek)) dur('emülatör Java dosyası indirilmemiş');
 fs.symlinkSync(onbellek, path.join(EV, '.cache/firebase/emulators'));
-fs.copyFileSync(path.join(ROOT, 'firestore.rules'), path.join(GECICI, 'test.rules'));
+fs.copyFileSync(path.join(ROOT, 'firestore.v2.rules'), path.join(GECICI, 'test.rules'));
 fs.writeFileSync(path.join(GECICI, 'firebase.json'), JSON.stringify({ firestore: { rules: 'test.rules' },
   emulators: { firestore: { host: '127.0.0.1', port: P.firestore, websocketPort: P.ws }, auth: { host: '127.0.0.1', port: P.auth }, hub: { host: '127.0.0.1', port: P.hub }, logging: { host: '127.0.0.1', port: P.logging }, ui: { enabled: false }, singleProjectMode: true } }));
 const OLU = 'http://127.0.0.1:9';
@@ -97,8 +97,8 @@ async function zincir(o = {}) { const s0 = surum({ ...o, rev: 0, tur: o.tur0 || 
 const sonraki = (onceki, o = {}) => surum({ gun: onceki.g.gun, lok: onceki.g.lok, rev: onceki.g.rev + 1, eski: onceki.g.yeni, beklenen: onceki.g.beklenen, kur: onceki.g.kur, kurZaman: onceki.g.kurZaman, dogrulanmis: onceki.g.dogrulanmis, ...o });
 
 const RAPOR = {};
-for (const KD of ['firestore.rules', 'firestore.v2.rules']) {
-  if (!(await temizle())) dur('temizlenemedi'); await kuralYukle(KD); await kullanicilar(); const K = KD === 'firestore.rules' ? 'R' : 'V';
+for (const KD of ['firestore.v2.rules']) {
+  if (!(await temizle())) dur('temizlenemedi'); await kuralYukle(KD); await kullanicilar(); const K = 'V';
   // R1 mutlu yol
   const s0 = surum(); const r1 = await kaydet(s0);
   const s1 = sonraki(s0, { sayim: { nakitTL: 1000, pos: 500 } }); const r2 = await kaydet(s1);
@@ -163,7 +163,7 @@ for (const KD of ['firestore.rules', 'firestore.v2.rules']) {
     gc.gecis && !gc.gecisDogrulanmisDiye && !gc.dovizKursuz && gc.dovizKursuzNull && bg.dogrulanmis === false && bg.rev === 1 && bg.fark === null, { gc, bg });
   RAPOR[KD] = { gecmis: await say('gunSonuGecmis'), guncel: await say('gunSonuGuncel') };
 }
-T('R10 iki kural dosyasındaki gün sonu bloğu BİREBİR aynı', (() => { const b = (f) => { const s = fs.readFileSync(path.join(ROOT, f), 'utf8'); return s.slice(s.indexOf('// >>> v202 GÜN SONU'), s.indexOf('// <<< v202 GÜN SONU')); }; return b('firestore.rules').length > 1000 && b('firestore.rules') === b('firestore.v2.rules'); })());
+/* v209: eski kural dosyası (firestore.rules) kaldırıldı — gün sonu bloğu yalnız firestore.v2.rules'ta (eski R1–R9 / R10 karşılaştırması düştü) */
 
 // ================= S — gerçek uygulama modülü + gerçek SDK (tarayıcı) =================
 if (fs.existsSync(path.join(ROOT, 'js/gunsonu-gecmis.mjs')) && !process.env.IQ_YALNIZ_R) {

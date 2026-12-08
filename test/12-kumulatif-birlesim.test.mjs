@@ -1,96 +1,54 @@
-// K5: iki cihaz aynı cari/hesap/ürün stoğunu (biri çevrimdışıyken) değiştirince "son yazan kazanır" para/stok
-// hareketini silmesin — taban + yerel fark + bulut fark üç yönlü birleşimi.
+// K5 (v209): iki cihaz aynı cari / kasa / ürün stoğunu değiştirince para / stok hareketi kaybolmamalı.
+// Eskiden bunu 8 belgeli senkronun üç yönlü "kümülatif birleşimi" (KUMULATIF, db._sb taban) yapıyordu; v209'da eski senkronla birlikte
+// KALDIRILDI. Bulut 2'de bu alanlar kayıt belgesine yazılmaz, sunucuda ayrı ÖZET / STOK belgelerinde FARK olarak toplanır
+// (iki cihazlı davranış: test 41–47 ve emülatör 40e E4). Bu test kapsamın eksiksiz devrini ve eski kalıntıların temizlendiğini denetler.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let ok = 0, fail = 0;
+const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x ? ' — ' + JSON.stringify(x).slice(0, 240) : '')); } };
+
+// 1) Eski kümülatif alanların HEPSİ Bulut 2'de fark olarak toplanan alan
+const C = await import(pathToFileURL(path.join(ROOT, 'js/bulut2/cekirdek.mjs')).href);
+const ESKI = { cariler: ['bakiye', 'bakiyeUSD', 'bakiyeEUR', 'kesikToplam'], hesaplar: ['bakiye'] };
+const eksik = []; for (const L in ESKI) for (const f of ESKI[L]) if (!(C.OZET_ALAN[L] && C.OZET_ALAN[L][f])) eksik.push(L + '.' + f);
+T('K1 cari (TL / USD / EUR / kesik) ve kasa bakiyesi Bulut 2 özet alanı (fark olarak toplanır)', eksik.length === 0, eksik);
+T('K2 ürün ve malzeme stoğu Bulut 2 stok listesinde (renk / lokasyon bazında fark olarak toplanır)', !!(C.STOK_LISTE.urunler && C.STOK_LISTE.hammadde), C.STOK_LISTE);
+
+// 2) Uygulama: eski birleştirme kodu yok, eski taban (db._sb) açılışta atılır, yerel kurtarma birleşimi bakiyeleri TOPLAMAZ
 const srv = http.createServer((req, res) => {
   if (req.url.includes('sw.js')) { res.writeHead(404); return res.end(); }
   const p = path.join(ROOT, req.url.split('?')[0] === '/' ? 'index.html' : req.url.split('?')[0]);
-  try { const d = fs.readFileSync(p); res.writeHead(200, { 'Content-Type': p.endsWith('.html') ? 'text/html' : p.endsWith('.js') ? 'text/javascript' : 'application/octet-stream' }); res.end(d); }
+  try { const d = fs.readFileSync(p); res.writeHead(200, { 'Content-Type': p.endsWith('.html') ? 'text/html' : (p.endsWith('.js') || p.endsWith('.mjs')) ? 'text/javascript' : 'application/octet-stream' }); res.end(d); }
   catch { res.writeHead(404); res.end(); }
 }).listen(0);
 await new Promise(r => srv.once('listening', r));
 const br = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {}) });
-const page = await br.newPage();
-const errs = [];
-page.on('pageerror', e => errs.push('PAGEERROR: ' + e.message));
-await page.goto(`http://localhost:${srv.address().port}/`);
-await page.waitForFunction(() => typeof db !== 'undefined' && document.getElementById('app'));
-let ok = 0, fail = 0;
-const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x ? ' — ' + JSON.stringify(x).slice(0, 240) : '')); } };
+const ctx = await br.newContext(); const page = await ctx.newPage();
+const errs = []; page.on('pageerror', e => errs.push('PAGEERROR: ' + e.message));
+await ctx.route('**/*', r => /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(r.request().url()) ? r.continue() : r.abort());
+const URL0 = `http://localhost:${srv.address().port}/`;
+const ac = async () => { await page.goto(URL0); await page.waitForFunction(() => typeof db !== 'undefined' && document.getElementById('app')); };
 const ev = (fn, a) => page.evaluate(fn, a);
+await ac();
 
-// 1) Rapordaki örnek: cari 100.000 → kasa PC +20.000 (veresiye), telefon −30.000 (tahsilat, çevrimdışı, daha yeni damga)
-const c1 = await ev(() => {
-  const now = Date.now();
-  db.cariler.push({ id: 9001, tip: 'musteri', ad: 'Ortak Cari', bakiye: 100000, _m: now - 100000 });
-  _sbGuncelle('cariler', db.cariler);                              // son senkron tabanı: 100.000
-  const y = db.cariler.find(c => c.id === 9001); y.bakiye = 120000; y._m = now - 5000;   // yerel: veresiye satış
-  const bulut = { id: 9001, tip: 'musteri', ad: 'Ortak Cari', bakiye: 70000, _m: now };  // bulut: tahsilat (daha yeni)
-  canliDomenUygula('cari', { cariler: [bulut] });
-  return { b: db.cariler.find(c => c.id === 9001).bakiye, taban: db._sb.cariler[9001].bakiye };
-});
-T('K5: 100.000 → +20.000 & −30.000 = 90.000 (LWW 70.000 demezdi)', c1.b === 90000 && c1.taban === 90000, c1);
+const yok = await ev(() => ['canliDomenUygula', 'canliAl', 'canliSatisUzlas', 'canliYazHemen', '_recMerge', '_sbAl', '_sbGuncelle', '_kumulatifBirlestir', '_kumulatifBildir', '_lokMerge', 'KUMULATIF']
+  .filter(f => { try { return typeof eval(f) !== 'undefined'; } catch (e) { return false; } }));
+T('K3 eski birleştirme kodu uygulamada yok (canliDomenUygula, _recMerge, KUMULATIF …)', yok.length === 0, yok);
 
-// 2) Yalnız bulut bakiyeyi değiştirdi ama yerelin damgası daha yeni (telefon numarası düzenlendi) → bulutun deltası kaybolmaz
-const c2 = await ev(() => {
-  const now = Date.now();
-  db.cariler.push({ id: 9002, tip: 'musteri', ad: 'Tel Cari', bakiye: 5000, tel: '', _m: now - 100000 });
-  _sbGuncelle('cariler', db.cariler);
-  const y = db.cariler.find(c => c.id === 9002); y.tel = '0532'; y._m = now;               // yerel: sadece telefon
-  const bulut = { id: 9002, tip: 'musteri', ad: 'Tel Cari', bakiye: 3000, tel: '', _m: now - 1000 }; // bulut: 2.000 tahsilat
-  canliDomenUygula('cari', { cariler: [bulut] });
-  const r = db.cariler.find(c => c.id === 9002); return { b: r.bakiye, tel: r.tel };
-});
-T('K5: yerel yeni (tel) ama bulutun bakiye deltası korunur → 3.000, tel 0532', c2.b === 3000 && c2.tel === '0532', c2);
+await ev(() => { db.ornek = false; db._sb = { cariler: { 1: { bakiye: 5 } } }; save(); });
+const lsOnce = await ev(() => /"_sb"/.test(localStorage.getItem(KEY) || ''));
+await ac(); await page.waitForTimeout(300);
+const sonra = await ev(() => { const bellek = db._sb === undefined; save(); return { bellek, ls: /"_sb"/.test(localStorage.getItem(KEY) || '') }; });
+T('K4 eski taban (db._sb) açılışta bellekten atılır, ilk kayıtta kalıcı depodan da silinir', lsOnce && sonra.bellek && !sonra.ls, { lsOnce, sonra });
 
-// 3) Kasa: iki cihaz da para girişi yaptı
-const c3 = await ev(() => {
-  const now = Date.now();
-  db.hesaplar.push({ id: 9003, ad: 'Ortak Kasa', tur: 'nakit', bakiye: 1000, _m: now - 100000 });
-  _sbGuncelle('hesaplar', db.hesaplar);
-  const y = db.hesaplar.find(h => h.id === 9003); y.bakiye = 1500; y._m = now - 2000;
-  canliDomenUygula('kasa', { hesaplar: [{ id: 9003, ad: 'Ortak Kasa', tur: 'nakit', bakiye: 1200, _m: now }], hareketler: [] });
-  return db.hesaplar.find(h => h.id === 9003).bakiye;
-});
-T('K5: kasa 1.000 → +500 & +200 = 1.700', c3 === 1700, c3);
+const kb = await ev(() => { const a = { cariler: [{ id: 7, ad: 'A', bakiye: 120, _m: 200 }], hesaplar: [{ id: 3, ad: 'K', bakiye: 50, _m: 100 }], _sb: { cariler: { 7: { bakiye: 100 } } }, seq: { s: 4 } };
+  const b = { cariler: [{ id: 7, ad: 'A', bakiye: 70, _m: 150 }], hesaplar: [{ id: 3, ad: 'K', bakiye: 80, _m: 300 }], _sb: { cariler: { 7: { bakiye: 100 } } }, seq: { s: 6 } };
+  const t = _kBirlestir([a, b]); return { c: t.cariler[0].bakiye, h: t.hesaplar[0].bakiye, sb: t._sb === undefined, seq: t.seq.s }; });
+T('K5 yerel kurtarma birleşimi (aynı cihazın iki kopyası) toplamaz: daha yeni kayıt kazanır (cari 120, kasa 80), eski taban taşınmaz, sayaç en büyüğü', kb.c === 120 && kb.h === 80 && kb.sb && kb.seq === 6, kb);
 
-// 4) Ürün renk stoğu: iki cihaz aynı renkten sattı
-const c4 = await ev(() => {
-  const now = Date.now(); const L = aktifLok; // çok-lokasyon: gerçek stok renk.loklar'da, .stok ondan türetilir
-  db.urunler.push({ id: 9004, ad: 'Ortak Polo', kod: 'OP', kat: 'X', birim: 'adet', stok: 50, renkler: [{ ad: 'Siyah', stok: 30, loklar: { [L]: 30 } }, { ad: 'Beyaz', stok: 20, loklar: { [L]: 20 } }], _m: now - 100000 });
-  _sbGuncelle('urunler', db.urunler);
-  const y = db.urunler.find(u => u.id === 9004); y.renkler[0].stok = 28; y.renkler[0].loklar[L] = 28; y.stok = 48; y._m = now - 1000;   // yerel 2 sattı
-  canliDomenUygula('stok', { urunler: [{ id: 9004, ad: 'Ortak Polo', kod: 'OP', kat: 'X', birim: 'adet', stok: 45, renkler: [{ ad: 'Siyah', stok: 25, loklar: { [L]: 25 } }, { ad: 'Beyaz', stok: 20, loklar: { [L]: 20 } }], _m: now }], hammadde: [], malSiparis: [], malKat: [] }); // bulut 5 sattı
-
-  const r = db.urunler.find(u => u.id === 9004); return { s: r.renkler[0].stok, b: r.renkler[1].stok, tot: r.stok };
-});
-T('K5: Siyah 30 → −2 & −5 = 23, toplam 43', c4.s === 23 && c4.b === 20 && c4.tot === 43, c4);
-
-// 5) Taban yoksa (yeni kayıt) eski davranış (LWW) — bozulma yok
-const c5 = await ev(() => {
-  const now = Date.now();
-  db.cariler.push({ id: 9005, tip: 'musteri', ad: 'Yeni', bakiye: 10, _m: now - 5000 });
-  canliDomenUygula('cari', { cariler: [{ id: 9005, tip: 'musteri', ad: 'Yeni', bakiye: 99, _m: now }] });
-  return db.cariler.find(c => c.id === 9005).bakiye;
-});
-T('taban yoksa LWW: bulut (daha yeni) 99', c5 === 99, c5);
-
-// 6) İki taraf aynı değeri yazdıysa birleşim yok (çift sayma olmasın)
-const c6 = await ev(() => {
-  const now = Date.now();
-  db.cariler.push({ id: 9006, tip: 'musteri', ad: 'Aynı', bakiye: 100, _m: now - 100000 });
-  _sbGuncelle('cariler', db.cariler);
-  const y = db.cariler.find(c => c.id === 9006); y.bakiye = 150; y._m = now - 1000;
-  canliDomenUygula('cari', { cariler: [{ id: 9006, tip: 'musteri', ad: 'Aynı', bakiye: 150, _m: now }] });
-  return db.cariler.find(c => c.id === 9006).bakiye;
-});
-T('iki taraf aynı sonucu yazmışsa 150 kalır (çift sayılmaz)', c6 === 150, c6);
-T('taban (db._sb) yerel kayıtta saklanır', await ev(() => { save(); const d = JSON.parse(localStorage.getItem(KEY)); return !!(d._sb && d._sb.cariler && d._sb.cariler[9001]); }));
-T('taban bulut belgesine gitmez', await ev(() => !('_sb' in canliAl(db, 'cari'))));
-
-console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
+T('K6 sayfa hatası yok', errs.length === 0, errs);
 await br.close(); srv.close();
 console.log(`\nSONUÇ: ${ok} ok, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

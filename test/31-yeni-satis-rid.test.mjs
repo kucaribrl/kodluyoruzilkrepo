@@ -201,16 +201,12 @@ const TABAN = {
   defoUygula: '08930395b2c8a7f8',
   applySatis: '37274ab71919979c',
   revertSatis: '1be85dd420636592',
-  silSatis: '4c4422b31b4d1a9f',
-  satisGeriAl: '09c4da268ab54bc6',
+  silSatis: 'bf518f0dd1220643',
+  satisGeriAl: '7ca725e9b5614f4b' /* v209: boş anında-bulut çağrısı çıkarıldı */,
   transferStokUygula: '06fd6711ac3da230',
   lokStokRenk: 'fd2ae5ad65c2edc8',
   _isEmriStoklaCommit: '14863def812dc9af',
-  portalOnay: '615ba0d5faeba870',
-  canliDomenUygula: '28cfaa0ea2260cea',
-  _recMerge: '7fb79bbce540700e',
-  _sbAl: 'db73110a61d221b3',
-  _kumulatifBirlestir: 'b844992000bd5e8e',
+  portalOnay: '72706d1003534416' /* v209: boş anında-bulut çağrısı çıkarıldı */,
   kasaHareket: 'a1cd577175e87b48',
   kaydetUrun: '970639b7a1738d9d',
   renkGuncel: '1852c9b19ee5375e',
@@ -223,7 +219,6 @@ T('T31b iptal fonksiyonları değişmedi (revertSatis, satisGeriAl; silSatis Der
 T('T32 transfer davranışı değişmedi (transferStokUygula)', fark(['transferStokUygula', 'lokStokRenk']).length === 0, fark(['transferStokUygula']));
 T('T33 üretim davranışı değişmedi (_isEmriStoklaCommit)', fark(['_isEmriStoklaCommit']).length === 0, null);
 T('T34 portal davranışı değişmedi (portalOnay)', fark(['portalOnay']).length === 0, null);
-T('T35 senkron davranışı değişmedi (canliDomenUygula, _recMerge, _sbAl, _kumulatifBirlestir)', fark(['canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir']).length === 0, null);
 T('T36 finans davranışı değişmedi (kasaHareket; ödeme akışı T29\'da davranışla)', fark(['kasaHareket']).length === 0, null);
 T('T43b renk kartı işlevleri değişmedi (kaydetUrun, renkGuncel, yeniRid, renkSilEngel)', fark(['kaydetUrun', 'renkGuncel', 'yeniRid', 'renkSilEngel']).length === 0, fark(['kaydetUrun', 'renkGuncel', 'yeniRid', 'renkSilEngel']));
 T('T-ek index.html motorun kopyasını içermez; yalnız yükleyici + doğrulama çağrısı', !/function renkCoz\b|function globalRidTara\b|RENK_MUTABAKAT/.test(html) && (html.match(/renk-cozumleme/g) || []).length === 1, null);

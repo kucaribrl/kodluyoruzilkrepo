@@ -67,8 +67,8 @@ export async function calistir({ ROOT, P, PROJE, SDK_DIR, KUL, SIFRE, IID, T, be
   const basOku = (a) => oku(`isletme/${IID}/gunSonuGuncel/${a}`), gOku = (a, r) => oku(`isletme/${IID}/gunSonuGecmis/${a}~${r}`);
   const defter = (C) => C.ev(() => JSON.stringify({ u: db.urunler, c: db.cariler, h: db.hesaplar, hr: db.hareketler, s: db.satislar, ck: db.cekler, pos: db.poslar || null }));
 
-  for (const KD of ['firestore.rules', 'firestore.v2.rules']) {
-    const K = KD === 'firestore.rules' ? 'S' : 'W';
+  for (const KD of ['firestore.v2.rules']) { /* v209: eski firestore.rules kaldırıldı */
+    const K = 'W';
     if (!(await temizle())) throw new Error('temizlenemedi'); await kuralYukle(KD); await kullanicilar(); HATA.length = 0;
     const A = await cihaz('admin', 'Pacific/Kiritimati'), B = await cihaz('ortak', 'America/Los_Angeles');
     const D0 = await defter(A);

@@ -347,19 +347,19 @@ await senaryo({ kod: 'I2', ad: 'NAKİT iade 250 ve geri alınması (iki kasa har
   const s = await A.page.evaluate(async (g0) => {
     const lsOku = () => JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]));
     const idbAd = async () => JSON.stringify(((await indexedDB.databases()) || []).map(x => x.name + ':' + x.version).sort());
-    const say = { save: 0, canliYazHemen: 0, firestore: 0 }; const es = { save, canliYazHemen };
-    save = () => { say.save++; return true; }; canliYazHemen = () => { say.canliYazHemen++; };
+    const say = { save: 0, firestore: 0 }; const es = { save };
+    save = () => { say.save++; return true; };
     const fsEski = firebase.firestore; firebase.firestore = (...a) => { say.firestore++; return fsEski.apply(firebase, a); };
     const ls0 = lsOku(), idb0 = await idbAd(), db0 = JSON.stringify(db);
     const Mt = await import('/js/defter-izleme.mjs'); const t0 = performance.now();
     const rs = Mt.karsilastir(g0, Mt.goruntu(db)); const ms = performance.now() - t0;
     await new Promise(r => setTimeout(r, 400));
     const sonuc = { rs, ms, say, ayniDb: JSON.stringify(db) === db0, ayniLs: lsOku() === ls0, ayniIdb: (await idbAd()) === idb0 };
-    save = es.save; canliYazHemen = es.canliYazHemen; firebase.firestore = fsEski; return sonuc; }, g0n);
+    save = es.save; firebase.firestore = fsEski; return sonuc; }, g0n);
   const nodeRs = karsilastir(g0n, goruntu(await D.cihazVeri(A)));
   T('D1 [tarayıcı] tarayıcıda yüklenen motor Node ile birebir aynı sonucu verir (aynı dosya)', JSON.stringify(s.rs) === JSON.stringify(nodeRs) && bul(s.rs, 'cari', 9001).sinif === ACIKLANAMAYAN, { tarayici: uyarilar(s.rs), node: uyarilar(nodeRs) });
   T('D1 [salt okunur] kontrol sırasında db, localStorage ve IndexedDB veritabanı listesi DEĞİŞMEDİ', s.ayniDb && s.ayniLs && s.ayniIdb, s);
-  T('D1 [salt okunur] save / canliYazHemen / Firestore HİÇ çağrılmadı', Object.values(s.say).every(n => n === 0), s.say);
+  T('D1 [salt okunur] save / Firestore HİÇ çağrılmadı', Object.values(s.say).every(n => n === 0), s.say);
   console.log(`PERF tarayıcı (Chromium) küçük veri: ${s.ms.toFixed(2)} ms`);
   T('D [altyapı] sayfa hatası yok', A.hatalar.length === 0, A.hatalar.slice(0, 3));
   await A.ctx.close(); }

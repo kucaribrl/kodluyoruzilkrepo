@@ -270,11 +270,7 @@ const TABAN = {
   transferStokUygula: '06fd6711ac3da230',
   _isEmriStoklaCommit: '14863def812dc9af',
   lokStokRenk: 'fd2ae5ad65c2edc8',
-  portalOnay: '615ba0d5faeba870',
-  canliDomenUygula: '28cfaa0ea2260cea',
-  _recMerge: '7fb79bbce540700e',
-  _sbAl: 'db73110a61d221b3',
-  _kumulatifBirlestir: 'b844992000bd5e8e',
+  portalOnay: '72706d1003534416' /* v209: boş anında-bulut çağrısı çıkarıldı */,
 };
 const fark = (liste) => liste.filter(f => !TABAN[f] || iz(f) !== TABAN[f] || govde(f).length < 40);
 const f34 = fark(['applySatis', 'defoUygula']); /* Ders 47 (kullanıcı onayı): sepEkle + kaydetSatis yeni satış rid'i için değişebilir; davranışları test 31'de doğrulanır */
@@ -282,9 +278,9 @@ T('T34b satış stok uygulama / iade fonksiyonları değişmedi (applySatis, def
 const t35 = await ev(() => typeof transferStokUygula === 'function' && typeof _isEmriStoklaCommit === 'function' && typeof lokStokRenk === 'function');
 const f35 = fark(['transferStokUygula', '_isEmriStoklaCommit', 'lokStokRenk']);
 T('T35 transfer ve üretim fonksiyonları yerinde ve değişmedi', t35 && f35.length === 0, f35);
-const t36 = await ev(() => typeof portalOnay === 'function' && typeof canliDomenUygula === 'function' && typeof _recMerge === 'function');
-const f36 = fark(['portalOnay', 'canliDomenUygula', '_recMerge', '_sbAl', '_kumulatifBirlestir']);
-T('T36 portal ve senkron fonksiyonları yerinde ve değişmedi', t36 && f36.length === 0, f36);
+const t36 = await ev(() => typeof portalOnay === 'function');
+const f36 = fark(['portalOnay']); /* v209: eski senkron birleştirme fonksiyonları kaldırıldı (yalnız Bulut 2) */
+T('T36 portal fonksiyonu yerinde ve değişmedi', t36 && f36.length === 0, f36);
 
 T('T37 gerçek veri / Firebase erişimi yok (localhost dışı her istek engellendi; Firebase SDK yüklenmedi)', await ev(() => typeof firebase === 'undefined') && disari.every(h => !/^(localhost|127\.0\.0\.1)$/.test(h)), [...new Set(disari)]);
 const hepsi = [t3, t4, t5, t6, t12, t13, t15, t15b, t16, t16b, t19, t20, t21, t22, t23];
