@@ -975,13 +975,6 @@ async function bulutProfilYukle(){
 }
 async function bulutCikisPortal(){try{siparisDinlemeDur();siparisMusDur();}catch(e){}try{await firebase.auth().signOut()}catch(e){}bulutKul=null;}
 function bulutAdminMi(){return !!(bulutKul&&bulutKul.rol==='admin')}
-// Admin: onay bekleyen kullanıcılar
-async function bulutOnayBekleyen(){
-  if(!bulutBaslat())return [];
-  try{const snap=await _fb.collection('kullanicilar').where('onay','==',false).get();
-    const arr=[];snap.forEach(d=>arr.push({uid:d.id,...d.data()}));return arr;
-  }catch(e){console.warn('onaybekleyen',e);return []}
-}
 async function bulutTumKullanicilar(){
   if(!bulutBaslat())return [];
   try{const snap=await _fb.collection('kullanicilar').get();const arr=[];snap.forEach(d=>arr.push({uid:d.id,...d.data()}));return arr;}
@@ -1184,7 +1177,7 @@ function gunFark(ts){return Math.round((ts-Date.now())/86400000)}
 const cari=id=>db.cariler.find(c=>c.id===id);
 const hesap=id=>db.hesaplar.find(h=>h.id===id);
 const urun=id=>db.urunler.find(u=>u.id===id);
-function stokAdet(u){return u.stok*(u.birim==='seri'?u.seri:1)}
+
 function stokTop(u){return (u.renkler&&u.renkler.length&&typeof u.renkler[0]==='object')?u.renkler.reduce((a,r)=>a+(+r.stok||0),0):(u.stok||0)}
 function stokPill(u){const s=stokTop(u);if(s<=0)return '<span class="pill bad">Tükendi</span>';if(s<=u.kritik)return '<span class="pill low">Azaldı</span>';return '<span class="pill ok">Var</span>'}
 function renkHex(c){return typeof c==='object'?guvenliRenk(c&&c.hex):(/^[#a-z0-9]+$/i.test(''+c)?c:'#cccccc')}
@@ -1620,7 +1613,7 @@ const AD_HEX={'siyah':'#111111','beyaz':'#f2f2ee','lacivert':'#1d2f52','gri':'#8
 function hexFromAd(ad){return AD_HEX[(ad||'').toLowerCase().trim()]}
 const BEDEN_STD=['S','M','L','XL','XXL','3XL','4XL','5XL'];
 const PBSYM={TL:'₺',USD:'$',EUR:'€'};
-const ISLEMLER=['Kesim','Dikim','Nakış','Baskı','Ütü / Paket','Yıkama'];
+
 let fRenk=[], fBeden=[], uPB='TL', uTab='genel', uKaynak='uretim';
 function resizeImg(file,cb,max=900,q=0.72){const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{let w=img.width,h=img.height;if(w>h&&w>max){h=Math.round(h*max/w);w=max}else if(h>max){w=Math.round(w*max/h);h=max}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);try{cb(c.toDataURL('image/jpeg',q))}catch(e){cb(r.result)}};img.src=r.result};r.readAsDataURL(file)}
 function genBarkod(){let s='869';for(let i=0;i<10;i++)s+=Math.floor(Math.random()*10);return s}
@@ -2382,7 +2375,7 @@ async function fisWhatsapp(id){const s=db.satislar.find(x=>x.id===id);const m=ca
   }catch(e){if(e&&e.name==='AbortError')return}}
   window.open(`https://wa.me/${ph}?text=${encodeURIComponent(txt)}`,'_blank');
 }
-function fisYazdir(id){faturaYazdir(id,false)}
+
 // Profesyonel A4 Fatura (fiyatlı) / İrsaliye (fiyatsız)
 function faturaYazdir(id,irsaliye){const s=db.satislar.find(x=>x.id===id);if(!s)return;const m=cari(s.mid);
   const pf=x=>money(x,s.pb);
@@ -3199,15 +3192,10 @@ function cekSil(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;
 /* ---------- ÜRETİM ---------- */
 /* ---------- ÜRETİM / FASON ---------- */
 const ISTASYON=['Kesim','Nakış','Baskı','Dikim','Ütü / Paket'];
-const MECBURI=['Kesim','Dikim','Ütü / Paket'];
 function fasonlar(){return db.cariler.filter(c=>c.tip==='fason')}
 function fasonAd(d){return (d.fasonId&&cari(d.fasonId))?cari(d.fasonId).ad:(d.firma||'')}
 function ieMalMaliyet(i){return (i.malzeme||[]).reduce((a,m)=>a+(+m.tutar||0)*(m.pb==='USD'?db.kurUSD:m.pb==='EUR'?db.kurEUR:1),0)}
 const MAL_BIRIM=['kg','metre','adet','top','paket','düzine'];
-function kumasStok(){const list=[...db.hammadde].sort((a,b)=>(a.kat==='Kumaş'?0:1)-(b.kat==='Kumaş'?0:1)||a.ad.localeCompare(b.ad,'tr'));
-  $('sT').textContent='🧵 Hammadde / Kumaş Stoğum';
-  $('sB').innerHTML=`<div class="mini">Elindeki stoğa göre iş emri çıkar. Bu pencere formu kapatmaz — bakıp geri dönebilirsin.</div>`+(list.length?`<div class="card" style="margin-top:8px">`+list.map(h=>`<div class="row"><div class="av gray">${h.kat==='Kumaş'?'🧵':'📦'}</div><div class="mid"><div class="t">${esc(h.ad)}</div><div class="s">${esc(h.detay||h.kat||'')}</div></div><div class="end"><div class="n ${h.stok<=h.kritik?'warnc':''}">${(+h.stok||0).toLocaleString('tr-TR')}</div><div class="u">${esc(h.birim||'')}</div></div></div>`).join('')+`</div>`:emp('🧵','Hammadde yok'));
-  $('sov').classList.add('show');}
 function ieCarpan(i){return i.birim==='seri'?Math.max(1,+i.seriAdet||1):1}
 function ieFasonMaliyet(i){const c=ieCarpan(i);return (i.duraklar||[]).reduce((a,d)=>a+(+d.ucret||0)*(+d.gelen||0)*c,0)}
 function ieGenelGider(i){return (+i.genelGiderBirim||0)*ieSaglam(i)*ieCarpan(i)}
@@ -3306,30 +3294,6 @@ function uretimListe(tur){
   }else{title='📋 Aktif İş Emirleri';
     items=aktif.map(i=>{const ad=ieAktifDurak(i);return {id:i.id,ic:'📋',t:'#'+i.id+' · '+i.urun,s:(ad?ad.ad:'—')+' · '+ieSaglam(i)+'/'+i.hedef+' '+(i.birim||'ad')}});}
   open_(title,items.length?items.map(m=>`<div class="row" onclick="closeM();setTimeout(()=>uretimDetay(${m.id}),120)"><div class="av gray">${m.ic}</div><div class="mid"><div class="t">${esc(m.t)}</div><div class="s">${esc(m.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join(''):emp('✅','Kayıt yok'));
-}
-/* --- Maliyet simülasyonu (üretsem kaça gelir?) --- */
-function maliyetSim(){
-  open_('💡 Üretsem Kaça Gelir?',`
-    <div class="mini">Üretime başlamadan tahmini birim maliyeti ve önerilen satış fiyatını gör. Hazır alımla kıyasla.</div>
-    <div class="g2"><div><label>Üretim Adedi</label><input id="ms-adet" type="number" inputmode="numeric" value="100" oninput="msHesap()"></div><div><label>Tahmini Fire %</label><input id="ms-fire" type="number" inputmode="numeric" value="5" oninput="msHesap()"></div></div>
-    <label>Kumaş + Aksesuar (toplam ₺)</label><input id="ms-mal" type="number" inputmode="numeric" placeholder="ör. 40000" oninput="msHesap()">
-    <div class="sec" style="margin-top:10px">Fason Ücretleri (₺/adet)</div>
-    <div class="g2"><div><label>Kesim</label><input id="ms-kes" type="number" inputmode="numeric" placeholder="0" oninput="msHesap()"></div><div><label>Nakış/Baskı</label><input id="ms-nak" type="number" inputmode="numeric" placeholder="0" oninput="msHesap()"></div></div>
-    <div class="g2"><div><label>Dikim</label><input id="ms-dik" type="number" inputmode="numeric" placeholder="0" oninput="msHesap()"></div><div><label>Ütü/Paket</label><input id="ms-utu" type="number" inputmode="numeric" placeholder="0" oninput="msHesap()"></div></div>
-    <div class="g2"><div><label>Genel Gider (₺/adet)</label><input id="ms-gg" type="number" inputmode="numeric" value="12" oninput="msHesap()"></div><div><label>Hedef Kâr %</label><input id="ms-kar" type="number" inputmode="numeric" value="40" oninput="msHesap()"></div></div>
-    <label>Hazır Alım Fiyatı (kıyas · ₺/adet)</label><input id="ms-hazir" type="number" inputmode="numeric" placeholder="opsiyonel" oninput="msHesap()">
-    <div id="ms-sonuc" style="margin-top:12px"></div>`);
-  msHesap();
-}
-function msHesap(){const g=id=>+($(id)?.value||0);
-  const adet=g('ms-adet')||1,fire=g('ms-fire'),saglam=Math.max(1,Math.round(adet*(1-fire/100)));
-  const fasonBirim=g('ms-kes')+g('ms-nak')+g('ms-dik')+g('ms-utu');
-  const toplam=g('ms-mal')+fasonBirim*adet+g('ms-gg')*adet;
-  const birim=toplam/saglam;const kar=g('ms-kar');const satis=birim*(1+kar/100);const hazir=g('ms-hazir');
-  const el=$('ms-sonuc');if(!el)return;let cmp='';
-  if(hazir>0){const fark=hazir-birim;cmp=fark>=0?`<div class="okbox" style="margin-top:8px">✅ Üretim <b>${TL(fark)}/adet</b> daha ucuz (${TL(birim)} vs hazır ${TL(hazir)}) — <b>üretmek mantıklı</b>.</div>`:`<div class="warnbox" style="margin-top:8px">⚠️ Hazır alım <b>${TL(-fark)}/adet</b> daha ucuz (${TL(hazir)} vs üretim ${TL(birim)}) — <b>almak mantıklı</b>.</div>`;}
-  el.innerHTML=`<div class="total"><div><div class="l">Net Birim Maliyet</div><div class="v">${TL(birim)}</div></div><div style="text-align:right"><div class="l">Önerilen Satış +%${kar}</div><div class="v pos">${TL(satis)}</div></div></div>
-    <div class="card" style="margin-top:8px;padding:4px 13px"><div class="kv"><span class="k">Toplam maliyet</span><span class="v">${TL(toplam)}</span></div><div class="kv"><span class="k">Sağlam adet (fire sonrası)</span><span class="v">${saglam} / ${adet}</span></div><div class="kv"><span class="k">Fason işçilik / adet</span><span class="v">${TL(fasonBirim)}</span></div></div>${cmp}`;
 }
 /* ===== 💰 MALİYET & KOLEKSİYON — ürün maliyetlerini sakla, içinden üretime yolla ===== */
 function maliyetHesapla(m){
@@ -3454,8 +3418,8 @@ function cizIeFoto(){const b=$('ie-foto-box');if(!b)return;
   b.innerHTML=`<div class="satfoto" onclick="$('ie-foto-in').click()">${ieFoto?`<img src="${guvenliResim(ieFoto)}"><span class="rm" onclick="event.stopPropagation();ieFoto='';cizIeFoto()">✕</span>`:'<span class="ph">📷 Numune / ürün fotoğrafı</span>'}</div><input type="file" id="ie-foto-in" accept="image/*" style="display:none" onchange="ieFotoSec(this)">`;
 }
 function ieFotoSec(input){const f=input.files&&input.files[0];if(!f)return;resizeImg(f,d=>{ieFoto=d;cizIeFoto()},1200,0.75)}
-function ieDurakFiyat(x){const fid=+($('dkfas-'+x)?.value||0);const uc=$('dkuc-'+x);if(!fid||!uc)return;const f=cari(fid);const s=ISTASYON[x];
-  if(f&&f.fiyatlar&&f.fiyatlar[s])uc.value=f.fiyatlar[s];}
+function durakFasFiyat(op){const ad=($('d-fas')?.value||'').trim().toLowerCase();const uc=$('d-uc');if(!ad||!uc||+uc.value)return;
+  const f=db.cariler.find(c=>c.tip==='fason'&&(c.ad||'').toLowerCase()===ad);if(f&&f.fiyatlar&&+f.fiyatlar[op])uc.value=f.fiyatlar[op];}
 function ieKesimFiyat(){const fid=+($('dk-kesim-fas')?.value||0);const uc=$('dk-kesim-uc');if(!fid||!uc)return;const f=cari(fid);if(f&&f.fiyatlar&&f.fiyatlar['Kesim'])uc.value=f.fiyatlar['Kesim'];}
 /* --- Sonraki durak ekle (dinamik pipeline) --- */
 function formDurakEkle(id){const i=db.isemirleri.find(v=>v.id===id);if(!i||i.durum==='tamam')return;const fs=fasonlar();
@@ -3603,7 +3567,7 @@ function durakGuncelle(id,x){
   dFoto=d.foto||'';
   open_(d.ad+' · Fason / Ücret',`
     <label>Fason Firma <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— yaz, yoksa otomatik eklenir</span></label>
-    <input id="d-fas" list="fason-dl" autocomplete="off" value="${esc((d.fasonId&&cari(d.fasonId))?cari(d.fasonId).ad:'')}" placeholder="Fason firma adı (boş = dışarı yok)">
+    <input id="d-fas" list="fason-dl" autocomplete="off" oninput="durakFasFiyat(${jsq(d.ad)})" value="${esc((d.fasonId&&cari(d.fasonId))?cari(d.fasonId).ad:'')}" placeholder="Fason firma adı (boş = dışarı yok)">
     <datalist id="fason-dl">${fs.map(f=>`<option value="${esc(f.ad)}">`).join('')}</datalist>
     <label>₺ / adet (anlaşılan ücret)</label><input id="d-uc" type="number" inputmode="numeric" value="${d.ucret||''}" placeholder="0">
     <label>Not (fason için)</label><input id="d-not" value="${esc(d.not||'')}" placeholder="ör. yaka koyu, ütü buharlı">
@@ -4325,7 +4289,7 @@ function portalTaslakYukle(){const t=portalTaslakVar();if(!t)return;portalSepet=
 function portalTaslakSil(){const ad=(portalMusAd||'').trim().toLowerCase();db.portalTaslak=(db.portalTaslak||[]).filter(t=>(t.ad||'').toLowerCase()!==ad);save();portalCiz()}
 // katalogda son siparişi hızlı tekrarla
 function portalSonSiparis(){const g=portalSiparislerim().gecmis;return g.length?g[0]:null}
-function portalStokBildir(uid){portalIstek(uid)}
+
 function portalIstek(uid){const u=urun(uid);if(!u)return;db.stokBildirim=db.stokBildirim||[];
   const ad=(portalMusAd||'').trim();
   if(!ad)return open_('🔔 İstek Oluştur',`<div class="mini">Bu ürün üretilince/gelince size haber verelim. İletişim bilginizi bırakın.</div><label>Adınız / Firmanız</label><input id="ist-ad" placeholder="ör. Yılmaz Tekstil"><label>Telefon</label><input id="ist-tel" type="tel" placeholder="0532..."><button class="btn" onclick="portalIstekKaydet(${uid})">İstek Oluştur</button>`);
