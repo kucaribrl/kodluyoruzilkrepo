@@ -432,11 +432,7 @@
       <div id="ok-msg"></div>
       <div style="text-align:center;margin-top:6px"><a class="lnk" onclick="oturumKilitSifre()">🔑 Şifremi unuttum</a></div>
     </div>
-    <details class="okk" id="ok-kurtar" ontoggle="if(this.open)okKurtarCiz()">
-      <summary>🛟 Giriş yapamıyorum · Veri Kurtarma</summary>
-      <div class="in" id="ok-kurtar-in"></div>
-    </details>
-    <input type="file" id="ok-file" accept="application/json,.json" style="display:none" onchange="okDosyaYukle(this)">
+    <div class="mini" style="text-align:center;margin-top:12px;line-height:1.5;opacity:.8">Giriş yapamıyorsan yöneticine başvur — veriler bulutta güvende.</div>
   </div>
 </div>
 <div id="printarea"></div>
@@ -582,8 +578,8 @@ const CANLI_DOMEN={
 };
 // Rol → hangi alanları OKUR / YAZAR (veri seviyesinde sınır; arayüz gizlemesiyle birlikte)
 const _CTUM=Object.keys(CANLI_DOMEN);
-const ROL_OKU={admin:_CTUM,ortak:_CTUM,magaza:['stok','cari','satis','ayar'],depocu:['stok','ayar'],fasontakip:['stok','uretim','ayar'],fason:[],musteri:[],calisan:[]};
-const ROL_YAZ={admin:_CTUM,ortak:_CTUM,magaza:['stok','cari','satis','ayar'],depocu:['stok'],fasontakip:['stok','uretim','ayar'],fason:[],musteri:[],calisan:[]};
+const ROL_OKU={admin:_CTUM,ortak:_CTUM,magaza:['stok','cari','satis','kasa','ayar'],depocu:['stok','ayar'],fasontakip:['stok','uretim','ayar'],fason:[],musteri:[],calisan:[]};
+const ROL_YAZ={admin:_CTUM,ortak:_CTUM,magaza:['stok','cari','satis','kasa','ayar'],depocu:['stok'],fasontakip:['stok','uretim','ayar'],fason:[],musteri:[],calisan:[]};
 // Bilinen rol → kendisi; bilinmeyen/'?' (sahip, kullanicilar belgesi yoksa) → admin (bulut kuralları asıl kapıyı tutar)
 function canliRol(){const r=(bulutKul&&bulutKul.rol);return (r&&ROL_OKU[r])?r:'admin';}
 let canliAcik=false,_canliUnsub=[],_canliGolge={},_canliUygulaniyor=false,_canliYazT=null,_canliUyari=false;
@@ -791,13 +787,15 @@ async function personelBaslat(){
   canliBaslat(true); try{closeM()}catch(e){} go('panel');
   toast('👤 '+ROL_AD[r]+' olarak bağlanıldı — canlı veri geliyor…');
 }
-function personelCik(){askConfirm('Çıkış yapılsın mı? Bu cihazdaki veriler temizlenecek (verilerin bulutta güvende kalır).',()=>{try{if(canliAcik)canliDur()}catch(e){}try{bulutCikisPortal()}catch(e){}try{localStorage.removeItem(KEY);localStorage.removeItem('iq_yedekler')}catch(e){}bulutKul=null;location.reload();},'Çıkış yap ve temizle');}
+function personelCik(){askConfirm('Çıkış yapılsın mı? Bu cihazdaki veriler temizlenecek (verilerin bulutta güvende kalır).',async()=>{try{if(canliAcik)canliDur()}catch(e){}try{await bulutCikisPortal()}catch(e){}try{if(_fb){await _fb.terminate();await _fb.clearPersistence();}}catch(e){}try{localStorage.removeItem(KEY);localStorage.removeItem('iq_yedekler');localStorage.removeItem('oz_portal_oturum')}catch(e){}bulutKul=null;location.reload();},'Çıkış yap ve temizle');}
 // Güvenli çıkış: ÖNCE veriyi buluta yükle (kayıp olmasın), SONRA bu cihazdaki her şeyi sil.
 // Silme GÜVENİLİR olmalı — indirme/gezinme araya girip silmeyi kesmesin.
-async function _cihazTemizle(yedegiKoru){
+async function _cihazTemizle(){
   try{if(canliAcik)canliDur()}catch(e){}
   try{await bulutCikisPortal()}catch(e){}
-  try{localStorage.removeItem(KEY);localStorage.removeItem('oz_portal_oturum');if(!yedegiKoru)localStorage.removeItem('iq_yedekler');}catch(e){}
+  // Firestore'un cihazdaki çevrimdışı önbelleği (IndexedDB) de silinsin — işletme verisi cihazda kalmasın
+  try{if(_fb){await _fb.terminate();await _fb.clearPersistence();}}catch(e){}
+  try{localStorage.removeItem(KEY);localStorage.removeItem('oz_portal_oturum');localStorage.removeItem('iq_yedekler');}catch(e){}
   // Tekrar açılışta parola iste (güvenli çıkış → oturum kilidi)
   try{if(bulutVar())localStorage.setItem('iq_oturumKilit','1')}catch(e){}
   bulutKul=null;
@@ -814,8 +812,9 @@ function guvenliCikis(){
     autoYedek('güvenli çıkış öncesi'); // her ihtimale karşı yerel yedek
     let ok=false; try{ ok=await canliGonder(); }catch(e){ ok=false; }
     if(ok){ await _cihazTemizle(); return; }
-    // Yükleme başarısız (yetki yok / internet yok) → KULLANICIYI KİLİTLEME, seçenek sun.
-    askConfirm('⚠️ Veriler buluta yüklenemedi (hesabın "admin" değil ya da internet yok). Yerel yedek alındı. Yine de çıkıp bu cihazı temizleyeyim mi? Veriler bu tarayıcının YEDEĞİNDE kalır (Ayarlar → Veri Güvenliği → Otomatik Yedekler’den geri alınır).',async()=>{ await _cihazTemizle(true); },'Yine de çık (yedek kalsın)');
+    // Yükleme başarısız (yetki yok / internet yok) → ÇIKIŞ YAPILMAZ: veriler bu cihazda kalır (kayıp yok).
+    // (Eskiden "yedek kalsın" ile çıkılıyordu; giriş ekranında şifresiz geri yüklenebildiği için kaldırıldı.)
+    askConfirm('⚠️ Veriler buluta yüklenemedi (internet yok ya da hesabın yetkisi yok).\n\nÇıkış YAPILMADI — verilerin bu cihazda duruyor. İnterneti kontrol edip tekrar dene.',()=>guvenliCikis(),'Tekrar Dene');
   },'Yükle ve çık');
 }
 // Çevrimdışı → çevrimiçi geçişte kullanıcıyı bilgilendir (Firestore bekleyenleri otomatik gönderir)
@@ -1194,7 +1193,21 @@ function hasRenkStok(u){return renkObjs(u).length>0}
 function syncStok(u){if(hasRenkStok(u))u.stok=renkObjs(u).reduce((a,r)=>a+(+r.stok||0),0)}
 function dots(r){return '<div class="chips">'+(r||[]).slice(0,6).map(c=>`<span class="chip" style="background:${renkHex(c)}"></span>`).join('')+'</div>'}
 function toplamElimizde(){return db.hesaplar.reduce((a,h)=>a+h.bakiye,0)}
-function kasaHareket(hesapId,yon,tutar,tur,aciklama,cariId){const h=hesap(hesapId);
+// 🏪 Mağaza elemanı kasada YALNIZ satış (satış ekranından) ve masraf girebilir
+function magazaMi(){return db.rol==='magaza'}
+function magazaEngel(){if(magazaMi()){toast('🔒 Mağaza elemanı yalnız satış ve masraf girebilir — bu işlemi yönetici yapar');return true}return false}
+function magazaMasraf(){
+  open_('💸 Masraf Gir',`<div class="mini">Kasadan çıkan masrafı yaz (çay, kargo, temizlik…). Yönetici kasada görür.</div>
+    <label>Hangi kasadan?</label><select id="mm-h">${db.hesaplar.map(h=>`<option value="${h.id}" ${/nakit|kasa/i.test(h.ad)?'selected':''}>${esc(h.ad)}</option>`).join('')}</select>
+    <label>Tutar (₺)</label><input id="mm-t" type="number" inputmode="decimal" placeholder="0">
+    <label>Ne için?</label><input id="mm-a" list="mm-kat" placeholder="ör. kargo, çay, temizlik">
+    <datalist id="mm-kat">${['Çay / ikram','Kargo','Temizlik','Yemek','Kırtasiye','Ulaşım','Diğer'].map(x=>`<option value="${x}">`).join('')}</datalist>
+    <button class="btn" style="margin-top:12px" onclick="magazaMasrafKaydet()">Kaydet</button>`);}
+function magazaMasrafKaydet(){const t=+($('mm-t')?.value)||0;if(!(t>0))return toast('Tutar gir');if(t>1e7)return toast('Tutar çok büyük');
+  const a=($('mm-a')?.value||'').trim();if(!a)return toast('Ne için olduğunu yaz');
+  if(!kasaHareket(+$('mm-h').value,'out',t,'Gider','🏪 '+a))return;
+  save();closeM();render();toast('💸 Masraf kaydedildi ✓ '+TL(t));}
+function kasaHareket(hesapId,yon,tutar,tur,aciklama,cariId){if(magazaMi()&&!(yon==='out'&&tur==='Gider')){magazaEngel();return false}const h=hesap(hesapId);
   if(yon==='out'&&h&&h.bakiye<tutar-0.001){toast('⚠️ '+h.ad+' bakiyesi yetersiz ('+TL(h.bakiye)+'). Hesap eksiye düşemez.');return false}
   if(h)h.bakiye+=(yon==='in'?tutar:-tutar);
   db.hareketler.push({id:nid('hr'),tarih:Date.now(),hesapId,yon,tutar,tur:tur||'',aciklama:aciklama||'',cariId:cariId||null});return true;}
@@ -1304,17 +1317,15 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
    giriş başarılı olunca canlı buluta OTOMATİK bağlanır (ikinci kez şifre sorulmaz). */
 function okMsg(t,c){const m=$('ok-msg');if(!m)return;m.textContent=t||'';m.className=c||'';}
 function oturumKilidiGoster(){const el=$('oturumKilit');if(!el)return;el.style.display='flex';okMsg('');
-  const y=(function(){try{return JSON.parse(localStorage.getItem('iq_yedekler')||'[]').length}catch(e){return 0}})();
-  const k=$('ok-kurtar');if(k&&y)k.querySelector('summary').textContent='🛟 Giriş yapamıyorum · Veri Kurtarma ('+y+' yedek var)';
   const i=$('ok-mail');if(i)setTimeout(()=>i.focus(),80);}
 function _okHata(c,e){return c==='auth/wrong-password'||c==='auth/invalid-credential'||c==='auth/invalid-login-credentials'||c==='auth/user-not-found'?'Telefon/e-posta veya şifre hatalı'
   :c==='auth/invalid-email'?'Telefon numarası veya e-posta geçersiz'
   :c==='auth/too-many-requests'?'Çok fazla deneme — birkaç dakika bekleyip tekrar dene'
   :c==='auth/user-disabled'?'Bu hesap kapatılmış — yöneticine başvur'
-  :c==='auth/network-request-failed'?'İnternet yok — giriş için bağlantı gerekli (aşağıdan Veri Kurtarma’yı kullanabilirsin)'
+  :c==='auth/network-request-failed'?'İnternet yok — giriş için bağlantı gerekli'
   :(c||(e&&e.message)||'giriş başarısız');}
 async function oturumKilitGiris(){
-  if(!bulutBaslat()){okMsg('Bulut bağlantısı kurulamadı — aşağıdan Veri Kurtarma’yı kullan','h');return;}
+  if(!bulutBaslat()){okMsg('Bulut bağlantısı kurulamadı — internetini kontrol edip tekrar dene','h');return;}
   const kimlik=($('ok-mail')?.value||'').trim(), pw=$('ok-pw')?.value||'';
   if(!kimlik||!pw){okMsg('Telefon (veya e-posta) ve şifre gir','h');return;}
   const mail=kimlikMail(kimlik); // telefon → kayıtta kullanılan kimliğe çevir
@@ -1342,30 +1353,6 @@ async function oturumKilitSifre(){if(!bulutBaslat())return okMsg('Bulut bağlant
   const k=($('ok-mail')?.value||'').trim();if(!k)return okMsg('Önce telefonunu veya e-posta adresini yaz','h');
   if(!k.includes('@'))return okMsg('Telefonla kayıtlı hesaplara sıfırlama e-postası gidemez. Yöneticinden şifreni sıfırlamasını iste (Ayarlar → Bulut → Kullanıcılar).','h');
   try{await firebase.auth().sendPasswordResetEmail(kimlikMail(k));okMsg('📧 Sıfırlama bağlantısı e-postana gönderildi','ok');}catch(e){okMsg('Gönderilemedi: '+_okHata(e.code||'',e),'h');}}
-/* 🛟 Giriş ekranında veri kurtarma: bu cihazdaki otomatik yedekler / yedek dosyası / girişsiz devam */
-let _okSec=-1;
-function okKurtarCiz(){const el=$('ok-kurtar-in');if(!el)return;
-  let y=[];try{y=JSON.parse(localStorage.getItem('iq_yedekler')||'[]')}catch(e){}
-  el.innerHTML=`<div style="font-weight:800;font-size:13.5px">🕑 Bu cihazdaki yedekler</div>`+
-    (y.length?y.map((b,i)=>`<div class="yd"><div style="min-width:0"><b>${tstr(b.t)}</b><div class="m">${esc(b.etiket||'')} · ${esc(b.ozet||'')}</div></div><button class="${_okSec===i?'on':''}" onclick="okYedekGeri(${i})">${_okSec===i?'Emin misin? Yükle':'↩︎ Geri yükle'}</button></div>`).join('')
-      :'<div class="mini">Bu cihazda otomatik yedek bulunamadı.</div>')+
-    `<button class="okb g" onclick="$('ok-file').click()">📂 Yedek dosyasından yükle (.json)</button>
-     <button class="okb g" onclick="okGirissizDevam()">➡️ Girişsiz devam et (sadece bu cihaz)</button>
-     <div class="mini">Yedeği yükleyince uygulama bu cihazdaki veriyle açılır; canlı senkron kapalı başlar. İnternet gelince Ayarlar → Bulut’tan giriş yapıp tekrar bağlanabilirsin.</div>`;}
-function _okAc(veri){try{if(veri)localStorage.setItem(KEY,veri);const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){d.canliBulut=false;localStorage.setItem(KEY,JSON.stringify(d));}
-  localStorage.removeItem('iq_oturumKilit');}catch(e){okMsg('Kaydedilemedi: '+(e.message||e),'h');return;}
-  try{location.replace(location.pathname)}catch(e){location.reload()}}
-function okYedekGeri(i){if(_okSec!==i){_okSec=i;okKurtarCiz();return;}
-  let y=[];try{y=JSON.parse(localStorage.getItem('iq_yedekler')||'[]')}catch(e){}
-  const b=y[i];if(!b||!b.veri)return okMsg('Yedek okunamadı','h');
-  try{const d=JSON.parse(b.veri);if(!d||!d.urunler)throw 0}catch(e){return okMsg('Bu yedek bozuk görünüyor — başka birini dene','h')}
-  _okAc(b.veri);}
-function okDosyaYukle(inp){const f=inp.files&&inp.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{inp.value='';let d;try{d=JSON.parse(r.result);if(!d||!d.urunler)throw 0}catch(e){okMsg('Geçersiz yedek dosyası','h');return}
-    try{autoYedek('dosyadan kurtarma öncesi')}catch(e){}
-    _okAc(JSON.stringify(d));};
-  r.readAsText(f);}
-function okGirissizDevam(){_okAc(null);}
 function rolSec(){
   if(db.personelMod)return toast('👤 Personel modundasın ('+(ROL_AD[db.rol]||db.rol)+') — rol değiştirilemez. Çıkış: sağ üst 👤 menüsü.');
   open_('Rol Önizleme (deneme)',Object.keys(ROLLER).map(k=>`<div class="row" onclick="setRol('${k}')"><div class="av" style="background:${rolRenk(k)}">${ROLLER[k].ic}</div><div class="mid"><div class="t">${ROLLER[k].ad}</div><div class="s">${ROLLER[k].kar?'kâr görür':'kâr gizli'}</div></div>${db.rol===k?'<span class="pill ok">aktif</span>':''}</div>`).join('')+'<div class="mini" style="text-align:center;margin-top:14px">Sadece farklı rollerin ne gördüğünü denemen için. Gerçekte personel kendi şifresiyle girer (Ayarlar → Bulut → Personel Girişi).</div>');
@@ -1492,6 +1479,7 @@ function modulListe(){
   ];
   const list=all.filter(m=>canSee(m.v)&&!navVs.includes(m.v)).map(m=>({ic:m.ic,ad:m.ad,bd:m.bd,act:`go('${m.v}')`}));
   if(db.rol==='depocu')list.unshift({ic:'📋',ad:'Sayım',act:'depoSayim()'});
+  if(db.rol==='magaza')list.unshift({ic:'💸',ad:'Masraf Gir',act:'magazaMasraf()'});
   // 🔄 Sipariş önerisi — azalan stok varsa, sipariş verebilen roller için
   if((paraGoster()||db.rol==='magaza'||db.rol==='depocu')){const az=reorderListe().length;if(az)list.unshift({ic:'🔄',ad:'Sipariş Öner',bd:az,act:'reorderAc()'});}
   if(paraGoster())list.push({ic:'💰',ad:'Maliyet',act:'maliyetAc()'}); // koleksiyon maliyetleri — üretim dışında da erişim
@@ -2258,14 +2246,14 @@ function odemePlaniKaydet(satisId){const s=db.satislar.find(x=>x.id===satisId);c
   for(let i=0;i<n;i++){const tut=i===n-1?Math.round(kalan-top):her;top+=tut;taksitler.push({vade:ilk+i*ara*86400000,tutar:tut,odendi:false})}
   s.taksitler=taksitler;save();closeM();satisFis(satisId);toast(n+' taksitlik plan oluşturuldu ✓');
 }
-function taksitOde(satisId,idx){const s=db.satislar.find(x=>x.id===satisId);if(!s||!s.taksitler||!s.taksitler[idx])return;const t=s.taksitler[idx];if(t.odendi)return;
+function taksitOde(satisId,idx){if(magazaEngel())return;const s=db.satislar.find(x=>x.id===satisId);if(!s||!s.taksitler||!s.taksitler[idx])return;const t=s.taksitler[idx];if(t.odendi)return;
   const div=satisDiv(s);const paidTL=t.tutar*div;const m=cari(s.mid);
   open_('Taksit Tahsilatı',`<div class="mini">${esc(s.mus)} · ${idx+1}. taksit · vade ${dstr(t.vade)}</div>
     <div class="kv" style="margin-top:8px"><span class="k">Tutar</span><span class="v">${money(t.tutar,s.pb)}</span></div>
     <label>Hangi hesaba?</label><select id="tk-hs">${db.hesaplar.map(h=>`<option value="${h.id}">${esc(h.ad)} · ${TL(h.bakiye)}</option>`).join('')}</select>
     <button class="btn g" style="margin-top:12px" onclick="taksitOdeKaydet(${satisId},${idx})">✓ Tahsil Et</button>`);
 }
-function taksitOdeKaydet(satisId,idx){const s=db.satislar.find(x=>x.id===satisId);const t=s.taksitler[idx];const div=satisDiv(s);const paidTL=t.tutar*div;
+function taksitOdeKaydet(satisId,idx){if(magazaEngel())return;const s=db.satislar.find(x=>x.id===satisId);const t=s.taksitler[idx];const div=satisDiv(s);const paidTL=t.tutar*div;
   const h=hesap(+($('tk-hs')?.value||0))||db.hesaplar[0];const m=cari(s.mid);
   if(h)h.bakiye+=paidTL;if(m)m.bakiye-=paidTL;s.odenen=(+s.odenen||0)+t.tutar;t.odendi=true;t.odemeTarih=Date.now();
   db.hareketler.push({id:nid('hr'),cariId:s.mid,tip:'tahsilat',tutar:paidTL,tur:'Taksit',tarih:Date.now(),hesapId:h?h.id:null,yon:'in'});
@@ -2315,6 +2303,7 @@ function iadeKaydet(){const s=db.satislar.find(x=>x.id===_iadeSid);if(!s)return;
   const KL=iadeKalan(s);const fazla=s.kalemler.some((k,i)=>Object.entries(iadeSel[i]||{}).some(([ad,m])=>m>(KL[i][ad]||0)));
   if(fazla)return toast('Satılandan fazlası iade edilemez (önceki iadeler düşüldü)');
   const nakit=$('iade-nakit')?.checked;const hid=nakit?+($('iade-hs')?.value||0):0;
+  if(nakit&&magazaEngel())return;
   h.kal.forEach(k=>stokUygula(k,1)); // mal stoğa geri
   const m=cari(s.mid);
   if(nakit){const hs=hesap(hid)||db.hesaplar[0];if(hs&&typeof hesapYeter==='function'&&!hesapYeter(hs.id,h.netTL)){h.kal.forEach(k=>stokUygula(k,-1));return toast('⚠️ '+hs.ad+' bakiyesi yetersiz — nakit iade yapılamaz (cariye alacak yazabilirsin)');}
@@ -2585,6 +2574,7 @@ function depoHazirla(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
 }
 // Satış düzenlenemez/iptal edilemez durumlar (aksi hâlde stok/bakiye/kasa çift sayılıyor ya da kayboluyordu)
 function satisKilitNedeni(s){if(!s)return '';
+  if(magazaMi()&&((s.odemeler||[]).some(l=>l._hesapId||l._cekId)||(s.odenen>0)))return 'Ödemesi alınmış satışı yalnız yönetici düzenleyebilir/iptal edebilir.';
   const iadeN=db.satislar.filter(x=>x.tip==='iade'&&x.kaynakId===s.id).length;
   if(iadeN)return 'Bu satışın '+iadeN+' iadesi var. Önce iadeleri geri al (İade fişi → İadeyi Geri Al).';
   if((s.taksitler||[]).some(t=>t.odendi))return 'Bu satışın tahsil edilmiş taksiti var. Düzenleme/iptal ödemeyi bozar — gerekirse iade al.';
@@ -2815,7 +2805,7 @@ function ekstreGoster(id){
     <div class="mini" style="margin-top:8px">Borç kırmızı (+), tahsilat/ödeme yeşil (−). "A" = müşteri alacaklı.</div>
   `);
 }
-function formOdeme(id){
+function formOdeme(id){if(magazaEngel())return;
   const c=cari(id);const isMus=c.tip==='musteri';
   open_((isMus?'Tahsilat · ':'Ödeme · ')+c.ad,`
     <div class="mini">${isMus?'Güncel borç':'Ona borcun'}: <b>${c.doviz==='USD'?USD(c.bakiyeUSD||0):TL(Math.max(0,c.bakiye))}</b></div>
@@ -2826,7 +2816,7 @@ function formOdeme(id){
     <button class="btn ${isMus?'g':''}" onclick="kaydetOdeme(${id})">${isMus?'Tahsilatı Kaydet':'Ödemeyi Kaydet'}</button>
   `);
 }
-function kaydetOdeme(id){
+function kaydetOdeme(id){if(magazaEngel())return;
   const t=+$('o-t').value||0;let kesik=Math.max(0,+($('o-kesik')?.value||0));if(t<0)return toast('Tutar eksi olamaz');if(t<=0&&kesik<=0)return toast('Tutar girin');
   const c=cari(id);const isMus=c.tip==='musteri';const tur=$('o-tur').value;const h=hesap(+$('o-hesap').value);
   if(isMus)kesik=Math.min(kesik,Math.max(0,(+c.bakiye||0)-t)); // kesik borçtan fazla olamaz

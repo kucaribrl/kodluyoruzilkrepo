@@ -95,7 +95,18 @@ service cloud.firestore {
     match /isletme/{iid}/veri/stok   { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza','depocu','fasontakip']); }
     match /isletme/{iid}/veri/cari   { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza']); }
     match /isletme/{iid}/veri/satis  { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','magaza']); }
-    match /isletme/{iid}/veri/kasa   { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak']); }
+    // kasa: yönetici+ortak tam yetki. Mağaza YALNIZ satış/masraf için: hareket silemez, hesap ekleyip
+    // silemez, ortak harcaması/hedef/kırma alanlarına dokunamaz, kasa belgesini sıfırdan oluşturamaz.
+    function kasaMagazaUygun() {
+      return resource != null
+        && request.resource.data.get('hareketler', []).size() >= resource.data.get('hareketler', []).size()
+        && request.resource.data.get('hesaplar', []).size() == resource.data.get('hesaplar', []).size()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ortakHarcama', 'hedef', 'kirmaToplam']);
+    }
+    match /isletme/{iid}/veri/kasa   {
+      allow read:  if iid == 'iqbasics' && rolVar(['admin','ortak','magaza']);
+      allow write: if iid == 'iqbasics' && (rolVar(['admin','ortak']) || (rolVar(['magaza']) && kasaMagazaUygun()));
+    }
     match /isletme/{iid}/veri/cek    { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak']); }
     match /isletme/{iid}/veri/uretim { allow read, write: if iid == 'iqbasics' && rolVar(['admin','ortak','fasontakip']); }
     // ayar: tüm personel okur (firma/kur/ID sayacı); yazma yönetici+ortak (+ satış yapan mağaza — seq için)
