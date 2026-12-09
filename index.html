@@ -1270,7 +1270,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-209'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-210'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1309,8 +1309,10 @@ async function bulutGirisYap(sonra){if(!bulutBaslat())return toast('Bulut ayarl�
    yetmezse onay mevcut "siparişe çevir" yoluna gider. */
 function _katalogStok(x){if(!x)return 0;const L=x.loklar||{},ids=(db.lokasyonlar||[]).length?new Set(lokListe().map(l=>l.id)):null; /* pasif lokasyonun stoğu satılamaz / transfer edilemez → sayılmaz */let t=+x.stok||0;
   Object.keys(L).forEach(k=>{if(k!==aktifLok&&(!ids||ids.has(k)))t+=+L[k]||0;});return Math.max(0,+t.toFixed(3));}
+/* v210: katalog belgesinde fiyat HER ZAMAN TL (müşteri cihazında kur yok; ürün pb'si yayına yazılmaz → dövizli ürün TL sanılıyordu) */
+function _yayinKur(u){return (u&&u.pb&&u.pb!=='TL')?(pbKur(u.pb)||1):1;}
 function _magazaDoc(){
-  const urunler=db.urunler.filter(u=>!u.pasif).map(u=>({id:u.id,ad:u.ad,kod:u.kod||'',kat:u.kat||'',marka:u.marka||'',birim:u.birim||'adet',seri:u.seri||1,satis:u.fiyatGizli?0:(+u.satis||0),promosyon:u.fiyatGizli?0:(+u.promosyon||0),kumas:u.kumas||'',sezon:u.sezon||'',yil:u.yil||'',agirlik:+u.agirlik||0,fiyatGizli:!!u.fiyatGizli,bedenler:u.bedenler||[],kritik:+u.kritik||0,renkler:renkObjs(u).map(r=>({ad:r.ad,hex:r.hex||'#ccc',stok:_katalogStok(r),foto:r.foto||''})),...(renkObjs(u).length?{}:{stok:_katalogStok(u)})}));
+  const urunler=db.urunler.filter(u=>!u.pasif).map(u=>({id:u.id,ad:u.ad,kod:u.kod||'',kat:u.kat||'',marka:u.marka||'',birim:u.birim||'adet',seri:u.seri||1,satis:u.fiyatGizli?0:yuv2((+u.satis||0)*_yayinKur(u)),promosyon:u.fiyatGizli?0:yuv2((+u.promosyon||0)*_yayinKur(u)),kumas:u.kumas||'',sezon:u.sezon||'',yil:u.yil||'',agirlik:+u.agirlik||0,fiyatGizli:!!u.fiyatGizli,bedenler:u.bedenler||[],kritik:+u.kritik||0,renkler:renkObjs(u).map(r=>({ad:r.ad,hex:r.hex||'#ccc',stok:_katalogStok(r),foto:r.foto||''})),...(renkObjs(u).length?{}:{stok:_katalogStok(u)})}));
   const kuponlar=(db.kuponlar||[]).filter(k=>k.aktif!==false&&(!k.bitis||k.bitis>=Date.now())).map(k=>({kod:k.kod,tip:k.tip,deger:+k.deger||0,minTutar:+k.minTutar||0,bitis:k.bitis||0})); // limit/kullanım herkese açık belgeye yazılmaz (onayda yeniden hesaplanır)
   return {firma:db.firma||'',firmaLogo:db.firmaLogo||'',firmaWp:db.firmaWp||'',firmaTel:db.firmaTel||'',kademe:db.kademe||[],minSiparis:+db.minSiparis||0,kampanya:db.kampanya||null,kuponlar,urunler,guncelleme:Date.now()};
 }
@@ -1673,7 +1675,9 @@ function kirikStr(b){return Object.keys(b||{}).filter(k=>+b[k]>0).map(k=>k+(+b[k
 const ii=s=>(s||'?').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const guvenliSrc=s=>{s=String(s||'');return /^(https?:|data:image\/|blob:)/i.test(s)?esc(s):'';}; // img src'ye yalnız güvenli şema
-const jsq=s=>(s==null?'':String(s)).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); // onclick içi tek-tırnak güvenliği
+const jsq=s=>(s==null?'':String(s)).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/["&<>\n\r\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0')); /* onclick içi JS metni: ' \\ ve HTML / satır sonu karakterleri kaçırılır (v210: esc'siz kullanımda da güvenli) */
+/* v210: style içine basılan renk yalnız geçerli CSS rengi olabilir (renk kodu kullanıcı / bulut / yedek verisidir → "><img onerror> gibi değerler '#ccc' olur) */
+const guvenliRenk=s=>{s=String(s==null?'':s).trim();return /^(#[0-9a-f]{3,8}|[a-z]{3,20}|var\(--[a-z0-9-]+\)|rgba?\([0-9.,%\s]+\)|linear-gradient\([a-z0-9#(),.%\s-]+\))$/i.test(s)?s:'#ccc';};
 function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),Math.max(1200,+ms||1900))}
 let _cYes=null;
 function askConfirm(msg,onYes,yesLabel){$('cMsg').textContent=msg;$('cYes').textContent=yesLabel||'Evet';_cYes=onYes;$('cov').classList.add('show')}
@@ -1712,7 +1716,7 @@ function renkHex(c){return typeof c==='object'?c.hex:c}
 function renkObjs(u){return (u&&u.renkler||[]).filter(r=>r&&typeof r==='object')}
 function hasRenkStok(u){return renkObjs(u).length>0}
 function syncStok(u){if(hasRenkStok(u))u.stok=renkObjs(u).reduce((a,r)=>a+(+r.stok||0),0)}
-function dots(r){return '<div class="chips">'+(r||[]).slice(0,6).map(c=>`<span class="chip" style="background:${renkHex(c)}"></span>`).join('')+'</div>'}
+function dots(r){return '<div class="chips">'+(r||[]).slice(0,6).map(c=>`<span class="chip" style="background:${guvenliRenk(renkHex(c))}"></span>`).join('')+'</div>'}
 function toplamElimizde(){return db.hesaplar.filter(h=>hesapPB(h)==='TL').reduce((a,h)=>a+h.bakiye,0)} /* v190: yalnız TL hesaplar; döviz kasaları ayrı (hesapPBToplam) */
 function hesapPBToplam(pb){return yuv2(db.hesaplar.filter(h=>hesapPB(h)===pb).reduce((a,h)=>a+(+h.bakiye||0),0));}
 function kasaHareket(hesapId,yon,tutar,tur,aciklama,cariId,lokId){const h=hesap(hesapId);
@@ -1906,7 +1910,7 @@ function transferForm(){if(lokListe().length<2)return toast('Transfer için en a
 }
 function trUrunSec(){const ad=($('tr-urun')?.value||'').trim().toLowerCase();const u=db.urunler.find(x=>!x.pasif&&(x.ad||'').toLowerCase()===ad);const box=$('tr-renk');if(!box)return;const from=$('tr-from')?.value||aktifLok;
   if(!u){box.innerHTML='';trUrunId=0;return;}trUrunId=u.id;
-  if(renkObjs(u).length){box.innerHTML=renkObjs(u).map((r,i)=>{const av=+((r.loklar||{})[from])||0;return `<div class="ierow"><span class="iesw" style="background:${r.hex||'#ccc'}"></span><div class="ienm"><b>${esc(r.ad||'—')}</b><span class="iestk ${av<=0?'az':''}">kaynakta ${av}</span></div><div class="iestp"><button type="button" onclick="trAdet(${i},-1)">−</button><input id="tra-${i}" type="number" inputmode="decimal" step="any" min="0" value="0" style="width:52px"><button type="button" class="p" onclick="trAdet(${i},1)">+</button></div></div>`}).join('')+`<button class="btn ghost sm" style="margin-top:8px" onclick="trEkle()">+ Listeye Ekle</button>`;}
+  if(renkObjs(u).length){box.innerHTML=renkObjs(u).map((r,i)=>{const av=+((r.loklar||{})[from])||0;return `<div class="ierow"><span class="iesw" style="background:${guvenliRenk(r.hex||'#ccc')}"></span><div class="ienm"><b>${esc(r.ad||'—')}</b><span class="iestk ${av<=0?'az':''}">kaynakta ${av}</span></div><div class="iestp"><button type="button" onclick="trAdet(${i},-1)">−</button><input id="tra-${i}" type="number" inputmode="decimal" step="any" min="0" value="0" style="width:52px"><button type="button" class="p" onclick="trAdet(${i},1)">+</button></div></div>`}).join('')+`<button class="btn ghost sm" style="margin-top:8px" onclick="trEkle()">+ Listeye Ekle</button>`;}
   else{const av=+((u.loklar||{})[from])||0;box.innerHTML=`<div class="ierow"><div class="ienm"><b>${esc(u.ad)}</b><span class="iestk ${av<=0?'az':''}">kaynakta ${av}</span></div><div class="iestp"><button type="button" onclick="trAdet(0,-1)">−</button><input id="tra-0" type="number" inputmode="decimal" step="any" min="0" value="0" style="width:52px"><button type="button" class="p" onclick="trAdet(0,1)">+</button></div></div><button class="btn ghost sm" style="margin-top:8px" onclick="trEkle()">+ Listeye Ekle</button>`;}
 }
 function trAdet(i,d){const el=$('tra-'+i);if(!el)return;el.value=Math.max(0,(+el.value||0)+d);}
@@ -2208,7 +2212,7 @@ function rPanel(){
   if(gorKur)html+=`<div class="kur">💵 $ ${db.kurUSD.toFixed(2)} <span style="color:var(--ln)">|</span> 💶 € ${db.kurEUR.toFixed(2)}${db.kurTarih?`<span style="font-size:10px;color:var(--sub);font-weight:600;margin-left:6px">${kurYas()}</span>`:''}<span class="up" onclick="kurGuncelle()">🔄 Güncelle</span></div>`;
   html+=modBox;
   if(bekleyen.length){
-    html+=`<div class="sec">Bekleyen İşler</div><div class="card">`+bekleyen.slice(0,5).map((b,i)=>`<div class="todo" onclick="bekAct(${i})"><div class="ic" style="background:${b.bg}">${b.ic}</div><div class="m"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join('')+`</div>`;
+    html+=`<div class="sec">Bekleyen İşler</div><div class="card">`+bekleyen.slice(0,5).map((b,i)=>`<div class="todo" onclick="bekAct(${i})"><div class="ic" style="background:${guvenliRenk(b.bg)}">${b.ic}</div><div class="m"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join('')+`</div>`;
     window._bek=bekleyen;
   }
   // 💰 PARA GRUBU — gizli modda bulanık (yanında biri varken)
@@ -2305,7 +2309,7 @@ function genelAraCiz(){const q=($('ga-q')&&$('ga-q').value||'').trim().toLowerCa
   if(canSee('cari'))db.cariler.filter(c=>(c.ad||'').toLowerCase().includes(q)||(c.tel||'').replace(/\s/g,'').includes(nq)).slice(0,6).forEach(c=>R.push({ic:c.tip==='musteri'?'🧑':c.tip==='fason'?'🧵':'🏭',bg:'var(--good)',t:c.ad,s:c.tip+(c.tel?' · '+c.tel:'')+' · bakiye '+TL(Math.abs(c.bakiye||0)),act:`go('cari');setTimeout(()=>cariKart(${c.id}),160)`}));
   if(canSee('cek'))db.cekler.filter(c=>(c.cari||'').toLowerCase().includes(q)||(c.cekNo||'').toLowerCase().includes(q)).slice(0,5).forEach(c=>R.push({ic:'🏷️',bg:'var(--thr)',t:c.cari+' · '+TL(c.tutar),s:'çek '+(c.cekNo||'—')+' · '+dstr(c.vade)+' · '+(c.durum||''),act:`go('cek')`}));
   if(canSee('satis'))db.satislar.filter(s=>s.tip!=='iade'&&(s.mus||'').toLowerCase().includes(q)).slice(0,5).forEach(s=>R.push({ic:'🧾',bg:'var(--ind2)',t:s.mus+' · '+money(s.tutar,s.pb),s:tstr(s.tarih)+' · '+s.kalemler.map(k=>k.urun).join(', ').slice(0,38),act:`go('satis');setTimeout(()=>satisFis(${s.id}),160)`}));
-  el.innerHTML=R.length?R.map(r=>`<div class="row" onclick="closeM();${r.act}"><div class="av" style="background:${r.bg}">${r.ic}</div><div class="mid"><div class="t">${esc(r.t)}</div><div class="s">${esc(r.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join(''):'<div class="mini" style="text-align:center;padding:18px">Sonuç bulunamadı</div>';
+  el.innerHTML=R.length?R.map(r=>`<div class="row" onclick="closeM();${r.act}"><div class="av" style="background:${guvenliRenk(r.bg)}">${r.ic}</div><div class="mid"><div class="t">${esc(r.t)}</div><div class="s">${esc(r.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join(''):'<div class="mini" style="text-align:center;padding:18px">Sonuç bulunamadı</div>';
 }
 /* ---------- STOK ---------- */
 let stokKat='Tümü';
@@ -2490,7 +2494,7 @@ async function malSipPdf(id){const s=db.malSiparis.find(x=>x.id===id);if(!s)retu
     <button class="btn ghost" style="margin-top:8px" onclick="malSipDetay(${id})">‹ Siparişe dön</button>`);return;}
   _isEmriData=d;
   open_('🧾 İş Emri #'+id,`
-    <img src="${d}" style="width:100%;border-radius:10px;border:1px solid var(--ln)">
+    <img src="${guvenliSrc(d)}" style="width:100%;border-radius:10px;border:1px solid var(--ln)">
     <button class="btn g" style="margin-top:12px" onclick="malSipResimPaylas(${id})">📤 Kumaşçıya Gönder (resim paylaş)</button>
     <button class="btn ghost" style="margin-top:8px" onclick="malSipYazdir(${id})">🖨 Yazdır / PDF olarak kaydet</button>
     <button class="btn ghost" style="margin-top:8px" onclick="malSipResimIndir(${id})">⬇️ Resmi indir</button>
@@ -2655,7 +2659,7 @@ function cizMsSatir(){const w=$('ms-satir-wrap');if(!w)return;const kat=$('ms-ka
   w.innerHTML=`<label>${kat==='Kumaş'?'Renkler':'Çeşitler'} ve miktarları (${esc(bir)})</label>
     ${ipucu?`<div class="mini" style="margin:-2px 0 6px">${ipucu}</div>`:''}
     <div style="display:flex;gap:6px;margin-bottom:7px;align-items:center"><input id="ms-herkg" type="number" inputmode="decimal" placeholder="${esc(bir)}" style="width:84px;margin:0"><button type="button" class="btn ghost sm" style="margin:0;width:auto;padding:0 12px" onclick="msHerRenge()">↧ hepsine uygula</button></div>
-    <div id="ms-satir-box">`+msSatir.map((l,i)=>`<div style="display:flex;align-items:center;gap:7px;margin-bottom:6px"><span style="width:20px;height:20px;flex:0 0 auto;border-radius:6px;background:${hexFromAd(l.renk)||'#8a8f98'};border:1px solid var(--ln)"></span><input list="ms-renk-dl" value="${esc(l.renk||'')}" placeholder="${esc(cfg.renkPh)}" oninput="msSatir[${i}].renk=this.value;msSwatch(this)" style="flex:1;min-width:0;margin:0;padding:8px 9px">${kat==='Kumaş'?`<input value="${esc(l.kod||'')}" placeholder="kod" oninput="msSatir[${i}].kod=this.value" style="width:66px;margin:0;padding:8px 6px;font-size:12px" title="kartela renk kodu">`:''}<input type="number" inputmode="decimal" min="0" value="${l.miktar||''}" oninput="msSatir[${i}].miktar=Math.max(0,+this.value||0);msSatirTot()" placeholder="0" style="width:66px;margin:0;padding:8px" title="${esc(bir)}"><button type="button" class="del" onclick="msSatirDel(${i})" style="flex:0 0 auto">✕</button></div>`).join('')+`</div>
+    <div id="ms-satir-box">`+msSatir.map((l,i)=>`<div style="display:flex;align-items:center;gap:7px;margin-bottom:6px"><span style="width:20px;height:20px;flex:0 0 auto;border-radius:6px;background:${guvenliRenk(hexFromAd(l.renk)||'#8a8f98')};border:1px solid var(--ln)"></span><input list="ms-renk-dl" value="${esc(l.renk||'')}" placeholder="${esc(cfg.renkPh)}" oninput="msSatir[${i}].renk=this.value;msSwatch(this)" style="flex:1;min-width:0;margin:0;padding:8px 9px">${kat==='Kumaş'?`<input value="${esc(l.kod||'')}" placeholder="kod" oninput="msSatir[${i}].kod=this.value" style="width:66px;margin:0;padding:8px 6px;font-size:12px" title="kartela renk kodu">`:''}<input type="number" inputmode="decimal" min="0" value="${l.miktar||''}" oninput="msSatir[${i}].miktar=Math.max(0,+this.value||0);msSatirTot()" placeholder="0" style="width:66px;margin:0;padding:8px" title="${esc(bir)}"><button type="button" class="del" onclick="msSatirDel(${i})" style="flex:0 0 auto">✕</button></div>`).join('')+`</div>
     <button type="button" class="btn ghost sm" onclick="msSatirAdd()" style="margin-top:2px">＋ ${kat==='Kumaş'?'Renk':'Çeşit'} ekle</button>
     <div class="mini" id="ms-satir-tot" style="margin-top:6px;font-weight:700">📦 Toplam: ${tot.toLocaleString('tr-TR')} ${esc(bir)}</div>`;
 }
@@ -2728,7 +2732,7 @@ let mtSatir=[],mtFisler=[];
 function cizMtRows(id){const s=db.malSiparis.find(x=>x.id===id);if(!s)return;const w=$('mt-wrap');if(!w)return;
   const lines=sipSatirlar(s);const kumas=s.kat==='Kumaş';const bir=esc(s.birim||'');
   w.innerHTML=mtSatir.map((g,gi)=>{const l=lines[g.li];const M=+l.miktar||0,G=+l.gelen||0;
-    return `<div style="margin-bottom:10px"><div style="display:flex;align-items:center;gap:7px"><span style="width:18px;height:18px;flex:0 0 auto;border-radius:5px;background:${hexFromAd(l.renk)||'#8a8f98'};border:1px solid var(--ln)"></span><b style="flex:1;font-size:13.5px;min-width:0">${esc(l.renk||'—')}${l.kod?` <span class="mini" style="color:var(--ind2);font-weight:700">#${esc(l.kod)}</span>`:''}</b><span class="mini" style="flex:0 0 auto">sipariş ${M.toLocaleString('tr-TR')}${G?' · önce geldi '+G.toLocaleString('tr-TR'):''}</span></div>`+
+    return `<div style="margin-bottom:10px"><div style="display:flex;align-items:center;gap:7px"><span style="width:18px;height:18px;flex:0 0 auto;border-radius:5px;background:${guvenliRenk(hexFromAd(l.renk)||'#8a8f98')};border:1px solid var(--ln)"></span><b style="flex:1;font-size:13.5px;min-width:0">${esc(l.renk||'—')}${l.kod?` <span class="mini" style="color:var(--ind2);font-weight:700">#${esc(l.kod)}</span>`:''}</b><span class="mini" style="flex:0 0 auto">sipariş ${M.toLocaleString('tr-TR')}${G?' · önce geldi '+G.toLocaleString('tr-TR'):''}</span></div>`+
     g.rows.map((r,ri)=>`<div style="display:flex;gap:6px;margin:5px 0 0 25px;align-items:center">${kumas?`<input value="${esc(r.parti||'')}" placeholder="parti no" oninput="mtSatir[${gi}].rows[${ri}].parti=this.value" style="flex:1;min-width:0;margin:0;padding:8px;font-size:12px" title="kumaş parti/lot kodu — top etiketinde yazar">`:''}<input type="number" inputmode="decimal" min="0" value="${r.mik||''}" oninput="mtSatir[${gi}].rows[${ri}].mik=Math.max(0,+this.value||0);malSipTesHesap(${id})" placeholder="0" style="width:${kumas?'80px':'120px'};margin:0;padding:8px" title="${bir}"><span class="mini" style="width:30px;flex:0 0 auto">${bir}</span>${ri>0?`<button type="button" class="del" style="flex:0 0 auto" onclick="mtSatir[${gi}].rows.splice(${ri},1);cizMtRows(${id})">✕</button>`:(kumas?`<button type="button" class="btn ghost sm" style="width:auto;margin:0;padding:6px 10px;flex:0 0 auto" onclick="mtSatir[${gi}].rows.push({parti:'',mik:0});cizMtRows(${id})">＋ parti</button>`:'')}</div>`).join('')+`</div>`;}).join('');
   malSipTesHesap(id);
 }
@@ -2835,7 +2839,7 @@ function urunFotoYonet(id){const u=urun(id);if(!u)return;
 function cizUrunFotoY(id){const u=urun(id);const b=$('uf-body');if(!u||!b)return;
   const rs=renkObjs(u);
   b.innerHTML=(rs.length?rs.map((r,i)=>`<div style="display:flex;align-items:center;gap:12px;margin-top:12px">
-    <div onclick="$('ufr-${i}').click()" style="width:68px;height:68px;flex:0 0 auto;border-radius:14px;overflow:hidden;background:${r.hex||hexFromAd(r.ad)||'#c9ccd0'};display:flex;align-items:center;justify-content:center;cursor:pointer;border:1.5px solid var(--ln);font-size:24px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)">${r.foto?`<img src="${guvenliSrc(r.foto)}" style="width:100%;height:100%;object-fit:cover">`:'📷'}</div>
+    <div onclick="$('ufr-${i}').click()" style="width:68px;height:68px;flex:0 0 auto;border-radius:14px;overflow:hidden;background:${guvenliRenk(r.hex||hexFromAd(r.ad)||'#c9ccd0')};display:flex;align-items:center;justify-content:center;cursor:pointer;border:1.5px solid var(--ln);font-size:24px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.45)">${r.foto?`<img src="${guvenliSrc(r.foto)}" style="width:100%;height:100%;object-fit:cover">`:'📷'}</div>
     <div style="flex:1;min-width:0"><b>${esc(r.ad||'—')}</b><div class="mini">${r.foto?'dokun → değiştir':'foto yok — kutuya dokun'}</div></div>
     ${r.foto?`<a onclick="urunFotoSilY(${id},${i})" style="color:var(--bad);font-weight:700;font-size:12.5px;cursor:pointer;flex:0 0 auto">kaldır</a>`:''}
     <input type="file" accept="image/*" id="ufr-${i}" style="display:none" onchange="urunFotoRenkY(${id},${i},this)">
@@ -2867,7 +2871,7 @@ function urunDetay(id){
     ${karGoster()?`<div class="kv" style="margin-top:8px"><span class="k">Alış / Kâr</span><span class="v">${money(u.alis,pb)} · <span class="pos">${money(kar,pb)} (%${karY})</span></span></div>`:''}
     ${oz.seri>0?`<div class="infobox" style="margin-top:10px;background:var(--good-s);color:var(--good)">📈 Bu üründen <b>${oz.seri} ${u.birim}</b> satıldı${oz.best?` · en çok <b>${esc(oz.best[0])}</b> (${oz.best[1]})`:''}${karGoster()?` · ciro <b>${TL(oz.ciro)}</b>`:''}${oz.sonTarih?` · son ${dstr(oz.sonTarih)}`:''}</div>`:'<div class="mini" style="margin-top:10px">📈 Bu üründen henüz satış yok</div>'}
     <div class="dbox" style="margin-top:12px">${infoRows.map(([k,v])=>`<div class="dline"><span>${k}</span><b>${esc(''+v)}</b></div>`).join('')}</div>
-    ${hasRenkStok(u)?`<div class="sec" style="margin-top:14px">Renk & Stok</div><div class="card" style="padding:6px 12px">${renkObjs(u).map(r=>{const kt=kirikTop(r);return `<div class="renksel"><span class="sw sm" style="background:${r.hex}"></span>${r.foto?`<img src="${guvenliSrc(r.foto)}" style="width:34px;height:34px;border-radius:7px;object-fit:cover">`:''}<span class="rn">${esc(r.ad||'—')}${r.barkod?`<small style="display:block;color:var(--sub);font-weight:600">${esc(r.barkod)}</small>`:''}</span><span class="rs ${r.stok<=0?'bad':''}">${r.stok||0} seri${kt?`<br><span style="color:var(--thr)">+${kt} kırık</span>`:''}${(+r.defo>0)?`<br><span style="color:var(--bad)">⚠️ ${+r.defo} defolu</span>`:''}</span></div>`}).join('')}</div>${defoTop(u)>0?`<div class="mini" style="margin:4px 3px;color:var(--bad)">⚠️ Toplam ${defoTop(u)} defolu (satılabilir stoğa dahil değil)</div>`:''}`:''}
+    ${hasRenkStok(u)?`<div class="sec" style="margin-top:14px">Renk & Stok</div><div class="card" style="padding:6px 12px">${renkObjs(u).map(r=>{const kt=kirikTop(r);return `<div class="renksel"><span class="sw sm" style="background:${guvenliRenk(r.hex)}"></span>${r.foto?`<img src="${guvenliSrc(r.foto)}" style="width:34px;height:34px;border-radius:7px;object-fit:cover">`:''}<span class="rn">${esc(r.ad||'—')}${r.barkod?`<small style="display:block;color:var(--sub);font-weight:600">${esc(r.barkod)}</small>`:''}</span><span class="rs ${r.stok<=0?'bad':''}">${r.stok||0} seri${kt?`<br><span style="color:var(--thr)">+${kt} kırık</span>`:''}${(+r.defo>0)?`<br><span style="color:var(--bad)">⚠️ ${+r.defo} defolu</span>`:''}</span></div>`}).join('')}</div>${defoTop(u)>0?`<div class="mini" style="margin:4px 3px;color:var(--bad)">⚠️ Toplam ${defoTop(u)} defolu (satılabilir stoğa dahil değil)</div>`:''}`:''}
     ${cokLokGor()?`<div class="sec" style="margin-top:14px">📍 Lokasyon Dağılımı</div><div class="card" style="padding:4px 13px">${lokListe().map(l=>{const n=lokStokTop(u,l.id);return `<div class="kv"><span class="k">${lokIc(l.id)} ${esc(l.ad)}${l.id===aktifLok?' <span class="pill ok">aktif</span>':''}</span><span class="v ${n>0?'pos':''}">${n} ${esc(u.birim||'')}</span></div>`}).join('')}<div class="kv" style="border-top:1px solid var(--ln);font-weight:800"><span class="k">TÜM LOKASYONLAR</span><span class="v">${lokListe().reduce((a,l)=>a+lokStokTop(u,l.id),0)} ${esc(u.birim||'')}</span></div></div>`:''}
     ${u.islemler&&u.islemler.length?`<div class="sec" style="margin-top:14px">🧵 İşlem Takibi</div><div class="dbox">${u.islemler.map(it=>`<div class="dline"><span>${esc(it.islem)}</span><b>${esc((cari(it.fasonId)||{}).ad||'—')}</b></div>`).join('')}</div>`:''}
     ${u.not?`<div class="infobox" style="margin-top:12px">📝 ${esc(u.not)}</div>`:''}
@@ -2910,7 +2914,7 @@ function formSayim(id,fromList){const u=urun(id);if(!u)return;if(!canSayim())ret
   const bedenAd=seriMi?u.bedenler.map(x=>typeof x==='object'?x.beden:x):[];
   window._sayKirik={};
   const rows=cols?renkObjs(u).map((r,i)=>{window._sayKirik[i]={...(r.kirik||{})};const kt0=r.kirik?Object.values(r.kirik).reduce((a,x)=>a+(+x||0),0):0;
-    return `<div class="syrow"><span class="sw sm" style="background:${r.hex}"></span><span class="synm">${esc(r.ad||'—')}<small>sistemde ${r.stok||0} ${u.birim}${kt0?' + '+kt0+' kırık':''}</small></span><input id="sy-${i}" type="number" inputmode="numeric" min="0" value="${r.stok||0}" oninput="sayFark()" class="syin"></div>`+
+    return `<div class="syrow"><span class="sw sm" style="background:${guvenliRenk(r.hex)}"></span><span class="synm">${esc(r.ad||'—')}<small>sistemde ${r.stok||0} ${u.birim}${kt0?' + '+kt0+' kırık':''}</small></span><input id="sy-${i}" type="number" inputmode="numeric" min="0" value="${r.stok||0}" oninput="sayFark()" class="syin"></div>`+
     (seriMi?`<div style="padding:0 2px 10px 2px"><div class="rc-kirikh" style="cursor:default;color:var(--thr)">✂️ kırık / tek beden (seri olmayan):</div><div class="rc-kirik">${bedenAd.map(bd=>`<div class="kb"><span>${esc(bd)}</span><input type="number" inputmode="numeric" value="${(r.kirik&&r.kirik[bd])||''}" placeholder="0" oninput="sayKirikSet(${i},'${esc(jsq(bd))}',this.value)"></div>`).join('')}</div></div>`:'');
   }).join('')
     :`<div class="syrow"><span class="synm">${esc(u.ad)}<small>sistemde ${u.stok||0} ${u.birim}</small></span><input id="sy-0" type="number" inputmode="numeric" min="0" value="${u.stok||0}" oninput="sayFark()" class="syin"></div>`;
@@ -2958,7 +2962,7 @@ function envSayim(){if(!canSayim())return toast('Yetkiniz yok');
 }
 function formHamSayim(id,fromList){const h=db.hammadde.find(x=>x.id===id);if(!h)return;if(!canSayim())return toast('Yetkiniz yok');
   const cols=hamRenkli(h);
-  const rows=cols?h.renkler.map((r,i)=>`<div class="syrow"><span class="sw sm" style="background:${r.hex||hexFromAd(r.ad)||'#8a8f98'}"></span><span class="synm">${esc(r.ad||'—')}<small>sistemde ${(+r.stok||0).toLocaleString('tr-TR')} ${esc(h.birim||'')}</small></span><input id="hsy-${i}" type="number" inputmode="decimal" min="0" value="${+r.stok||0}" oninput="hamSayFark()" class="syin"></div>`).join('')
+  const rows=cols?h.renkler.map((r,i)=>`<div class="syrow"><span class="sw sm" style="background:${guvenliRenk(r.hex||hexFromAd(r.ad)||'#8a8f98')}"></span><span class="synm">${esc(r.ad||'—')}<small>sistemde ${(+r.stok||0).toLocaleString('tr-TR')} ${esc(h.birim||'')}</small></span><input id="hsy-${i}" type="number" inputmode="decimal" min="0" value="${+r.stok||0}" oninput="hamSayFark()" class="syin"></div>`).join('')
     :`<div class="syrow"><span class="synm">${esc(h.ad)}<small>sistemde ${(+h.stok||0).toLocaleString('tr-TR')} ${esc(h.birim||'')}</small></span><input id="hsy-0" type="number" inputmode="decimal" min="0" value="${+h.stok||0}" oninput="hamSayFark()" class="syin"></div>`;
   open_('📋 Sayım · '+h.ad,`
     <label>📍 RAF / Depo Yeri</label><input id="hsy-raf" value="${esc(h.raf||'')}" placeholder="A-12">
@@ -3118,7 +3122,7 @@ function cizRenk(){
     const sw=hexFromAd(r.ad)||r.hex||'#8a8f98';
     return `<div style="border:1px solid var(--ln);border-radius:11px;padding:6px 7px;margin-bottom:6px;background:var(--card)">
       <div style="display:flex;align-items:center;gap:7px">
-        <div onclick="renkFotoSec(${i})" title="Foto ekle" style="width:36px;height:36px;flex:0 0 auto;border-radius:9px;overflow:hidden;background:${sw};display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;border:1px solid var(--ln);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)">${r.foto?`<img src="${guvenliSrc(r.foto)}" style="width:100%;height:100%;object-fit:cover">`:'📷'}<input type="file" accept="image/*" id="rf-${i}" style="display:none" onchange="renkFoto(${i},this)"></div>
+        <div onclick="renkFotoSec(${i})" title="Foto ekle" style="width:36px;height:36px;flex:0 0 auto;border-radius:9px;overflow:hidden;background:${guvenliRenk(sw)};display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;border:1px solid var(--ln);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)">${r.foto?`<img src="${guvenliSrc(r.foto)}" style="width:100%;height:100%;object-fit:cover">`:'📷'}<input type="file" accept="image/*" id="rf-${i}" style="display:none" onchange="renkFoto(${i},this)"></div>
         <input class="rad" list="renkList" autocomplete="off" value="${esc(r.ad||'')}" placeholder="Renk" oninput="fRenk[${i}].ad=this.value;cizRenkSwatch(${i},this)" style="flex:1;min-width:0;margin:0;padding:8px 9px">
         <div class="step sm" style="flex:0 0 auto"><button type="button" class="b" onclick="rStokAdet(${i},-1)">−</button><input type="number" inputmode="numeric" min="0" value="${r.stok||0}" oninput="if(+this.value<0)this.value=0;fRenk[${i}].stok=+this.value||0;renkTot()" style="width:50px"><button type="button" class="b p" onclick="rStokAdet(${i},1)">+</button></div>
         <button type="button" class="del" onclick="renkSilIste(${i})" style="flex:0 0 auto">✕</button>
@@ -3656,7 +3660,7 @@ function hamRenkliToggle(){const on=$('h-renkli')?.checked;$('ham-renk-wrap').st
 function cizHamRenk(){const box=$('ham-renk-box');if(!box)return;const bir=$('h-birim')?.value||'metre';const kat=$('h-kat')?.value||'Kumaş';const _cfg=katCfg(kat);const kumas=kat==='Kumaş';
   box.innerHTML=(kumas?`<div style="display:flex;gap:7px;font-size:10px;color:var(--sub);font-weight:800;margin-bottom:4px;padding-left:29px"><span style="flex:1">RENK</span><span style="width:56px;text-align:center">PARTİ</span><span style="width:56px;text-align:center">${esc(bir).toUpperCase()}</span><span style="width:46px;text-align:center">TOP</span><span style="width:30px"></span></div>`:'')+fHamRenk.map((r,i)=>{const sw=hexFromAd(r.ad)||'#8a8f98';
     return `<div style="display:flex;align-items:center;gap:7px;margin-bottom:6px">
-      <span style="width:22px;height:22px;flex:0 0 auto;border-radius:6px;background:${sw};border:1px solid var(--ln)"></span>
+      <span style="width:22px;height:22px;flex:0 0 auto;border-radius:6px;background:${guvenliRenk(sw)};border:1px solid var(--ln)"></span>
       <input class="rad" list="renkList" autocomplete="off" value="${esc(r.ad||'')}" placeholder="${_cfg.renkPh}" oninput="fHamRenk[${i}].ad=this.value;hamRenkSwatch(this)" style="flex:1;min-width:0;margin:0;padding:8px 9px">
       ${kumas?`<input value="${esc(r.parti||'')}" placeholder="${(r.partiler&&r.partiler.length>1)?r.partiler.length+' parti':'parti'}" oninput="fHamRenk[${i}].parti=this.value" style="width:56px;margin:0;padding:8px 5px;font-size:12px" title="parti / lot kodu">`:''}
       <input type="number" inputmode="decimal" min="0" value="${r.stok||0}" oninput="fHamRenk[${i}].stok=Math.max(0,+this.value||0);hamRenkTot()" placeholder="0" style="width:56px;margin:0;padding:8px 5px" title="${esc(bir)}">
@@ -4032,7 +4036,7 @@ function urnBilgi(){const u=sUrunId?urun(sUrunId):null;const info=$('s-urninfo')
   const fiyatRow=`<div style="margin:8px 0 2px"><div style="display:flex;gap:8px;align-items:center"><label style="margin:0;flex:0 0 auto">Parça fiyatı</label><input id="s-fiyat" type="number" inputmode="decimal" min="0" value="${fyIn}" data-tl="${fyTLp}" data-v="${fyIn}" style="width:120px;margin:0;padding:9px" oninput="sFiyatYaz(this)"><span class="mini">/${_unit} (<span class="s-fiyat-pb">${sPB}</span>)${seriNot}</span></div><div class="mini" id="s-fiyat-info" style="margin-top:5px"></div></div>`;
   if(objs.length){
     if(box)box.style.display='none';if(info)info.textContent='';
-    rb.innerHTML=`<div class="mini" style="margin:10px 0 2px">🎨 <b>${esc(u.ad)}</b> — renk renk adet gir:</div>`+fiyatRow+objs.map((r,i)=>`<div class="renksel"><span class="sw sm" style="background:${r.hex}"></span><span class="rn">${esc(r.ad||'—')}</span><span class="rs ${r.stok<=0?'bad':''}" title="kullanılabilir = satılabilir; rezerve = siparişe ayrılmış">kullanılabilir ${r.stok||0}${(r.rezerve||{})[aktifLok]?' · rezerve '+r.rezerve[aktifLok]:''}</span><div class="step sm"><button class="b" onclick="rq(${i},-1)">−</button><input id="rq-${i}" type="number" value="0" inputmode="numeric" min="0" oninput="rqCheck(${i},${r.stok||0})"><button class="b p" onclick="rq(${i},1,${r.stok||0})">+</button></div></div>`).join('')+_sKirikHtml(u,objs)+`<button type="button" class="btn ghost sm" style="margin-top:9px" onclick="sepEkle()">+ Sepete Ekle</button>`;
+    rb.innerHTML=`<div class="mini" style="margin:10px 0 2px">🎨 <b>${esc(u.ad)}</b> — renk renk adet gir:</div>`+fiyatRow+objs.map((r,i)=>`<div class="renksel"><span class="sw sm" style="background:${guvenliRenk(r.hex)}"></span><span class="rn">${esc(r.ad||'—')}</span><span class="rs ${r.stok<=0?'bad':''}" title="kullanılabilir = satılabilir; rezerve = siparişe ayrılmış">kullanılabilir ${r.stok||0}${(r.rezerve||{})[aktifLok]?' · rezerve '+r.rezerve[aktifLok]:''}</span><div class="step sm"><button class="b" onclick="rq(${i},-1)">−</button><input id="rq-${i}" type="number" value="0" inputmode="numeric" min="0" oninput="rqCheck(${i},${r.stok||0})"><button class="b p" onclick="rq(${i},1,${r.stok||0})">+</button></div></div>`).join('')+_sKirikHtml(u,objs)+`<button type="button" class="btn ghost sm" style="margin-top:9px" onclick="sepEkle()">+ Sepete Ekle</button>`;
   }else{
     if(box)box.style.display='block';rb.innerHTML=`<div class="mini" style="margin-top:8px">${esc(u.ad)} · Stok: ${u.stok} ${u.birim}</div>`+fiyatRow;
     if(info)info.innerHTML='';
@@ -4268,6 +4272,11 @@ function revertSatis(s){
   }
 }
 function satisKilitliCek(s){return !!(s&&(s.odemeler||[]).find(l=>{if(!l._cekId)return false;const c=db.cekler.find(x=>x.id===l._cekId);return c&&c.durum!=='portfoyde';}));}
+function satisIadeVar(s){ /* v210: aktif (iptal edilmemiş) iadesi olan satış — iptali stok ve cariyi İKİ KEZ geri alırdı */ return !!(s&&(db.satislar||[]).some(x=>x&&x.tip==='iade'&&x.kaynakId===s.id&&!x.iptal));}
+function _satisIadeAltHata(s,data){ /* v210: düzeltmede bir ürünün yeni miktarı o üründen İADE EDİLENİN altına inemez (iade + düzeltme aynı malı iki kez geri alırdı) */
+  const ret={},yeni={};(db.satislar||[]).forEach(x=>{if(!x||x.tip!=='iade'||x.kaynakId!==s.id||x.iptal)return;(x.kalemler||[]).forEach(k=>{ret[k.uid]=(ret[k.uid]||0)+(+k.mik||0);});});
+  ((data&&data.kalemler)||[]).forEach(k=>{yeni[k.uid]=(yeni[k.uid]||0)+(+k.mik||0);});
+  for(const u of Object.keys(ret))if((yeni[u]||0)+1e-9<ret[u]){const uu=urun(+u);return (uu?uu.ad:'ürün')+' — iade edilen '+ret[u]+', yeni miktar '+(yeni[u]||0);}return '';}
 function kaydetSatis(){
   if(!sepet.length)return toast('Sepet boş');
   {const rk=sepet.find(k=>{const u=urun(k.uid);return u&&hasRenkStok(u)&&!(k.renkler&&k.renkler.length)});if(rk)return toast('⚠️ "'+rk.urun+'" renkli ürün — sepetten çıkarıp renk seçerek ekle');}
@@ -4417,7 +4426,7 @@ function _iadeSatisLok(s){return (s&&s.lokId)||aktifLok;}
 function _iadeKabulLok(s){const v=$('iade-kabul')&&$('iade-kabul').value;return v||_iadeSatisLok(s);}
 function _iadeLokHtml(s){const ls=lokListe(),sl=_iadeSatisLok(s);if(ls.length<2)return '';
   return `<label>İade hangi lokasyonda kabul ediliyor? <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— satış: ${esc(lokAd(sl))}</span></label><select id="iade-kabul" onchange="iadeCiz()">${ls.map(l=>`<option value="${esc(l.id)}" ${l.id===sl?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select><div id="iade-lokbil"></div>`;}
-function iadeAl(satisId){const s=db.satislar.find(x=>x.id===satisId);if(!s||s.tip==='iade')return;if(_b2YoneticiIsi('İade'))return;iadeSel={};_iadeSid=satisId;
+function iadeAl(satisId){const s=db.satislar.find(x=>x.id===satisId);if(!s||s.tip==='iade')return;if(s.iptal)return toast('İptal edilmiş satıştan iade alınamaz');if(_b2YoneticiIsi('İade'))return;iadeSel={};_iadeSid=satisId;
   open_('↩️ İade Al',`<div class="mini">${esc(s.mus)} · ${tstr(s.tarih)} — iade edilecek ürün/miktarı seç. Mal stoğa geri girer, tutar müşteriye alacak yazılır (veya nakit iade).</div>
     <div id="iade-list" style="margin-top:10px"></div>
     <label style="margin-top:6px;display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="iade-nakit" style="width:auto" onchange="iadeCiz()"> 💵 Nakit iade et (kasadan öde)</label>
@@ -4860,6 +4869,9 @@ function _applySatisSarmala(){const f=window.applySatis;if(typeof f!=='function'
     /* v191: dövizli çek satırı çekin KENDİ para biriminde (applySatis TL karşılığını yazar) */
     (sat&&sat.odemeler||[]).forEach(l=>{if(!l||l._cekId==null||l.tur!=='Çek')return;const pbR=pbGecerli(l.pb)?l.pb:(pbGecerli(sat.pb)?sat.pb:'TL');if(pbR==='TL')return;
       const c=(db.cekler||[]).find(x=>x&&x.id===l._cekId);if(!c||c.pb)return;c.pb=pbR;c.tutar=yuv2(+l.tutar||0);l._cekPB=pbR;});
+    /* v210: satış çekinin cari mahsubu kendi kaydında (sema 2) — karşılıksız çıkınca borç satışın para biriminde doğru tutarla geri gelir */
+    (sat&&sat.odemeler||[]).forEach(l=>{if(!l||l._cekId==null)return;const c=(db.cekler||[]).find(x=>x&&x.id===l._cekId);if(!c||!c.cariIsle||c.sema===2)return;
+      const e=_cekSatisEtki(sat,l);if(e){c.sema=2;c.cariPB=e.pb;c.cariTutar=e.tutar;}});
     return r;};
   s.__pb=1;window.applySatis=s;}
 try{_applySatisSarmala()}catch(e){}
@@ -6238,6 +6250,7 @@ function duzeltmeTalebiReddet(sid,tid){if(!_finansYonetici())return toast('⛔ D
    türetilir: aynı talebi iki yönetici cihazı onaylarsa ikinci işlem sunucuda "zaten" olur ve cihazında geri alınır (çift uygulama olmaz). */
 function _satisDuzenleUygula(old,data,talepId){if(!old||!data)return false;if(!_finansYonetici()){toast('⛔ Satış düzeltmesi yalnız yönetici / ortak tarafından uygulanır');return false;}
   if(satisKilitliCek(old)){toast('⚠️ Bu satışın çeki tahsil/ciro edilmiş — düzenlemek için önce Çekler ekranından işlemi geri al');return false;}
+  {const _ia=_satisIadeAltHata(old,data);if(_ia){toast('⚠️ Satış iade edilenin altına düşürülemez: '+_ia+' — önce iade kaydını iptal et',6000);return false;}}
   if(talepId){const bol=_spSepetBol(data.kalemler,data.lokId||old.lokId,old);if(bol.eksik.length||bol.kirikHata){toast('⛔ Düzeltmede stok yetmiyor: '+(bol.kirikHata||bol.eksik.map(e=>e.ad+' (elde '+e.elde+')').join(', ')));return false;}}
   revertSatis(old);const d={...JSON.parse(JSON.stringify(data)),id:old.id,tarih:old.tarih};if(old.cariPB!==undefined)d.cariPB=pbGecerli(d.pb)?d.pb:'TL';
   Object.assign(old,d);applySatis(old);if(talepId)_talepKapat(old,talepId,'onaylandi');
@@ -6355,6 +6368,7 @@ function _satisIptalHazirla(id){
   const kopya=o=>JSON.parse(JSON.stringify(o)),sayi=x=>typeof x==='number'&&isFinite(x);
   const s=(db.satislar||[]).find(x=>x&&x.id===id);if(!s)return {hata:'Satış bulunamadı'};
   if(s.iptal)return {hata:'Bu satış zaten iptal edilmiş'};
+  if(satisIadeVar(s))return {hata:'bu satışın iadesi var — önce iade kaydını iptal et (iade fişinden), sonra satışı iptal et'};
   if(!Array.isArray(s.kalemler))return {hata:'Satış satırları okunamadı'}; /* satırsız (yalnız finans/taksit) satış: eskisi gibi iptal edilebilir */
   const L=s.lokId||aktifLok,loks=db.lokasyonlar||[];
   if(s.kalemler.length&&(!L||!(loks.some(l=>l&&l.id===L)||(!loks.length&&L===ANA_LOK))))return {hata:'Satışın lokasyonu ('+(L||'yok')+') bulunamadı'};
@@ -7533,7 +7547,7 @@ function cekTakvim(){
   for(let i=0;i<first;i++)h+=`<div></div>`;
   for(let d=1;d<=dim;d++){const m=dayMap[d],has=m&&(m.in||m.out);
     const bg=has?(m.out&&m.in?'linear-gradient(135deg,var(--good-s),var(--bad-s))':m.out?'var(--bad-s)':'var(--good-s)'):'var(--ln2)';
-    h+=`<div ${has?`onclick="cekGun(${yy},${mm},${d})"`:''} style="aspect-ratio:1;border-radius:8px;background:${bg};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1px;${has?'cursor:pointer;':''}${isToday(d)?'outline:2px solid var(--ind2);outline-offset:-2px':''}"><div style="font-size:12px;font-weight:${has?'800':'500'};color:${has?'var(--ink)':'var(--sub)'}">${d}</div>${m&&m.in?`<div style="font-size:7.5px;font-weight:800;color:var(--good);line-height:1.1">+${kisaTL(m.in)}</div>`:''}${m&&m.out?`<div style="font-size:7.5px;font-weight:800;color:var(--bad);line-height:1.1">−${kisaTL(m.out)}</div>`:''}</div>`;
+    h+=`<div ${has?`onclick="cekGun(${yy},${mm},${d})"`:''} style="aspect-ratio:1;border-radius:8px;background:${guvenliRenk(bg)};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1px;${has?'cursor:pointer;':''}${isToday(d)?'outline:2px solid var(--ind2);outline-offset:-2px':''}"><div style="font-size:12px;font-weight:${has?'800':'500'};color:${has?'var(--ink)':'var(--sub)'}">${d}</div>${m&&m.in?`<div style="font-size:7.5px;font-weight:800;color:var(--good);line-height:1.1">+${kisaTL(m.in)}</div>`:''}${m&&m.out?`<div style="font-size:7.5px;font-weight:800;color:var(--bad);line-height:1.1">−${kisaTL(m.out)}</div>`:''}</div>`;
   }
   h+=`</div></div>`;
   const ayIn=Object.values(dayMap).reduce((a,m)=>a+m.in,0),ayOut=Object.values(dayMap).reduce((a,m)=>a+m.out,0);
@@ -7599,8 +7613,8 @@ function cekCariYeni(){const inp=$('ck-cari-in');const ad=(inp?.value||'').trim(
   const b=$('ck-cari-list');if(b)b.style.display='none';toast(ad+' eklendi ✓');
 }
 function cizCekFoto(){const on=$('ck-foto-on'),arka=$('ck-foto-arka');if(!on)return;
-  on.innerHTML=`<div class="satfoto" style="height:104px" onclick="$('ckf-on-in').click()">${ckFotoOn?`<img src="${ckFotoOn}"><span class="rm" onclick="event.stopPropagation();ckFotoOn='';cizCekFoto()">✕</span>`:'<span class="ph">📷 ön yüz</span>'}</div><input type="file" id="ckf-on-in" accept="image/*" style="display:none" onchange="ckFotoSec('on',this)">`;
-  arka.innerHTML=`<div class="satfoto" style="height:104px" onclick="$('ckf-arka-in').click()">${ckFotoArka?`<img src="${ckFotoArka}"><span class="rm" onclick="event.stopPropagation();ckFotoArka='';cizCekFoto()">✕</span>`:'<span class="ph">📷 arka yüz</span>'}</div><input type="file" id="ckf-arka-in" accept="image/*" style="display:none" onchange="ckFotoSec('arka',this)">`;
+  on.innerHTML=`<div class="satfoto" style="height:104px" onclick="$('ckf-on-in').click()">${ckFotoOn?`<img src="${guvenliSrc(ckFotoOn)}"><span class="rm" onclick="event.stopPropagation();ckFotoOn='';cizCekFoto()">✕</span>`:'<span class="ph">📷 ön yüz</span>'}</div><input type="file" id="ckf-on-in" accept="image/*" style="display:none" onchange="ckFotoSec('on',this)">`;
+  arka.innerHTML=`<div class="satfoto" style="height:104px" onclick="$('ckf-arka-in').click()">${ckFotoArka?`<img src="${guvenliSrc(ckFotoArka)}"><span class="rm" onclick="event.stopPropagation();ckFotoArka='';cizCekFoto()">✕</span>`:'<span class="ph">📷 arka yüz</span>'}</div><input type="file" id="ckf-arka-in" accept="image/*" style="display:none" onchange="ckFotoSec('arka',this)">`;
 }
 function ckFotoSec(which,input){const f=input.files&&input.files[0];if(!f)return;resimSecYukle(f,d=>{if(which==='on')ckFotoOn=d;else ckFotoArka=d;cizCekFoto()},1200,0.72)}
 function kaydetCek(editId){
@@ -7622,7 +7636,7 @@ function kaydetCek(editId){
     }
     // portföyde: tutar/cari değişebilir — cariIsle ile bakiye düşülmüşse eski etkiyi geri al, yeniyi uygula (kayma olmasın)
     if(cekSatisBagli(editId)&&(Math.abs(tut-(+c0.tutar||0))>0.001||(cc&&cc.id!==c0.cariId)))return toast('Satışa bağlı çekin tutarı/carisi buradan değişmez — satışı düzenle (banka/no/vade değişebilir)');
-    if(c0.cariIsle){ /* v191: eski etki kaydın KENDİ kuralıyla geri alınır (_cekCariGeri); yeni etki çekin para biriminde — USD carili firmada bugünkü kurla çevrim YOK */
+    if(c0.cariIsle&&!cekSatisBagli(editId)){ /* v210: satışa bağlı çekin cari etkisi satışın kendisinde — burada yeniden uygulanmaz. v191: eski etki kaydın KENDİ kuralıyla geri alınır (_cekCariGeri); yeni etki çekin para biriminde — USD carili firmada bugünkü kurla çevrim YOK */
       _cekCariGeri(c0);
       if(cc){const pb0=pbGecerli(c0.pb)?c0.pb:'TL';cariBakEkle(cc,pb0,-yuv2(tut));c0.sema=2;c0.cariPB=pb0;c0.cariTutar=yuv2(tut);delete c0.islemKur;}
     }
@@ -7805,8 +7819,13 @@ function cekKarsiliksiz(id){const c=db.cekler.find(x=>x.id===id);if(!c)return;if
 }
 function cekSatisBagli(id){return (db.satislar||[]).some(s=>s.odemeCekId===id||(s.odemeler||[]).some(l=>l._cekId===id));}
 /* v190 — çekin carideki etkisini geri al (iptal / karşılıksız): v190 kaydı kendi mahsup tutarı ve para birimiyle; eski kayıt eski kuralla (USD cari islemKur) */
+/* v210 — satış ödemesinden doğan çekin carideki gerçek etkisi: satış odenen'i ödeme satırlarının TL karşılığı / satış kuru → cariPB'li (dövizli) satışta
+   çek, satışın para biriminde l._tl / satisDiv kadar borç kapatmıştır; TL carili satışta l._tl kadar. (v191 sarmalayıcı çeke pb/tutar yazıyor, mahsubu yazmıyordu.) */
+function _cekSatisEtki(s,l){if(!s||!l)return null;const cpb=_cariPBSatis(s),tl=l._tl!=null?+l._tl:(+l.tutar||0)*pbKur(l.pb);return {pb:cpb,tutar:yuv2(cpb==='TL'?tl:tl/(satisDiv(s)||1))};}
+function _cekSatisBul(c){for(const s of (db.satislar||[])){if(!s||s.iptal)continue;const l=(s.odemeler||[]).find(x=>x&&x._cekId===c.id);if(l)return {s,l};}return null;}
 function _cekCariGeri(c){if(!c||!c.cariIsle)return;const cc=cari(c.cariId);if(!cc)return;
   if(c.sema===2){cariBakEkle(cc,c.cariPB||'TL',+c.cariTutar||0);return;}
+  {const b=_cekSatisBul(c),e=b?_cekSatisEtki(b.s,b.l):null;if(e){cariBakEkle(cc,e.pb,e.tutar);return;}} /* v210: eski (sema'sız) satış çeki de satışın para biriminde geri yazılır */
   if(cc.doviz==='USD')cc.bakiyeUSD=yuv2((cc.bakiyeUSD||0)+c.tutar/(+c.islemKur||+db.kurUSD||1));else cc.bakiye=yuv2((+cc.bakiye||0)+(+c.tutar||0));}
 /* v190 — ÇEK SİLİNMEZ (elle girilenler dahil): "iptal" kaydı; numara, tutar, para birimi, vade, cari, iptal tarihi, neden, iptal eden korunur.
    Tahsilattan doğan çek → tahsilat iptali (hareket + çek + cari birlikte, ters kayıtla). Satışa bağlı çek → satış iptali. */
@@ -8515,7 +8534,7 @@ function ieKodKontrol(){const el=$('ie-kod-uyari');if(!el)return;const kod=($('i
   el.innerHTML=cak?`<span style="color:var(--bad)">⚠️ "${esc(kod)}" kodu zaten var (${esc(cak.ad)}) — başka kod gir</span>`:`<span style="color:var(--good)">✓ Kod uygun</span>`;
 }
 function cizIeFoto(){const b=$('ie-foto-box');if(!b)return;
-  b.innerHTML=`<div class="satfoto" onclick="$('ie-foto-in').click()">${ieFoto?`<img src="${ieFoto}"><span class="rm" onclick="event.stopPropagation();ieFoto='';cizIeFoto()">✕</span>`:'<span class="ph">📷 Numune / ürün fotoğrafı</span>'}</div><input type="file" id="ie-foto-in" accept="image/*" style="display:none" onchange="ieFotoSec(this)">`;
+  b.innerHTML=`<div class="satfoto" onclick="$('ie-foto-in').click()">${ieFoto?`<img src="${guvenliSrc(ieFoto)}"><span class="rm" onclick="event.stopPropagation();ieFoto='';cizIeFoto()">✕</span>`:'<span class="ph">📷 Numune / ürün fotoğrafı</span>'}</div><input type="file" id="ie-foto-in" accept="image/*" style="display:none" onchange="ieFotoSec(this)">`;
 }
 function ieFotoSec(input){const f=input.files&&input.files[0];if(!f)return;resimSecYukle(f,d=>{ieFoto=d;cizIeFoto()},1200,0.75)}
 function ieKesimFiyat(){const fad=($('dk-kesim-fas')?.value||'').trim();const uc=$('dk-kesim-uc');if(!uc)return;const f=db.cariler.find(c=>c.tip==='fason'&&(c.ad||'').toLowerCase()===fad.toLowerCase());if(f&&f.fiyatlar&&f.fiyatlar['Kesim']&&!uc.value)uc.value=f.fiyatlar['Kesim'];ieOzetCiz();}
@@ -8567,7 +8586,7 @@ function cizIeRenk(){const b=$('ie-renk');if(!b)return;
     const nm=!rowEdit
       ? `<div class="ienm"><b>${esc(r.ad||'—')}</b>${stk}</div>`
       : `<div class="ienm"><input list="ie-renk-dl" value="${esc(r.ad||'')}" placeholder="renk" oninput="ieRenkSet(${i},'ad',this.value)" style="margin:0;padding:8px 9px">${stk}</div>`;
-    return `<div class="ierow"><span class="iesw" data-i="${i}" style="background:${sw}"></span>${nm}<div class="iestp"><button type="button" onclick="ieRenkArt(${i},-1)">−</button><input id="ierk-${i}" type="number" inputmode="numeric" value="${r.adet||0}" onchange="ieRenkSet(${i},'adet',this.value)" onfocus="this.select()"><button type="button" onclick="ieRenkArt(${i},1)">+</button></div>${rowEdit?`<button class="del" onclick="ieRenkSil(${i})" style="flex:0 0 auto">✕</button>`:''}</div>`;
+    return `<div class="ierow"><span class="iesw" data-i="${i}" style="background:${guvenliRenk(sw)}"></span>${nm}<div class="iestp"><button type="button" onclick="ieRenkArt(${i},-1)">−</button><input id="ierk-${i}" type="number" inputmode="numeric" value="${r.adet||0}" onchange="ieRenkSet(${i},'adet',this.value)" onfocus="this.select()"><button type="button" onclick="ieRenkArt(${i},1)">+</button></div>${rowEdit?`<button class="del" onclick="ieRenkSil(${i})" style="flex:0 0 auto">✕</button>`:''}</div>`;
   }).join('');}
   h+=`<div style="margin-top:9px"><a onclick="ieRenkEkle()" style="color:var(--ind);font-weight:800;font-size:13px;cursor:pointer">＋ Renk ekle${!duzen?' (stokta olmayan)':''}</a></div>`;
   if(!duzen)h+=`<div class="mini" style="margin-top:4px">Elinde olmayan rengi ekleyebilirsin — o renk <b>kumaş alım listesine</b> eklenir, stoktan düşülmez.</div>`;
@@ -8746,7 +8765,7 @@ function uretimDetay(id){
         ${d.teslimatlar&&d.teslimatlar.length>1?`<div class="mini" style="margin-top:2px">Teslimatlar: ${d.teslimatlar.map(t=>P(t.adet)+(t.defo?'/-'+P(t.defo):'')+' ('+dstr(t.tarih)+')').join(' · ')}</div>`:''}
         ${d.not?`<div class="mini" style="margin-top:2px">📝 ${esc(d.not)}</div>`:''}
         ${(d.kontrol&&d.kontrol.length&&d.durum!=='tamam')?`<div class="kcont"><div class="mini" style="font-weight:800;margin:7px 0 4px">🧾 Kontrol${durakKontrolEksik(d).length?` · <span style="color:var(--bad)">${durakKontrolEksik(d).length} eksik</span>`:` · <span style="color:var(--good)">tam ✓</span>`}</div><div class="kchips">`+d.kontrol.map((k,ki)=>`<span class="kchip ${k.ok?'on':''}" onclick="durakKontrolTik(${id},${x},${ki})">${k.ok?'✅':'⬜'} ${esc(k.ad)}</span>`).join('')+`</div></div>`:''}
-        ${d.foto?`<img src="${d.foto}" style="width:70px;height:70px;border-radius:8px;object-fit:cover;margin-top:6px">`:''}
+        ${d.foto?`<img src="${guvenliSrc(d.foto)}" style="width:70px;height:70px;border-radius:8px;object-fit:cover;margin-top:6px">`:''}
         ${d.fasonId&&(+d.gelen||0)>0&&!i.iptal?`<button class="btn ghost sm" style="width:auto;padding:6px 11px;margin:6px 0 0" onclick="durakDefoIade(${id},${x})">↩️ Fasona defolu iade</button>`:''}
         ${i.durum!=='tamam'?`<div style="display:flex;gap:7px;margin-top:7px;flex-wrap:wrap">${d.durum==='devam'?`<button class="btn g sm" style="width:auto;padding:7px 13px;margin:0" onclick="durakTeslimAl(${id},${x})">📥 Teslim Al</button>`:''}<button class="btn ghost sm" style="width:auto;padding:7px 12px;margin:0" onclick="durakGuncelle(${id},${x})">${d.gonderilen?'Düzenle':'Fason / Ücret'}</button>${fad?`<button class="btn ghost sm" style="width:auto;padding:7px 12px;margin:0" onclick="isEmriPaylas(${id},${x})">📤 Gönder</button>`:''}</div>`:''}
       </div></div>`;
@@ -8835,7 +8854,7 @@ function durakTeslimAl(id,x){
   const carp=ieCarpan(i)||1;const seriMi=ieSeriMi(i);const P=v=>seriMi?Math.round(v*carp):v; // seri → parça (adet)
   window._teslimKalan=P(kalanTop);window._teslimBirim=seriMi?'adet':(i.birim||'ad');window._teslimCarp=seriMi?carp:1;
   const rows=renkler.map((c,k)=>{const gon=gr[c]||0,gel=d.renkGelen[c]||0,def=d.renkDefo[c]||0,kalan=Math.max(0,gon-gel-def);
-    return `<div class="syrow"><span class="sw sm" style="background:${hexFromAd(c)||'#ccc'}"></span><div style="flex:1;min-width:0"><div class="synm" style="font-size:13px">${esc(c)}</div><div class="mini">gön ${P(gon)} · geldi ${P(gel)} · kalan <b>${P(kalan)}</b>${seriMi?' adet':''}</div></div><input id="tr-${k}" data-c="${esc(c)}" type="number" inputmode="numeric" value="${P(kalan)||''}" placeholder="sağlam" class="syin" style="width:62px"><input id="td-${k}" type="number" inputmode="numeric" value="" placeholder="defo" class="syin" style="width:52px"></div>`}).join('');
+    return `<div class="syrow"><span class="sw sm" style="background:${guvenliRenk(hexFromAd(c)||'#ccc')}"></span><div style="flex:1;min-width:0"><div class="synm" style="font-size:13px">${esc(c)}</div><div class="mini">gön ${P(gon)} · geldi ${P(gel)} · kalan <b>${P(kalan)}</b>${seriMi?' adet':''}</div></div><input id="tr-${k}" data-c="${esc(c)}" type="number" inputmode="numeric" value="${P(kalan)||''}" placeholder="sağlam" class="syin" style="width:62px"><input id="td-${k}" type="number" inputmode="numeric" value="" placeholder="defo" class="syin" style="width:52px"></div>`}).join('');
   open_(d.ad+' · Teslim Al',`
     <div class="mini">${esc(fasonAd(d)||'Fason')} · fasonda kalan <b>${P(kalanTop)}</b> ${seriMi?'adet':esc(i.birim||'ad')}${seriMi?` · ${kalanTop} seri`:''}</div>
     ${seriMi?`<div class="okbox" style="margin-top:6px">📦 Seri (takım) işi — <b>1 seri = ${carp} adet</b>. Kesilen/gelen miktarı <b>adet (parça)</b> olarak gir; otomatik seriye çevrilir.</div>`:''}
@@ -8953,7 +8972,7 @@ function isEmriTamamlaGoster(id){
   const _lc=s=>(s||'').toLocaleLowerCase('tr-TR');
   if(sonRenk)Object.keys(sonRenk).forEach(ad=>{if(!cols.some(c=>_lc(c.ad)===_lc(ad)))cols.push({ad,hex:hexFromAd(ad)||'#ccc'});});
   const planTop=(i.renkDagilim||[]).reduce((a,r)=>a+r.adet,0)||i.hedef;
-  const rows=cols.length?cols.map((r,x)=>{let pf;const sk=sonRenk?Object.keys(sonRenk).find(k=>_lc(k)===_lc(r.ad)):null;if(sk!=null)pf=sonRenk[sk];else if(sonRenk)pf=0;/* gerçek renk sayımı varken sayılmamış renk 0 — oransal tahmin yok */else{const plan=(i.renkDagilim||[]).find(z=>z.ad===r.ad);const oran=plan?plan.adet/planTop:1/cols.length;pf=Math.round(saglam*oran)}return `<div class="syrow"><span class="sw sm" style="background:${r.hex}"></span><span class="synm">${esc(r.ad||'—')}</span><input id="ta-${x}" data-ad="${esc(r.ad||'')}" type="number" inputmode="numeric" value="${pf}" class="syin"></div>`}).join(''):`<div class="syrow"><span class="synm">${esc(i.urun)}</span><input id="ta-0" data-ad="" type="number" inputmode="numeric" value="${saglam}" class="syin"></div>`;
+  const rows=cols.length?cols.map((r,x)=>{let pf;const sk=sonRenk?Object.keys(sonRenk).find(k=>_lc(k)===_lc(r.ad)):null;if(sk!=null)pf=sonRenk[sk];else if(sonRenk)pf=0;/* gerçek renk sayımı varken sayılmamış renk 0 — oransal tahmin yok */else{const plan=(i.renkDagilim||[]).find(z=>z.ad===r.ad);const oran=plan?plan.adet/planTop:1/cols.length;pf=Math.round(saglam*oran)}return `<div class="syrow"><span class="sw sm" style="background:${guvenliRenk(r.hex)}"></span><span class="synm">${esc(r.ad||'—')}</span><input id="ta-${x}" data-ad="${esc(r.ad||'')}" type="number" inputmode="numeric" value="${pf}" class="syin"></div>`}).join(''):`<div class="syrow"><span class="synm">${esc(i.urun)}</span><input id="ta-0" data-ad="" type="number" inputmode="numeric" value="${saglam}" class="syin"></div>`;
   open_('📦 Stoğa Al · #'+i.id,`
     <div class="mini">Üretimden çıkan sağlam adet: <b>${saglam} ${esc(i.birim||'adet')}</b></div>
     ${!u?`<div class="infobox" style="margin-top:8px">🆕 <b>${esc(i.urun)}</b> (${esc(i.kod)}) yeni ürün olarak stoğa eklenecek.</div>`:''}
@@ -10037,7 +10056,7 @@ function pazarAnalizCiz(sesler){
   const fSepet=sesler.filter(s=>(s.sepet||[]).some(x=>x.mik>0)).length;
   const fTalep=sesler.filter(s=>s.talep).length;
   const pct=(a,b)=>b>0?Math.round(a/b*100):0;
-  const bar=(lbl,n,ust,renk)=>`<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px"><span>${lbl}</span><span style="font-weight:800">${n}${ust!=null?` · %${pct(n,ust)}`:''}</span></div><div style="height:11px;background:var(--ln2);border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:${pct(n,sesler.length||1)}%;background:${renk}"></i></div></div>`;
+  const bar=(lbl,n,ust,renk)=>`<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px"><span>${lbl}</span><span style="font-weight:800">${n}${ust!=null?` · %${pct(n,ust)}`:''}</span></div><div style="height:11px;background:var(--ln2);border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:${pct(n,sesler.length||1)}%;background:${guvenliRenk(renk)}"></i></div></div>`;
   h+=`<div class="sec">📈 Dönüşüm Hunisi</div><div class="card" style="padding:13px 14px">${bar('👀 Ürüne baktı',fBakan,null,'var(--ind2)')}${bar('🛒 Sepete ekledi',fSepet,fBakan,'var(--warn)')}${bar('📨 Talep gönderdi',fTalep,fSepet,'var(--good)')}<div class="mini" style="margin-top:4px">Bakan→sepet <b>%${pct(fSepet,fBakan)}</b> · Sepet→talep <b>%${pct(fTalep,fSepet)}</b> — düşük olan aşamada müşteri kaçıyor.</div></div>`;
   // 🏷️ İndirim önerileri (çok bakıldı, indirim yok)
   if(indOneri.length){h+=`<div class="sec">🏷️ İndirim Fırsatları (çok bakıldı, indirim yok)</div>`;
@@ -10283,9 +10302,9 @@ function portalBadge(u,cok){const st=stokTop(u);
 // çizgili eski fiyat + güncel fiyat html'i
 function portalFiyatHtml(u,birim){if(u.fiyatGizli)return `<b style="color:var(--ind2)">🔒 ${L('Fiyat için sor')}</b>`;const e=portalAdetEski(u);const br=birim?`<small>/${L('adet')}</small>`:'';return e?`<s style="color:var(--sub);font-weight:600;font-size:.82em">${TLk(e)}</s> <b style="color:var(--bad)">${TLk(portalAdetFiyat(u))}</b>${br}`:`${TLk(portalAdetFiyat(u))}${br}`;} // 🏷️ portalda fiyat ADET (parça) başı gösterilir
 function portalKart(u,cok){const kap=urunKapak(u),b=portalBadge(u,cok),st=stokTop(u),q=(portalSepet.find(k=>k.uid===u.id)||{}).mik||0;
-  const dots=renkObjs(u).slice(0,5).map(r=>`<i style="background:${r.hex||'#ccc'}"></i>`).join('');
+  const dots=renkObjs(u).slice(0,5).map(r=>`<i style="background:${guvenliRenk(r.hex||'#ccc')}"></i>`).join('');
   return `<div class="pcard" onclick="portalUrunAc(${u.id})">
-    <div class="pimg">${kap?`<img src="${guvenliSrc(kap)}">`:portalEmoji(u)}${b?`<span class="pbadge" style="background:${b.c}">${b.t}</span>`:''}<button onclick="event.stopPropagation();portalFavToggle(${u.id})" style="position:absolute;top:7px;right:7px;width:31px;height:31px;border-radius:50%;background:rgba(255,255,255,.92);border:none;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.15)">${isFav(u.id)?'❤️':'🤍'}</button>${st>0?`<button class="padd" onclick="event.stopPropagation();portalMik(${u.id},1)">${q>0?'✓':'+'}</button>`:''}</div>
+    <div class="pimg">${kap?`<img src="${guvenliSrc(kap)}">`:portalEmoji(u)}${b?`<span class="pbadge" style="background:${guvenliRenk(b.c)}">${b.t}</span>`:''}<button onclick="event.stopPropagation();portalFavToggle(${u.id})" style="position:absolute;top:7px;right:7px;width:31px;height:31px;border-radius:50%;background:rgba(255,255,255,.92);border:none;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.15)">${isFav(u.id)?'❤️':'🤍'}</button>${st>0?`<button class="padd" onclick="event.stopPropagation();portalMik(${u.id},1)">${q>0?'✓':'+'}</button>`:''}</div>
     <div class="pbody"><div class="pnm">${esc(u.ad)}</div>${dots?`<div class="pdots">${dots}${renkObjs(u).length>5?`<span class="mini">+${renkObjs(u).length-5}</span>`:''}</div>`:''}<div class="pfy">${portalFiyatHtml(u,true)}</div>${q>0?`<div class="mini" style="color:var(--good);font-weight:800;margin-top:3px">🛒 ${L('Sepette')} ${q}</div>`:''}</div>
   </div>`;
 }
@@ -10348,7 +10367,7 @@ function portalCiz(){
     const D={yeni:{t:'Beklemede',c:'var(--sub)'},basladi:{t:'Devam ediyor',c:'var(--ind2)'},bitti:{t:'Bitti',c:'var(--good)'},teslim:{t:'Teslim edildi',c:'var(--good)'}};
     const kart=(j,ro)=>{const st=j.durum||'yeni';const d=D[st]||D.yeni;const gun=j.termin?gunFark(j.termin):null;
       return `<div class="card" style="padding:13px 14px;margin-bottom:11px${ro?';opacity:.82':''}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">${esc(j.urun)}</div><div class="mini">${esc(j.islem)} · ${j.adet} ${esc(j.birim||'adet')}${j.ucret?' · ₺'+j.ucret+'/ad':''}</div></div><span class="tag" style="background:var(--ln2);color:${d.c};flex:0 0 auto">${d.t}</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">${esc(j.urun)}</div><div class="mini">${esc(j.islem)} · ${j.adet} ${esc(j.birim||'adet')}${j.ucret?' · ₺'+j.ucret+'/ad':''}</div></div><span class="tag" style="background:var(--ln2);color:${guvenliRenk(d.c)};flex:0 0 auto">${d.t}</span></div>
           ${j.renk&&j.renk.length?`<div class="mini" style="margin-top:6px">🎨 ${j.renk.map(r=>esc(r.ad)+' '+r.adet).join(' · ')}</div>`:''}
           ${j.termin?`<div class="mini" style="margin-top:3px;color:${ro?'var(--sub)':gun<0?'var(--bad)':gun<=2?'var(--warn)':'var(--sub)'}">📅 Termin: ${dstr(j.termin)}${(!ro&&gun!=null)?' ('+(gun<0?(-gun+' gün geçti'):(gun+' gün kaldı'))+')':''}</div>`:''}
           ${j.not?`<div class="mini" style="margin-top:3px">📝 ${esc(j.not)}</div>`:''}
@@ -10401,7 +10420,7 @@ function portalCiz(){
       <div class="sec" style="margin-top:0">👤 ${L('Hesabım')}</div>
       <div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">${esc(bulutKul.ad||'')}</div><div class="mini">${esc(bulutKul.mail||'')}</div></div><button class="btn ghost sm" style="width:auto;margin:0;padding:8px 13px;flex:0 0 auto" onclick="portalBulutCikis()">⎋ ${L('Çıkış')}</button></div>
       ${v?`<div class="card" style="margin-top:12px;padding:13px 15px;background:${v.bakiye>0?'var(--warn-s)':'var(--good-s)'};border-color:${v.bakiye>0?'var(--warn)':'var(--good)'}"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11.5px;font-weight:700;color:var(--sub)">💳 ${L('CARİ DURUMUM')}</div><div class="mini">${v.limit?'limit '+TL(v.limit):L('kayıtlı müşteri')}</div></div><div style="text-align:right"><div style="font-size:19px;font-weight:800;color:${v.bakiye>0?'var(--warn)':'var(--good)'}">${TL(Math.abs(v.bakiye||0))}</div><div class="mini">${v.bakiye>0?L('borç'):v.bakiye<0?L('alacak'):L('kapalı')}</div></div></div>${['USD','EUR'].filter(pb=>Math.abs(((v.dovizBakiye||{})[pb])||0)>=0.005).map(pb=>{const x=v.dovizBakiye[pb];return `<div class="kv" style="margin-top:6px"><span class="k">${pb}</span><span class="v">${money(Math.abs(x),pb)} ${x>0?L('borç'):L('alacak')}</span></div>`;}).join('')}</div>`:`<div class="mini" style="margin:10px 3px">Cari bilgin henüz yayınlanmadı — ${esc(db.firma||'firma')} yayınlayınca burada görünecek.</div>`}
-      ${sips.length?`<div class="sec">🧾 ${L('Siparişlerim')}</div>`+sips.map((o,si)=>{const d=DS[o.durum]||DS.yeni;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBulutSipAc(${si})"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.olusturma||o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar||0)}</b></div><div class="mini" style="margin-top:3px">${(o.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div><div class="mini" style="color:${d.c};margin-top:3px;font-weight:700">${d.t}</div></div>`}).join(''):''}
+      ${sips.length?`<div class="sec">🧾 ${L('Siparişlerim')}</div>`+sips.map((o,si)=>{const d=DS[o.durum]||DS.yeni;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBulutSipAc(${si})"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.olusturma||o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar||0)}</b></div><div class="mini" style="margin-top:3px">${(o.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div><div class="mini" style="color:${guvenliRenk(d.c)};margin-top:3px;font-weight:700">${d.t}</div></div>`}).join(''):''}
       ${portalSpHTML((v&&v.siparisler)||[])}
       ${v&&v.gecmis&&v.gecmis.length?`<div class="sec">📦 ${L('Geçmiş Alışverişlerim')}</div>`+v.gecmis.slice(0,15).map((s,gi)=>`<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalGecmisAc(${gi})"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">${tstr(s.tarih)}</b><b style="color:var(--ind)">${money(s.tutar,s.pb||'TL')}</b></div><div class="mini" style="margin-top:3px">${(s.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')} <span style="color:var(--ind2);font-weight:700">· ${L('İncele')} ›</span></div></div>`).join(''):''}
       ${(!sips.length&&!(v&&v.gecmis&&v.gecmis.length)&&!(v&&v.siparisler&&v.siparisler.length))?`<div class="mini" style="text-align:center;padding:22px">${L('Henüz siparişin yok. Kataloğa göz at!')} 🛍️</div>`:''}
@@ -10447,7 +10466,7 @@ function portalCiz(){
       ${objs.length?`<div class="sec" style="margin-top:14px">${L('Renk & Seri Seç')}</div><div class="card" style="padding:5px 12px">${objs.map(r=>{const rq=portalRenkAdet(u.id,r.ad),rst=+r.stok||0,rc=(''+r.ad).replace(/'/g,"\\'"),bir=esc(u.birim||'seri');
         const lbl=rst<=0?'<small style="color:var(--bad);font-weight:800">tükendi</small>':(rst<=3?'<small style="color:var(--bad);font-weight:800">⚡ son '+rst+' '+bir+'</small>':(rst<=(+u.kritik||0)?'<small style="color:var(--warn)">az kaldı</small>':'<small style="color:var(--sub)">stokta</small>'));
         const artiDis=rst<=0||rq>=rst;
-        return `<div class="exrow" style="${rst<=0?'opacity:.55':''}"><div class="exl" style="display:flex;align-items:center;gap:9px"><span style="width:26px;height:26px;border-radius:8px;background:${r.hex||'#ccc'};border:1px solid var(--ln);flex:0 0 26px"></span><div><b>${esc(r.ad||'')}</b> ${lbl}</div></div>${rst<=0?`<span class="mini">—</span>`:`<div class="pstep sm"><button onclick="portalRenkMik(${u.id},'${rc}',-1)">−</button><b>${rq}</b><button ${artiDis?'style="opacity:.35"':''} onclick="portalRenkMik(${u.id},'${rc}',1)">+</button></div>`}</div>`}).join('')}</div>`:''}
+        return `<div class="exrow" style="${rst<=0?'opacity:.55':''}"><div class="exl" style="display:flex;align-items:center;gap:9px"><span style="width:26px;height:26px;border-radius:8px;background:${guvenliRenk(r.hex||'#ccc')};border:1px solid var(--ln);flex:0 0 26px"></span><div><b>${esc(r.ad||'')}</b> ${lbl}</div></div>${rst<=0?`<span class="mini">—</span>`:`<div class="pstep sm"><button onclick="portalRenkMik(${u.id},'${rc}',-1)">−</button><b>${rq}</b><button ${artiDis?'style="opacity:.35"':''} onclick="portalRenkMik(${u.id},'${rc}',1)">+</button></div>`}</div>`}).join('')}</div>`:''}
       ${(()=>{const bl=portalBirlikte(u.id);return bl.length?`<div style="margin-top:18px">${portalRaf('🛍️ Bunu alanlar bunları da aldı',bl)}</div>`:''})()}
       </div></div>`;
     const istedim=(db.stokBildirim||[]).some(x=>x.uid===u.id&&(x.mus||'').toLowerCase()===(portalMusAd||'').trim().toLowerCase()&&portalMusAd.trim());
@@ -10567,13 +10586,13 @@ function renkHexMap(){const m={};db.urunler.forEach(u=>(u.renkler||[]).forEach(r
 // satışlardan renk bazlı adet
 function renkSatis(arr){const map={};arr.forEach(s=>s.kalemler.forEach(k=>{if(k.renkler&&k.renkler.length)k.renkler.forEach(r=>{map[r.ad]=(map[r.ad]||0)+(+r.mik||0)})}));return map}
 function renkBarsHtml(rows){const mx=rows.length?Math.max(...rows.map(r=>r.v)):1;
-  return rows.length?`<div class="bars">`+rows.map(r=>`<div class="bar"><div class="nm" style="display:flex;align-items:center;gap:5px"><span style="width:13px;height:13px;border-radius:3px;border:1px solid var(--ln);background:${r.hex||'#bbb'};flex:0 0 13px"></span>${esc(r.ad)}</div><div class="tr"><i style="width:${Math.max(4,Math.round(r.v/(mx||1)*100))}%;background:${r.hex||'var(--ind2)'};${r.hex&&/^#f/i.test(r.hex)?'border:1px solid var(--ln)':''}"></i></div><div class="am">${r.g}</div></div>`).join('')+`</div>`:`<div class="mini">Bu dönemde renk bilgili satış yok — satışta renk seçtiğinde burada görünür</div>`;
+  return rows.length?`<div class="bars">`+rows.map(r=>`<div class="bar"><div class="nm" style="display:flex;align-items:center;gap:5px"><span style="width:13px;height:13px;border-radius:3px;border:1px solid var(--ln);background:${guvenliRenk(r.hex||'#bbb')};flex:0 0 13px"></span>${esc(r.ad)}</div><div class="tr"><i style="width:${Math.max(4,Math.round(r.v/(mx||1)*100))}%;background:${guvenliRenk(r.hex||'var(--ind2)')};${r.hex&&/^#f/i.test(r.hex)?'border:1px solid var(--ln)':''}"></i></div><div class="am">${r.g}</div></div>`).join('')+`</div>`:`<div class="mini">Bu dönemde renk bilgili satış yok — satışta renk seçtiğinde burada görünür</div>`;
 }
 function kisaTL(n){n=Math.round(+n||0);const a=Math.abs(n);if(a>=1e6)return '₺'+(n/1e6).toFixed(a>=1e7?0:1).replace('.',',')+'M';if(a>=1000)return '₺'+Math.round(n/1000)+'B';return '₺'+n}
 function rapDelta(cur,prev){if(prev==null)return '';if(!prev)return cur>0?`<span style="color:var(--good);font-weight:800">▲ yeni</span>`:`<span style="color:var(--sub)">—</span>`;
   const p=Math.round((cur-prev)/Math.abs(prev)*100);const up=p>=0;return `<span style="color:${up?'var(--good)':'var(--bad)'};font-weight:800">${up?'▲':'▼'} %${Math.abs(p)}</span>`;}
 function barsHtml(rows,renk){const mx=rows.length?Math.max(...rows.map(r=>r.v)):1;
-  return rows.length?`<div class="bars">`+rows.map(r=>`<div class="bar"><div class="nm">${esc(r.ad)}</div><div class="tr"><i style="width:${Math.max(4,Math.round(r.v/(mx||1)*100))}%;background:${renk||'linear-gradient(90deg,var(--ind2),#8fb3ec)'}"></i></div><div class="am">${r.g}</div></div>`).join('')+`</div>`:`<div class="mini">Bu dönemde veri yok</div>`;
+  return rows.length?`<div class="bars">`+rows.map(r=>`<div class="bar"><div class="nm">${esc(r.ad)}</div><div class="tr"><i style="width:${Math.max(4,Math.round(r.v/(mx||1)*100))}%;background:${guvenliRenk(renk||'linear-gradient(90deg,var(--ind2),#8fb3ec)')}"></i></div><div class="am">${r.g}</div></div>`).join('')+`</div>`:`<div class="mini">Bu dönemde veri yok</div>`;
 }
 // SVG alan/çizgi grafiği — pts:[{x,v,k?}] · karRenk verilirse ikinci (kâr) çizgisi
 function svgArea(pts,renk,karRenk){
@@ -10800,8 +10819,8 @@ function rapPara(R){let h='';
   const yTop=yBuk.reduce((a,b)=>a+b.v,0);yList.sort((a,b)=>b.gun-a.gun);
   h+=`<div class="sec">Alacak Yaşlandırma <span class="mini" style="text-transform:none;font-weight:600">bugün itibarıyla</span></div><div class="card" style="padding:14px">`;
   if(yTop){
-    h+=`<div style="height:14px;border-radius:8px;overflow:hidden;display:flex;margin-bottom:10px">`+yBuk.filter(b=>b.v>0).map(b=>`<i title="${b.ad}" style="height:100%;width:${(b.v/yTop*100).toFixed(1)}%;background:${b.renk}"></i>`).join('')+`</div>`;
-    h+=yBuk.map(b=>`<div style="display:flex;align-items:center;gap:7px;margin:5px 0"><span style="width:11px;height:11px;border-radius:3px;background:${b.renk};flex:0 0 11px"></span><span style="flex:1;font-size:12.5px;font-weight:600">${b.ad}</span><b style="font-size:12.5px">${TL(b.v)}</b><span class="mini" style="width:34px;text-align:right">%${yTop?Math.round(b.v/yTop*100):0}</span></div>`).join('');
+    h+=`<div style="height:14px;border-radius:8px;overflow:hidden;display:flex;margin-bottom:10px">`+yBuk.filter(b=>b.v>0).map(b=>`<i title="${b.ad}" style="height:100%;width:${(b.v/yTop*100).toFixed(1)}%;background:${guvenliRenk(b.renk)}"></i>`).join('')+`</div>`;
+    h+=yBuk.map(b=>`<div style="display:flex;align-items:center;gap:7px;margin:5px 0"><span style="width:11px;height:11px;border-radius:3px;background:${guvenliRenk(b.renk)};flex:0 0 11px"></span><span style="flex:1;font-size:12.5px;font-weight:600">${b.ad}</span><b style="font-size:12.5px">${TL(b.v)}</b><span class="mini" style="width:34px;text-align:right">%${yTop?Math.round(b.v/yTop*100):0}</span></div>`).join('');
     const vadesi=yList.filter(x=>x.gun>=60).slice(0,6);
     if(vadesi.length)h+=`<div class="mini" style="margin:10px 0 4px;font-weight:700;color:var(--bad)">⚠️ En çok geciken müşteriler:</div>`+vadesi.map(x=>`<div class="exrow" onclick="cariKart(${x.id})" style="cursor:pointer"><div class="exl"><b>${esc(x.ad)}</b><small>${x.gun} gündür ödemedi</small></div><div class="exb neg">${TL(x.bakiye)}</div></div>`).join('');
   }else h+=`<div class="mini">Açık müşteri alacağı yok 👍</div>`;
