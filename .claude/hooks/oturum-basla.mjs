@@ -25,6 +25,11 @@ export function ozet() {
   if (iz) { const [geri, ileri] = iz.split(/\s+/).map(Number); s.push(`Uzak dala göre (son fetch'e göre): ${ileri} commit ileride, ${geri} geride`); }
   s.push(`Çalışma alanı: ${kirli === null ? '?' : kirli ? kirli.split('\n').length + ' değişmiş / izlenmeyen dosya' : 'temiz'}`);
   if (!DURUM) uyari.push('docs/DURUM.md yok — oturum durumu bilinmiyor');
+  else if (durumDal === 'main' && dal !== 'main') {
+    /* Tek dal düzeni: oturum dalı main'den açılır; main'in gerisindeyse ESKİ kodla çalışılıyor demektir (son fetch'e göre). */
+    const geri = git('rev-list', '--count', 'HEAD..origin/main');
+    if (geri && Number(geri) > 0) uyari.push(`ŞU ANKİ DAL (${dal || '?'}) main'in ${geri} commit GERİSİNDE — eski kodla çalışıyorsun. Önce main'i al (git fetch origin main && git merge origin/main), sonra işe başla.`);
+  }
   else if (durumDal && dal !== durumDal) uyari.push(`ŞU ANKİ DAL (${dal || '?'}) docs/DURUM.md'deki çalışma dalı DEĞİL (${durumDal}). Dalı kendiliğinden değiştirme; görevin hangi dalda yapılacağını kullanıcıya sor / görev talimatına bak.`);
   s.push(`Sürüm: APP_SURUM ${APP || '?'} · CACHE ${CACHE || '?'}${durumSurum ? ' · DURUM.md ' + durumSurum : ''}`);
   if (!APP || !CACHE || no(APP) !== no(CACHE)) uyari.push('APP_SURUM ve CACHE numarası aynı değil');

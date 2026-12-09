@@ -11,7 +11,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Oturum başı: `.claude/hooks/oturum-basla.mjs` dalı, sürümü ve test bağımlılığını bildirir; `docs/DURUM.md` kısa not dosyasıdır.
 
 ## Kendiliğinden yapma (kullanıcı açıkça isterse yapılır)
-- Canlı yayın: yayın dalı `claude/textile-wholesale-app-4zqrky`, `main`; PR açma / birleştirme (Git güvenlik hook'u da engeller).
+- Canlı yayın: `main`'e push / PR açma / birleştirme (Git güvenlik hook'u da engeller).
 - Canlı Firestore verisine yazma / silme / toplu güncelleme / geri yükleme; `enAzSurum` değişikliği.
 - `firestore.v2.rules` / `storage.rules` / `functions` yayınlama: kullanıcı Console ya da Cloud Shell'den yapar. Değişikliği hazırla, hangi dosyanın
   hangi projeye yükleneceğini söyle (v209'dan beri tek Firestore kural dosyası `firestore.v2.rules`; eski `firestore.rules` silindi).
@@ -22,7 +22,14 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   `sw.js` önbellek/çevrimdışı, `qrcode.js` yerel kütüphane, `js/*.mjs` modüller, Firebase SDK CDN'den.
 - Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.v2.rules` / `storage.rules` (+ `functions/`).
 - `yazici-agent/`, `wa-agent/` (Node.js, Windows): buluttaki `yazdirma` ve `wa_kuyruk` kuyruklarını dinler. `sessiz-yazici/`: sessiz baskı betiği.
-- Yayın: GitHub Pages (yayın dalı). Çalışma dalına push yalnız GitHub testlerini çalıştırır.
+- Yayın: GitHub Pages, `main` dalından. Çalışma dalına push yalnız GitHub testlerini çalıştırır.
+
+## Dal düzeni (09.12.2026'dan beri TEK DAL)
+- `main` = canlı uygulama = depo varsayılan dalı. Tek gerçek kaynak budur; başka uzun ömürlü dal yok.
+- Her oturum kendi `claude/...` dalını `main`'in güncel hâlinden açar; iş bitince kullanıcı onayıyla `main`'e PR (kullanıcı birleştirir).
+- Oturum başında `git fetch origin main` yap; çalışma dalın `main`'in gerisindeyse önce güncelle. `index.html`'deki `APP_SURUM`
+  numarası `main`'dekinden küçükse ESKİ koddasın: hiçbir şey yazma / yayınlama, kullanıcıya söyle.
+- Neden: 08.12.2026'da bir oturum 4,5 ay eski `main` üzerinde çalıştı ve ona göre yazılan Firestore kuralları canlı Bulut 2'yi kesti.
 
 ## Veri modeli
 - Tüm veri tek `db` nesnesi → localStorage (`KEY`) + IndexedDB yedeği. `save()` ile yazılır.

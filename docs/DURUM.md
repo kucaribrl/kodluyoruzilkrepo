@@ -1,7 +1,7 @@
 # DURUM — kısa not (en fazla 40 satır)
 Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .claude/hooks/oturum-basla.mjs`). Bu dosya yalnız önemli bir şey değişince güncellenir.
 
-- Çalışma dalı: `claude/busy-einstein-wxx9a9` (yayın dalı `claude/textile-wholesale-app-4zqrky` ve `main`e kendiliğinden dokunulmaz)
+- Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız kullanıcı onayıyla.
 - Çalışma düzeni: kullanıcı görevleri sohbette doğrudan verir; değişiklik → ilgili testler → kısa sonuç (CLAUDE.md "Çalışma düzeni").
 - Staging işlemleri KAPALI (staging verisi ve kuralları v202 testi öncesindeki hâlinde; değiştirilmedi).
 
@@ -27,7 +27,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 
 ## Bekleyen
 - CANLI = v209 (08.12.2026, kucaribrl/kodluyoruzilkrepo#7 — v208 dahil; v207 = #6, v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
-- Canlı Firestore kuralı: `firestore.v2.rules` (08.12.2026 v209 hâli: `veri/*` yolları yok; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
+- Canlı Firestore kuralı: YALNIZ `firestore.v2.rules` (08.12 eski kısa kural yanlışlıkla yayınlandı, 09.12 geri alındı; v209 hâli: `veri/*` yolları yok; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
