@@ -1,27 +1,50 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v5';
+const CACHE = 'iqbasics-v209';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
   './',
   './index.html',
+  './qrcode.js',
   './manifest.webmanifest',
+  './favicon-32.png',
   './icon-192.png',
   './icon-512.png',
   './icon-maskable.png',
   './apple-touch-icon.png',
   'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js',
-  'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js'
+  'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js',
+  'https://www.gstatic.com/firebasejs/10.12.0/firebase-storage-compat.js'
 ];
+
+/* KRİTİK dosyalar: önbelleğe alınamazsa kurulum BAŞARISIZ olur (yeni sürüm hazır sayılmaz, eski sürüm çalışmaya devam eder).
+   Renk motoru index.html ile aynı sürümde olmalı; HTTP önbelleği atlanır (eski motor yeni önbelleğe girmesin). */
+const KRITIK = ['./js/renk-cozumleme.mjs'];
+/* İSTEĞE BAĞLI dosyalar: HTTP önbelleği atlanır (eski sürüm karışmasın) ama önbelleğe alınamazsa kurulum BOZULMAZ —
+   yalnız o özellik çevrimdışı kullanılamaz. Defter izleme motoru (Defter Kontrolü → Tanılama) yalnız elle açılır. Gün sonu geçmişi motoru (v202)
+   yalnız sunucuya yazarken gerekir; çevrimdışı bugünkü işlem motorsuz taslak olarak saklanır. */
+const ISTEGE_BAGLI = ['./js/defter-izleme.mjs', './js/gunsonu-gecmis.mjs', './js/bulut2/cekirdek.mjs', './js/bulut2/motor.mjs', './js/bulut2/firestore-adaptor.mjs'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) =>
-      // tek tek ekle: biri düşse bile kurulum bozulmasın
-      Promise.all(SHELL.map((u) => c.add(u).catch(() => null)))
-    ).then(() => self.skipWaiting())
+      Promise.all([
+        // tek tek ekle: biri düşse bile kurulum bozulmasın
+        ...SHELL.map((u) => c.add(u).catch(() => null)),
+        // kritik: hata yutulmaz
+        ...KRITIK.map((u) => c.add(new Request(u, { cache: 'reload' }))),
+        // isteğe bağlı: hata yutulur
+        ...ISTEGE_BAGLI.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => null))
+      ])
+    )
   );
+});
+
+/* Yeni sürüm hazır olunca sayfa kullanıcıya sorar; onaylayınca bu mesajla devreye alınır
+   (satış ortasında kendiliğinden yenileme olmasın) */
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
@@ -48,9 +71,8 @@ self.addEventListener('fetch', (e) => {
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req.url, { cache: 'no-store' }).then((res) => {
-        // Yalnız uygulama sayfasının BAŞARILI yanıtını sakla (404/500 sayfası offline uygulamanın yerine geçmesin)
-        const p = new URL(req.url).pathname;
-        if (res.ok && res.type === 'basic' && (p.endsWith('/') || p.endsWith('/index.html'))) {
+        // yalnız başarılı ve gerçekten ana sayfa olan yanıtı sakla (404/başka yol kabuğu bozmasın)
+        if (res.ok && (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'))) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
         }
@@ -63,11 +85,11 @@ self.addEventListener('fetch', (e) => {
   // Diğer statik dosyalar (ikon, CDN scriptleri) → önce önbellek, yoksa ağdan çek + sakla
   e.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res && res.status === 200 && (url.origin === location.origin || /gstatic\.com/.test(url.host))) {
+      if (res && res.status === 200 && (url.origin === location.origin || /gstatic\.com/.test(url.host) || /jsdelivr\.net/.test(url.host))) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
       }
       return res;
-    }).catch(() => hit || Response.error()))
+    }).catch(() => Response.error()))
   );
 });

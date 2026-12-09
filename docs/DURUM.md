@@ -1,0 +1,40 @@
+# DURUM — kısa not (en fazla 40 satır)
+Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .claude/hooks/oturum-basla.mjs`). Bu dosya yalnız önemli bir şey değişince güncellenir.
+
+- Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız kullanıcı onayıyla.
+- Çalışma düzeni: kullanıcı görevleri sohbette doğrudan verir; değişiklik → ilgili testler → kısa sonuç (CLAUDE.md "Çalışma düzeni").
+- Staging işlemleri KAPALI (staging verisi ve kuralları v202 testi öncesindeki hâlinde; değiştirilmedi).
+
+## Test durumu
+- Tam takım: yalnız test 29 BİLİNÇLİ KIRMIZI (kesin imza; test 31 T40 doğrular). Başka FAIL = gerçek hata.
+- Yerel: `node test/calistir.mjs` (paralel, ~5 dk) · seçili: `node test/calistir.mjs 68 70` · sıralı: `--sira`.
+- GitHub CI: her dal push'unda aynı çalıştırıcı `--ci` ile, paralel (3 kol), ~5 dk.
+
+## Tamamlanan (son görevler)
+- v200/v201: gün sonunda kullanılan kur + para birimi başına zaman, kur değerine bağlı damga (`kurDamgaUSD/EUR`).
+- v202: gerekçeli gün sonu değişikliği + yalnız eklenebilir geçmiş (`js/gunsonu-gecmis.mjs`; Firestore `isletme/{iid}/gunSonuGuncel` + `gunSonuGecmis`,
+  kurallar `firestore.v2.rules` v202 bloğu). Yerel tam takım + emülatör (gerçek kurallar) + GitHub CI başarılı.
+- v203: canlı adreste bulut açık değilken işlem yapılamaz (kilit ekranı, bütün roller; tek giriş, cihazda hatırlanır; test 71).
+- v204: Cloudinary kaldırıldı; fotoğraflar yalnız Firebase Storage (giriş yoksa cihaz); eski linkler Ayarlar'dan taşınır (test 14).
+- v205/v206: açılış veri kurtarma — iki yerel kopya çatışınca kilit/ekran YOK: kopyalar IndexedDB arşivine, sonra kayıt kayıt birleşim
+  (`_kBirlestir`; yeni `_m` kazanır, bakiye/stok toplanmaz). Okunamayan veri arşivlenir, buluttan gelir. Kilit yalnız teknik engelde. Test 33 K21–K23i.
+- Bulut 2 yayını (07.12.2026): kullanıcı Cloud Shell'den `firestore.v2.rules` + dizinler + 5 işlev (europe-west1; veritabanı eur3) yayınladı; bulutta `veri/*` yoktu.
+- v208: eski 8 belgeli senkron uygulamadan kaldırıldı (v207 boyut ekranı ve test 72 dahil); giriş yapan yönetici / onaylı personel doğrudan
+  Bulut 2'ye bağlanır, ilk bağlantıda kimliksiz / aynı kimlikli kayıt varsa yüklemez (71 K7b). Personel çıkışı önce kuyruğu boşaltır. Silinen testler: 34, 35, 72,
+  emülatör 39d, 40k; 40l / 40m yerel veriyle ilk yüklemeye çevrildi. Tam takım + emülatör 40e–40p geçti.
+- v209: eski birleştirme kodu (`canliDomenUygula`, `_recMerge`, `KUMULATIF`, boş `canliYazHemen`) çıktı; eski `db._sb` açılışta atılır;
+  `firestore.rules` silindi, `firestore.v2.rules`'tan `veri/*` yolları, `functions` mutabakatından eski yol denetimi çıktı. Yedekten geri dönüş değişmedi.
+
+## Bekleyen
+- CANLI = v209 (08.12.2026, kucaribrl/kodluyoruzilkrepo#7 — v208 dahil; v207 = #6, v206 = #5, v205 = #4, v204 = #3, v203 = #2, v202 = #1). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- Canlı Firestore kuralı: YALNIZ `firestore.v2.rules` (08.12 eski kısa kural yanlışlıkla yayınlandı, 09.12 geri alındı; v209 hâli: `veri/*` yolları yok; kullanıcı Cloud Shell'den yayınladı, önceki sürüm Console geçmişinde).
+- Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
+  ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
+  `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
+- `enAzSurum` (staging'de 193) ve Console bayrakları (`sunucuZorunlu`, `muhasebeModeli`): kararı kullanıcıda; değiştirilmedi.
+- İşlevler: 08.12.2026 `mutabakat` v209 hâliyle güncellendi (eski yol denetimi yok); diğer 4 işlev 07.12.2026 hâlinde.
+
+## Ortam notları
+- Emülatör testleri (CI dışı): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs` (araçlar depo dışında).
+- Staging betikleri `test/staging/` duruyor ama kullanılmıyor; hesaplar `staging/test-hesaplari.local.md` (git'e girmez). Parola / anahtar hiçbir belgeye yazılmaz.
+- `node_modules/playwright` yoksa başlangıç betiği bildirir.

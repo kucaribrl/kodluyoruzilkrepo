@@ -1,0 +1,39 @@
+name: Testler
+on:
+  push:
+    branches: ['**']
+  pull_request:
+# En az yetki: iş akışı yalnız depoyu okur (checkout). Yayın / deploy / yazma adımı YOK.
+permissions:
+  contents: read
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Playwright kur
+        run: |
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Sürüm / önbellek tutarlılığı
+        run: |
+          A=$(grep -o "APP_SURUM = '[^']*'" index.html | grep -o "[0-9]*'$" | tr -d "'")
+          B=$(grep -o "CACHE = 'iqbasics-v[0-9]*'" sw.js | grep -o "[0-9]*")
+          echo "APP_SURUM son numara=$A  sw CACHE=$B"
+          test "$A" = "$B"
+      - name: Satır sonu (bat/vbs/ps1 CRLF)
+        run: |
+          git ls-files --eol '*.bat' '*.vbs' '*.ps1' | awk '$1!="i/crlf"{print "LF kalmış:",$0; bad=1} END{exit bad}'
+      # Testler test/calistir.mjs ile PARALEL çalışır (kol sayısı makine kapasitesine göre, en fazla 3); değerlendirme kurallarının TEK kaynağı
+      # çalıştırıcıdır (yerelde de aynı kod). Bütün testler SONUNA KADAR çalışır; değerlendirme en sonda yapılır (bir testin kırılması sonrakileri gizlemez).
+      # Bir test yalnız şu durumda geçer: çıkış kodu 0, son satır tanınan özet biçimi, 0 başarısızlık, en az 1 başarılı, hiç "FAIL" satırı yok.
+      # BİLİNÇLİ KIRMIZI test 29 yalnız KESİN imzayla kabul edilir (çıkış 1, "37 PASS, 9 FAIL", 37 PASS satırı, T6 T7 T8 T9 T10 T11 T15 T30 T38)
+      # VE test 31 başarılı + "PASS T40" satırı. Eksik test, zaman aşımı, beklenmeyen çıkış kodu, sinyal ya da çalıştırıcı hatası → kırmızı.
+      # --ci: önceki sonuçların yeniden kullanımı YASAK (her test gerçekten çalışır; kayıtlar her koşuda yeni geçici klasörde). Yeniden deneme YOK.
+      - name: Uçtan uca testler
+        shell: bash
+        run: node test/calistir.mjs --ci

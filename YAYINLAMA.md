@@ -4,11 +4,12 @@ Bu uygulama tek dosyalık bir web uygulamasıdır (`index.html`). Bulut olmadan 
 kendi cihazında tam çalışır. Aşağıdakiler, **müşteri / çalışan / fasonun kendi
 telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır.
 
-> Güvenlik ilkesi: **Canlı senkron kapalıyken** cari / çek / kasa verilerin
-> yalnız kendi cihazında kalır. **Canlı senkron açıksa** bu veriler
-> `isletme/iqbasics/veri/*` altında buluta gider ve yalnız **onaylı** personel,
-> rolünün izin verdiği kadarını görür (Firestore kuralları sunucuda zorlar).
-> Müşteri ve fason yalnız **kendi** verisini görür.
+> Güvenlik ilkesi: Katalog-yayın yolunda cari/çek/kasa buluta gitmez. Ancak
+> **Canlı Senkron açıkken** stok/cari/kasa/çek/satış/üretim verileri de
+> `isletme/iqbasics/veri/*` altına yazılır ve YALNIZ **onaylı + rol yetkili**
+> personel hesapları erişebilir (Firestore kuralları sunucu tarafında zorlar;
+> kurallar dosyasındaki onay şartını yayınlamayı unutma). Müşteriler yalnız
+> katalog, kendi siparişleri ve kendi bakiye/geçmişini görür.
 
 ---
 
@@ -33,7 +34,8 @@ telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır
 - **Firestore → Rules** → bu depodaki **`firestore.rules`** içeriğini yapıştır → **Publish**
 
 ### 3) Proje anahtarı
-- Zaten `index.html` içindeki `FB_CONFIG` dolu (iq-basics). Başka projede kullanacaksan
+- v193: bağlantı bilgileri `index.html` başındaki `FB_ORTAMLAR` içinde (canlı `iq-basics` + staging). Canlı adres her zaman canlı projeyi kullanır;
+  staging (test) ortamı için `docs/STAGING.md`. Zaten `FB_ORTAMLAR.canli` dolu (iq-basics). Başka projede kullanacaksan
   ⚙️ **Project settings → Your apps → Web** bilgileriyle değiştir. (Bu bilgiler gizli değildir.)
 
 ### 4) Kendini yönetici yap (tek seferlik)
@@ -79,10 +81,8 @@ telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır
 
 ## Sık sorulanlar
 - **Ücret?** Firebase Spark (ücretsiz) + GitHub Pages = 0₺.
-- **Kayıt olan admin olur mu?** Hayır. Kayıtta seçilen rol (müşteri, çalışan, fason, ortak,
-  mağaza, depocu, fason takipçi) yalnız bir **istektir**: hesap onaysız (`onay:false`) başlar
-  ve sen onaylayana kadar **hiçbir veriye erişemez**. "🚫 Erişimi Kapat" erişimi anında keser.
-  Admin yalnız Firestore'dan elle atanır (sadece sen).
-- **Kurallar güncellendi mi?** `firestore.rules` her değiştiğinde Firebase Console →
-  Firestore → Rules'a yapıştırıp **Publish** etmen gerekir; yoksa eski kurallar geçerli kalır.
+- **Kayıt olan admin olur mu?** Hayır. Kayıtta rol yalnız müşteri/fason olabilir (personel
+  isteği `istenenRol` olarak bekler), onaysız başlar. Yönetici: `firestore.rules` içindeki
+  sahip e-postası otomatik yöneticidir; uygulamada Senkron Teşhis → "Bu Hesabı Yönetici Yap"
+  ile `kullanicilar` belgen de admin olarak yazılır. Diğer rolleri onay ekranından sen verirsin.
 - **Müşteri başka müşteriyi görür mü?** Hayır — Firestore kuralları kendi verisine hapseder.
