@@ -58,12 +58,24 @@ service cloud.firestore {
     // (functions: portalSiparisAl, musteriYansit — yönetici SDK'sı kuralları atlar) yazar; yönetici cihazı yazamaz → çift yayın olmaz.
     function portalSunucu() { return exists(/databases/$(database)/documents/isletme/iqbasics)
       && get(/databases/$(database)/documents/isletme/iqbasics).data.get('portalSunucu', false) == true; }
+    // v218: sipariş yalnız ONAYLI hesaptan (yönetici onayı beklemedeki / erişimi kapatılan hesap yazamaz) ve şema + boyut sınırıyla
+    //       (bilinen alanlar, en çok 200 kalem, tutar 0 ile 1 milyar arası, durum 'yeni', metinler kısa) — uygulamanın gönderdiği biçim
+    function siparisGecerli(d) {
+      return d.uid == request.auth.uid
+        && d.keys().hasOnly(['id','tip','mus','mid','tarih','kalemler','tutar','not','tel','adres','sehir','kupon','calisan',
+                             'uid','magaza','durum','olusturma','istekUid','istekUrun'])
+        && d.tutar is number && d.tutar >= 0 && d.tutar < 1000000000
+        && d.kalemler is list && d.kalemler.size() <= 200
+        && d.get('durum', 'yeni') == 'yeni'
+        && (!('mus' in d) || (d.mus is string && d.mus.size() <= 120))
+        && (!('not' in d) || (d.not is string && d.not.size() <= 1000))
+        && (!('tel' in d) || (d.tel is string && d.tel.size() <= 40))
+        && (!('adres' in d) || (d.adres is string && d.adres.size() <= 500))
+        && (!('sehir' in d) || (d.sehir is string && d.sehir.size() <= 80))
+        && (!('istekUrun' in d) || (d.istekUrun is string && d.istekUrun.size() <= 200));
+    }
     match /siparisler/{id} {
-      // alan tipleri: tutar sayı, kalemler liste, mus metin (istemci belgeyi serbest yazar → en azından tip kapısı)
-      allow create: if girisli() && request.resource.data.uid == request.auth.uid
-        && request.resource.data.tutar is number
-        && request.resource.data.kalemler is list
-        && (!('mus' in request.resource.data) || request.resource.data.mus is string);
+      allow create: if girisli() && (onayliMi() || adminMi()) && siparisGecerli(request.resource.data);
       allow read:   if girisli() && (resource.data.uid == request.auth.uid || adminMi());
       allow update, delete: if adminMi() && !portalSunucu();
     }

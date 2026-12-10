@@ -4,7 +4,7 @@
 // onay carisiz siparişi engellemiyor — telefona, sonra ada bakıp yoksa YENİ cari açıyordu → yanlış cariye satış; onaysız bir hesap başka müşterinin
 // telefonu / adıyla sipariş verip onu o cariye düşürebiliyordu. Katalog stoğu yayını yapan cihazın AKTİF lokasyonuydu (Merkez 0, depo 15 → "tükendi").
 // P0 katalog = şirket toplamı (hangi lokasyondan yayınlanırsa yayınlansın; renksiz ürün dahil) · P1 onaylı müşterinin siparişi, eşleme henüz yokken
-// onaylanınca hesabın KENDİ carisine bağlanır (yeni cari açılmaz) · P2 onaysız hesap başka müşterinin telefonu + adıyla sipariş verir → onay ENGELLENİR,
+// onaylanınca hesabın KENDİ carisine bağlanır (yeni cari açılmaz) · P2 onaysız hesap başka müşterinin telefonu + adıyla sipariş veremez (v218 kural; eskiden onayda engellenirdi),
 // satış / cari / bakiye değişmez · P3 cariye bağlı olmayan onaylı hesap → engellenir · P4 hesap sonradan bağlanınca eşleme yeniden denenir ve onay geçer ·
 // P5 kendi kaydına başkasının cariId'sini yazan onaysız hesap → bağlanmaz, engellenir · P6 onaylı çalışanın müşteri adına siparişi eski yoldan geçer ·
 // P0 pasif lokasyonun stoğu katalogda sayılmaz.
@@ -221,7 +221,8 @@ const MA = null;
   const yaz = await siparisYaz(M, 'Sentetik Müşteri A', '5550000001', 1); const bp = await bekleBP(H2.uid); const o0 = await ozetA(A);
   await A.p.evaluate(() => { window.__t = []; }); await A.p.evaluate((id) => portalOnay(id), bp && bp.id); await bekle(1500); await onaylaA(); await sakin(A);
   const o1 = await ozetA(A), t = await toastlar(A);
-  T('P2 onaysız hesabın siparişi (başka müşterinin telefonu + adı) yöneticiye düştü ama onay ENGELLENDİ ("ONAYLANMAMIŞ"); satış, cari sayısı, 9001 bakiyesi aynı', yaz === true && !!bp && /onaylanamaz/.test(t) && /ONAYLANMAMIŞ/.test(t) && JSON.stringify(o1) === JSON.stringify(o0), { yaz, bp, o0, o1, t });
+  /* v218: kural onaysız hesabın siparişini hiç yazdırmaz (eskiden yöneticiye düşüp onayda engelleniyordu) */
+  T('P2 onaysız hesap (başka müşterinin telefonu + adıyla) sipariş YAZAMADI (kural); yöneticiye düşmedi; satış, cari sayısı, 9001 bakiyesi aynı', yaz === false && !bp && JSON.stringify(o1) === JSON.stringify(o0), { yaz, bp, o0, o1, t });
   await kapat(M); }
 
 // P3 / P4 — onaylı ama cariye bağlı olmayan hesap → engellenir; sonra bağlanınca eşleme yeniden denenir, onay geçer
@@ -240,11 +241,11 @@ const MA = null;
 
 // P5 — hesap KENDİ kaydına başkasının cariId'sini (9001) yazar (kurallar yeni hesaba izin verir), onaysız → arka plan eşlemesi bağlamaz, onay engellenir
 { const H5 = await hesap('05559990005', { rol: 'musteri', istenenRol: 'musteri', onay: false, cariId: 9001, ad: 'Kurban cari' }); const M = await girisSayfasi(H5.e);
-  await siparisYaz(M, 'Herhangi', '05559990005', 1); const bp = await bekleBP(H5.uid); await A.p.evaluate(() => { go('portal'); }); await bekle(2500);
+  const yaz5 = await siparisYaz(M, 'Herhangi', '05559990005', 1); const bp = await bekleBP(H5.uid); await A.p.evaluate(() => { go('portal'); }); await bekle(2500);
   const mid = await A.p.evaluate((id) => (db.bekleyenPortal.find(x => x.id === id) || {}).mid, bp && bp.id); const o0 = await ozetA(A);
   await A.p.evaluate(() => { window.__t = []; }); await A.p.evaluate((id) => portalOnay(id), bp && bp.id); await bekle(1500); await onaylaA(); await sakin(A);
   const o1 = await ozetA(A), t = await toastlar(A);
-  T('P5 kendi kaydına başkasının carisini (9001) yazan ONAYSIZ hesap: arka plan eşlemesi bağlamadı (mid 0), onay ENGELLENDİ; hiçbir kayıt değişmedi', !!bp && !mid && /ONAYLANMAMIŞ/.test(t) && JSON.stringify(o1) === JSON.stringify(o0), { bp, mid, o0, o1, t });
+  T('P5 kendi kaydına başkasının carisini (9001) yazan ONAYSIZ hesap sipariş YAZAMADI (v218 kural); eşleme / onay yok; hiçbir kayıt değişmedi', yaz5 === false && !bp && !mid && JSON.stringify(o1) === JSON.stringify(o0), { yaz5, bp, mid, o0, o1, t });
   await kapat(M); }
 
 // P6 — onaylı ÇALIŞAN hesabı müşteri (B) adına sipariş girer → eski yol: müşteri telefon / ad ile seçilir, onay geçer
