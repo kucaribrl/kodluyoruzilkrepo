@@ -82,7 +82,7 @@ const y13 = await ev(() => { const h = { id: 2, ad: 'Düğme', kat: 'Aksesuar', 
 T('Y13: renkli malzemeye renksiz giriş "—" rengine; renk toplamı = h.stok', y13.renkler.some(r => r.ad === '—' && r.stok === 500) && Math.abs(y13.stok - 400) < 0.01 && y13.renkler.find(r => r.ad === 'Siyah').stok === -100, y13);
 
 // ---- Y11: yedeğe dönüş kalıcı (db._t yenilenir) ----
-await ev(() => { autoYedek('test'); db._t = 1; otoYedekGeri(0); }); await evet();
+await ev(() => { autoYedek('test'); db._t = 1; otoYedekGeri(0); const p = $('kk-pin'), t = $('kk-txt'); if (p) p.value = db.pin; if (t) t.value = 'SİL'; kritikOnayla(); }); await wait(250);   /* v213: yedekten dönüş kritik onaylı */
 T('Y11: yedek geri yüklenince _t güncel (IDB kopyası ezmez)', await ev(() => Date.now() - (+db._t || 0) < 10000));
 
 // ---- ekran turu ----

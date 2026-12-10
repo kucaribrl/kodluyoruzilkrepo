@@ -1175,7 +1175,7 @@ async function bulutYoneticiYap(){
     if(/permission/i.test(''+c))toast('⛔ İzin yok: bu e-posta işletme sahibi listesinde değil.');
     else toast('Olmadı: '+c);}
 }
-// 🛡️ Otomatik yerel yedek (riskli işlemlerden önce + günlük) — son 10 tutulur
+// 🛡️ Otomatik yerel yedek (riskli işlemlerden önce + günlük) — son 5 tutulur
 // Yedeklerde fotoğraflar AYIKLANIR (kota 10 kat şişmesin) — geri yüklemede fotoğraflar gelmez, veriler tam gelir
 function _yedekVerisi(){try{const c=JSON.parse(JSON.stringify(db));
   (c.urunler||[]).forEach(u=>{u.foto='';if(u.galeri)u.galeri=[];(u.renkler||[]).forEach(r=>{if(r&&typeof r==='object')r.foto=''});});
@@ -1193,9 +1193,28 @@ function autoYedek(etiket){try{const y=JSON.parse(localStorage.getItem('iq_yedek
   for(;;){try{localStorage.setItem('iq_yedekler',JSON.stringify(y));break}catch(e){if(y.length<=1){console.warn('autoYedek: yer yok, yedek alınamadı');break}y.pop();}}
   }catch(e){}}
 function otoYedekListe(){const y=JSON.parse(localStorage.getItem('iq_yedekler')||'[]');
-  open_('🕑 Otomatik Yedekler',(y.length?y.map((b,i)=>`<div class="card" style="padding:11px 13px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><b>${tstr(b.t)}</b><div class="mini">${esc(b.etiket||'')} · ${esc(b.ozet||'')}</div></div><button class="btn ghost sm" style="width:auto;margin:0;padding:8px 12px;flex:0 0 auto" onclick="otoYedekGeri(${i})">↩︎ Geri yükle</button></div></div>`).join(''):'<div class="mini">Henüz yedek yok. Riskli işlemlerden önce ve günde bir otomatik alınır.</div>')+'<div class="mini" style="margin-top:8px">Yedekler bu cihazda saklanır (son 10). Cihaz değişimi için "Yedek Al (indir)" ile dosya da al.</div>');}
-function otoYedekGeri(i){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2b.4 kurtarma kilidi */const y=JSON.parse(localStorage.getItem('iq_yedekler')||'[]');const b=y[i];if(!b)return;
-  askConfirm('Bu yedeğe dönülsün mü? Şu anki veri bununla değişir.',()=>{try{JSON.parse(b.veri);localStorage.setItem(KEY,b.veri);db=load();try{_mSnapInit()}catch(e){}db._t=Date.now();try{save()}catch(e){}closeM();go('panel');toast('↩︎ Yedek geri yüklendi ✓');}catch(e){toast('Yedek okunamadı')}});}
+  open_('🕑 Otomatik Yedekler',(y.length?y.map((b,i)=>`<div class="card" style="padding:11px 13px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><b>${tstr(b.t)}</b><div class="mini">${esc(b.etiket||'')} · ${esc(b.ozet||'')}</div></div>${bulut2Aktif()?'':`<button class="btn ghost sm" style="width:auto;margin:0;padding:8px 12px;flex:0 0 auto" onclick="otoYedekGeri(${i})">↩︎ Geri yükle</button>`}</div></div>`).join(''):'<div class="mini">Henüz yedek yok. Riskli işlemlerden önce ve günde bir otomatik alınır.</div>')+'<div class="mini" style="margin-top:8px">Yedekler bu cihazda saklanır (son 5, fotoğrafsız). Cihaz değişimi için "Yedek Al (indir)" ile dosya da al.'+(bulut2Aktif()?'<br>☁️ Bulut açıkken geri yükleme kapalı — veriler bulutta, bütün cihazlar oradan çalışıyor.':'')+'</div>');}
+function otoYedekGeri(i){if(_yedekDonusEngel())return;const y=JSON.parse(localStorage.getItem('iq_yedekler')||'[]');const b=y[i];if(!b)return;
+  let d=null;try{d=JSON.parse(b.veri);}catch(e){}if(!d||typeof d!=='object'||!Array.isArray(d.urunler))return toast('Yedek okunamadı');
+  _yedekUygula(d,'Otomatik yedek · '+tstr(b.t)+' · '+(b.etiket||''),true);}
+/* v213 YEDEKTEN DÖNÜŞ — dosya ve otomatik yedek için ortak yol.
+   • Bulut açıkken (Bulut 2) KAPALI: buluttaki veri asıl kaynaktır; dönüş, yedekten sonra girilen satış / tahsilat / stok / kasa hareketlerini
+     buluttan ve BÜTÜN cihazlardan geri alırdı (motor yedek ile bulut arasındaki farkı işlem olarak gönderir).
+   • Yalnız yönetici; kritik onay (PIN ya da "SİL"); önce mevcut veri otomatik yedeklenir; yedekte eksik liste / ayar varsa tamamlanır. */
+function _yedekDonusEngel(){if(_kurtarma.durum!=='tamam'){_kUyar();return true;} /* R2.2b.4 kurtarma kilidi */
+  if(!adminMi()){toast('Yetkiniz yok — yedekten dönüşü yönetici yapar');return true;}
+  if(bulut2Aktif()){open_('☁️ Bulut açıkken yedekten dönülemez',`<div class="mini" style="line-height:1.6">Verilerin bulutta duruyor ve bütün cihazlar oradan çalışıyor. Bir yedeğe dönmek, yedekten <b>sonra</b> girilen satışları, tahsilatları, stok ve kasa hareketlerini <b>buluttan ve bütün cihazlardan</b> geri alırdı.<br><br>Yanlış girilmiş bir kaydı kendi ekranından iptal et. Toplu bir sorun varsa veriler buluttaki işlem defterinden kayıpsız düzeltilebilir — destek al.<br><br>Yedek <b>almak</b> (dosya indirmek) her zaman açık.</div><button class="btn ghost" style="margin-top:12px" onclick="closeM()">Tamam</button>`);return true;}
+  return false;}
+function _yedekTamamla(d){const s=seed();Object.keys(s).forEach(k=>{if(k==='ornek')return;if(Array.isArray(s[k])){if(!Array.isArray(d[k]))d[k]=[];}else if(d[k]===undefined)d[k]=JSON.parse(JSON.stringify(s[k]));});
+  MERGE_LISTELER.forEach(L=>{if(!Array.isArray(d[L]))d[L]=[];});return d;}
+function _yedekUygula(d,kaynak,fotosuz){const say=L=>(Array.isArray(d[L])?d[L].length:0);
+  askKritik('Bu yedeğe dönülsün mü? Şu anki veriler bununla DEĞİŞİR.\n\n📂 '+kaynak+'\n'+say('urunler')+' ürün · '+say('satislar')+' satış · '+say('cariler')+' cari · '+say('cekler')+' çek · '+say('hareketler')+' kasa hareketi'
+    +(d._t?'\nYedek zamanı: '+new Date(d._t).toLocaleString('tr-TR'):'')+(fotosuz?'\n\n📷 Otomatik yedekler fotoğrafsızdır: ürün / cari / çek fotoğrafları boş gelir.':'')
+    +'\n\n🛡️ Şu anki verilerin önce otomatik yedeklenir (Otomatik Yedekler’den geri dönebilirsin).',()=>{
+    if(_yedekDonusEngel())return; /* onay beklerken durum değişmiş olabilir */
+    autoYedek('Yedekten dönüş öncesi');_yedekTamamla(d);
+    try{localStorage.setItem(KEY,JSON.stringify(d));}catch(e){closeM();return toast('⛔ Depolama dolu — yedek yüklenemedi, veriler DEĞİŞMEDİ',5000);}
+    db=load();try{_mSnapInit()}catch(e){}db._t=Date.now();try{save()}catch(e){}closeM();go('panel');toast('↩︎ Yedek geri yüklendi ✓');},'Yedeğe Dön','Yedekten Dönüş');}
 // 👤 Personel girişi: depocu/mağaza/ortak kendi hesabıyla girer → rolüne göre canlı veriye bağlanır
 function personelGiris(){
   if(!bulutVar())return toast('Bulut ayarlı değil'); if(!bulutBaslat())return toast('Bulut başlatılamadı');
@@ -1270,7 +1289,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-212'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-213'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -11098,11 +11117,11 @@ function rAyarlar(){
    if(kisitli&&!db.personelMod)guv+=`<div class="row" onclick="yoneticiDon()"><div class="av" style="background:var(--ind)">🔓</div><div class="mid"><div class="t">Yönetici (Patron) moduna dön</div><div class="s">${db.pin?'PIN gerekir':'güvenlik için PIN koymanı öneririm'}</div></div><span style="color:var(--sub)">›</span></div>`;
    if(guv)html+=`<div class="sec">Güvenlik</div><div class="card">${guv}</div>`;}
   if(!kisitli)html+=`<div class="sec">Veri Güvenliği</div><div class="card">
-    <div class="row" onclick="otoYedekListe()"><div class="av" style="background:var(--good)">🕑</div><div class="mid"><div class="t">Otomatik Yedekler</div><div class="s">riskli işlemlerden önce alınır · geri yükle</div></div><span style="color:var(--sub)">›</span></div>
+    <div class="row" onclick="otoYedekListe()"><div class="av" style="background:var(--good)">🕑</div><div class="mid"><div class="t">Otomatik Yedekler</div><div class="s">riskli işlemlerden önce alınır${bulut2Aktif()?'':' · geri yükle'}</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="renkKimlikDenetimEkrani()"><div class="av" style="background:var(--ind2)">🔎</div><div class="mid"><div class="t">Renk Kimliği Denetimi</div><div class="s">salt okunur geçiş raporu · hiçbir şeyi değiştirmez</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="renkGecisHazirlikEkrani()"><div class="av" style="background:var(--ind2)">🧭</div><div class="mid"><div class="t">Renk Geçiş Hazırlığı</div><div class="s">eski renkler: aday / elle mutabakat / engelli · kimlik atamaz</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="yedekAl()"><div class="av g">💾</div><div class="mid"><div class="t">Yedek Al (indir)</div><div class="s">tüm verini dosya olarak kaydet</div></div><span style="color:var(--sub)">›</span></div>
-    <div class="row" onclick="$('yedekFile').click()"><div class="av" style="background:var(--ind2)">📂</div><div class="mid"><div class="t">Yedekten Yükle</div><div class="s">daha önce aldığın yedeği geri yükle</div></div><span style="color:var(--sub)">›</span></div>
+    <div class="row" onclick="$('yedekFile').click()"><div class="av" style="background:var(--ind2)">📂</div><div class="mid"><div class="t">Yedekten Yükle</div><div class="s">${bulut2Aktif()?'bulut açıkken kapalı · veriler bulutta':'daha önce aldığın yedeği geri yükle'}</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="bosBaslat()"><div class="av" style="background:var(--warn)">🧹</div><div class="mid"><div class="t">Test verilerini temizle (sıfırdan başla)</div><div class="s">örnek ürün/cari/satışları siler · firma+roller kalır</div></div><span style="color:var(--sub)">›</span></div>
   </div><input type="file" id="yedekFile" accept="application/json" style="display:none" onchange="yedekYukle(this)">
   <div class="mini" style="margin:8px 3px">💡 Veriler telefonunun tarayıcısında saklanır. Önemli verini ara sıra <b>yedek al</b> — tarayıcı geçmişini silsen bile kaybolmaz.</div>`;
@@ -11161,11 +11180,14 @@ function yedekAl(){
   a.href=url;a.download=ad;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
   toast('Yedek indirildi ✓');
 }
-function yedekYukle(inp){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2b.4 kurtarma kilidi */
-  if(!adminMi()){inp.value='';return toast('Yetkiniz yok');}
+function yedekYukle(inp){if(_yedekDonusEngel()){try{inp.value=''}catch(e){}return;}
   const f=inp.files&&inp.files[0];if(!f)return;
   const r=new FileReader();
-  r.onload=()=>{let d;try{d=JSON.parse(r.result);if(!d||!d.urunler)throw 0}catch(e){toast('Geçersiz yedek dosyası');inp.value='';return}inp.value='';askConfirm('Mevcut veriler bu yedekle değiştirilsin mi?',()=>{localStorage.setItem(KEY,JSON.stringify(d));db=load();try{_mSnapInit()}catch(e){}db._t=Date.now();try{save()}catch(e){}go('panel');toast('Yedek geri yüklendi ✓')},'Yükle')};
+  r.onload=()=>{let d=null;try{d=JSON.parse(r.result);}catch(e){}try{inp.value=''}catch(e){}
+    if(!d||typeof d!=='object'||!Array.isArray(d.urunler))return toast('Geçersiz yedek dosyası — hiçbir şey değişmedi');
+    if(d.ornek)return toast('Bu dosya örnek (deneme) verisinin yedeği — yüklenmedi',5000);
+    _yedekUygula(d,'Dosya: '+(f.name||'yedek.json'),false);};
+  r.onerror=()=>toast('Yedek dosyası okunamadı — hiçbir şey değişmedi');
   r.readAsText(f);
 }
 
