@@ -238,10 +238,14 @@ service cloud.firestore {
         //  • v190: cari bakiyesi her para biriminde (bakiye = TL, bakiyeUSD, bakiyeEUR) AYNI kuralla — tahsilatta kasa artışı = aynı işlemdeki cari
         //    düşüşü − kesik (aynı para birimi). Para birimleri farklı mahsup kuralla doğrulanamaz → yalnız yönetici / ortak (ya da sunucu kipinde K14).
         //  • iade / satış düzeltmesi / ödeme gibi cariyi AZALTAN diğer işlemler yalnız yönetici + ortak rolündedir
+        //  • v212 MAĞAZA MASRAFI: mağaza kendi lokasyonunun kasasından (anahtarYetki) yalnız "gider" türünde, YALNIZ kasa anahtarlı işlemle
+        //    para çıkarır; kasa eksiye düşemez (sonuç ≥ 0). Cari / stok / başka kasa aynı işlemde olamaz.
         function paraKurali() {
           return yonetici()
             || (p()[0] == 'h' && op().tur in ['tahsilat','satis'] && fark() > 0
                 && (op().tur != 'tahsilat' || (op().kasaAnahtar == k && op().etki[op().cariAnahtar] == -(fark() + op().kesik))))
+            || (p()[0] == 'h' && p()[2] == 'bakiye' && rolAd() == 'magaza' && op().tur == 'gider' && fark() < 0
+                && request.resource.data.deger >= 0 && op().anahtarlar.size() == 1)
             || (p()[0] == 'c' && p()[2] == 'bakiye' && rolAd() == 'fasontakip' && op().tur in ['uretim','fasonIade'])
             || (p()[0] == 'c' && p()[2] in ['bakiye', 'bakiyeUSD', 'bakiyeEUR'] && (fark() > 0
                 || (op().tur == 'tahsilat' && op().cariAnahtar == k && op().kasaAnahtar != null && op().etki[op().kasaAnahtar] == -fark() - op().kesik)

@@ -235,6 +235,20 @@ if (secili('F7')) { const { A, B } = await kur('admin2');
   await sunucuYaz('isletme/iqbasics', { sunucuZorunlu: false });
   await kapat(A, B2); }
 
+// ================= F8 v212 MAĞAZA MASRAFI: gerçek "Masraf Gir" ekranı → tek kasa anahtarlı "gider" işlemi kurallardan geçer =================
+if (secili('F8')) { const { A, B: M } = await kur('magaza');
+  const masraf = (C, t, a) => C.p.evaluate(([t, a]) => { magazaMasraf(); const sec = [...$('mm-h').options].map(o => o.value).join(); $('mm-t').value = String(t); $('mm-a').value = a; magazaMasrafKaydet(); return sec; }, [t, a]);
+  await M.p.evaluate(() => { db.rol = canliRol(); db.personelMod = true; });   /* personel girişi (personelBaslat) ekran rolünü hesabın rolüne çeker */
+  const modul = await M.p.evaluate(() => modulListe().some(x => x.act === 'magazaMasraf()'));
+  const sec = await masraf(M, 25, 'Kargo'); await sakin(M, A); await bekle(800);
+  const h1 = await ozetOku('h|9101|bakiye'), d1 = await durum(M);
+  const hA = await A.p.evaluate(() => { const x = db.hareketler.find(z => /🏪 Kargo/.test(z.aciklama || '')); return x ? [x.yon, x.tutar, x.tur, x.hesapId, x.lokId].join() : null; });
+  T('F8 mağaza panelde "Masraf Gir"i görür; ekran yalnız kendi kasasını sunar; 25 TL masraf kurallardan GEÇTİ (kasa 1000 → 975)', modul && sec === '9101' && h1 === 97500 && d1.r === 0 && d1.h === 0, { modul, sec, h1, d1 });
+  T('F8 yönetici cihazında masraf hareketi göründü (çıkış · 25 · Gider · kasa 9101 · Ana Mağaza)', hA === 'out,25,Gider,9101,L-ana', hA);
+  await masraf(M, 5000, 'Fazla'); let d2 = null; for (let i = 0; i < 80 && !(d2 && d2.r); i++) { await bekle(150); d2 = await durum(M); }
+  T('F8 kasadaki paradan büyük masraf SUNUCUDA reddedildi; bulut kasa 975 kaldı', d2 && d2.r === 1 && await ozetOku('h|9101|bakiye') === 97500, { d2 });
+  await kapat(A, M); }
+
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));

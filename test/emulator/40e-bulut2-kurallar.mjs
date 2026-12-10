@@ -223,6 +223,13 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   T('V19 kesikli tahsilat: cari −600 = kasa +500 + kesik 100, kesikToplam +100 kabul', await uyg(M, { 'c|9001|bakiye': -600, 'h|9101|bakiye': 500, 'c|9001|kesikToplam': 100 }, [], THS('c|9001|bakiye', 'h|9101|bakiye', 100)) === 'tamam');
   T('V19 kesik bildirilenden fazla kesikToplam artışı reddedilir', await uyg(M, { 'c|9001|bakiye': -600, 'h|9101|bakiye': 500, 'c|9001|kesikToplam': 300 }, [], THS('c|9001|bakiye', 'h|9101|bakiye', 100)) === 'red');
   T('V20 mağaza kasadan PARA ÇIKARAMAZ (h −100, satış türüyle bile)', await uyg(M, { 'h|9101|bakiye': -100 }, [], { tur: 'satis' }) === 'red');
+  { const GID = { tur: 'gider' };
+    T('V38 v212 mağaza kendi lokasyonunun kasasından (L1) "gider" türüyle masraf yazar (h −100, hareket kaydıyla)', await uyg(M, { 'h|9101|bakiye': -100 }, [{ L: 'hareketler', id: 'hr-mm1', j: '{"id":"hr-mm1","yon":"out","tutar":1,"tur":"Gider"}' }], GID) === 'tamam');
+    T('V38 mağaza BAŞKA lokasyonun kasasından (L2) masraf yazamaz', await uyg(M, { 'h|9102|bakiye': -100 }, [], GID) === 'red');
+    T('V38 masraf işlemine cari / stok / ikinci anahtar eklenemez', await uyg(M, { 'h|9101|bakiye': -100, 'c|9001|bakiye': 100 }, [], GID) === 'red' && await uyg(M, { 'h|9101|bakiye': -100, 'u|9201|r%3Ar_s|L1': -1000 }, [], GID) === 'red');
+    T('V38 masraf kasayı EKSİYE düşüremez (bakiyeden fazla çıkış reddedilir)', await uyg(M, { 'h|9101|bakiye': -99999999 }, [], GID) === 'red');
+    T('V38 "gelir" türüyle ya da kasaya ARTI yazarak masraf girilemez; depocu masraf yazamaz', await uyg(M, { 'h|9101|bakiye': -100 }, [], { tur: 'gelir' }) === 'red'
+      && await uyg(M, { 'h|9101|bakiye': 100 }, [], GID) === 'red' && await uyg(D, { 'h|9102|bakiye': -100 }, [], GID) === 'red'); }
   T('V21 çek/POS tahsilatı (kasasız) çek kaydı OLMADAN reddedilir, çek kaydıyla kabul', await uyg(M, { 'c|9001|bakiye': -200 }, [], { tur: 'tahsilatCek', cariAnahtar: 'c|9001|bakiye', kasaAnahtar: null, kesik: 0 }) === 'red'
     && await uyg(M, { 'c|9001|bakiye': -200 }, [{ L: 'cekler', id: 'cek-m1', j: '{"id":"cek-m1","tutar":200}' }], { tur: 'tahsilatCek', cariAnahtar: 'c|9001|bakiye', kasaAnahtar: null, kesik: 0 }) === 'tamam');
   T('V9 mağaza L1 stoğunu düşebilir, L2 stoğunu düşemez', await uyg(M, { 'u|9201|r%3Ar_s|L1': -1000 }) === 'tamam' && await uyg(M, { 'u|9201|r%3Ar_s|L2': -1000 }) === 'red');
@@ -257,7 +264,7 @@ if (secili('E8')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   T('V27 fason takipçinin dinleyicileri (fason süzgeçli cariler dahil) hatasız; cihazda yalnız fason cari var', await FT.p.evaluate(() => Object.keys(m.durum().dinleyiciHatalari).length === 0 && db.cariler.length === 1 && db.cariler[0].tip === 'fason'), await FT.p.evaluate(() => ({ h: m.durum().dinleyiciHatalari, c: db.cariler.map(c => c.tip) })));
   await kapatCihaz(FT);
   const s = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await ozetOku('h|9102|bakiye')];
-  T('V16 reddedilen hiçbir girişim sunucuda iz bırakmadı (yalnız izinli işlemler uygulandı: V8, V13, V19, V21)', s.join() === '48200,101500,20000' && await ozetOku('c|9001|kesikToplam') === 100, s);
+  T('V16 reddedilen hiçbir girişim sunucuda iz bırakmadı (yalnız izinli işlemler uygulandı: V8, V13, V19, V21, V38)', s.join() === '48200,101400,20000' && await ozetOku('c|9001|kesikToplam') === 100, s);
   // ---- v183: FİZİKSEL STOK EKSİYE DÜŞMEZ (kural), rezerve kovası lokasyon yetkisi, kırık parça (beden) kovası ----
   const SK1 = 'u|9201|r%3Ar_s|L1', st1 = await ozetOku(SK1);
   T(`V31 YÖNETİCİ bile stoğu eksiye düşüremez (L1 ${st1 / 1000} → −1) → RED`, await uyg(A, { [SK1]: -(st1 + 1000) }, [], { tur: 'stok' }) === 'red' && await ozetOku(SK1) === st1);
