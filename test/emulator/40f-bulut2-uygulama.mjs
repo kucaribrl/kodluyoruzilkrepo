@@ -249,6 +249,51 @@ if (secili('F8')) { const { A, B: M } = await kur('magaza');
   T('F8 kasadaki paradan büyük masraf SUNUCUDA reddedildi; bulut kasa 975 kaldı', d2 && d2.r === 1 && await ozetOku('h|9101|bakiye') === 97500, { d2 });
   await kapat(A, M); }
 
+// ================= F9 v214 ÇIKIŞ TEMİZLİĞİ: güvenli çıkış → aynı cihazda yeniden giriş buluttaki veriyi BOZMAZ; cihazda işletme verisi kalmaz =================
+if (secili('F9')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
+  const A = await uygulama('admin', { db: veri(), no: 11 }); await sakin(A); await tahsilat(A, 9001, 50); await sakin(A); await bekle(800);
+  const once = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await say('k_urunler'), await say('k_cariler')];
+  /* gerçek "Güvenli Çıkış" akışı: buluta gönder → cihazı temizle → sayfa yeniden açılır */
+  const nav = A.p.waitForNavigation({ timeout: 30000 }).catch(() => null);
+  await A.p.evaluate(() => { guvenliCikis(); document.getElementById('cYes').click(); }); await nav; await bekle(1500);
+  const iz = await A.p.evaluate(async () => { const ls = Object.keys(localStorage).filter(k => k === KEY || /^iq_b2_(taban|gunluk|kuyruk|son|sonZ|eskiModel|cakisan)$/.test(k) || k === 'iq_yedekler' || k.startsWith(KEY + '_gs'));
+    const kv = await new Promise(r => { const q = indexedDB.open('iqbasics', 1); q.onupgradeneeded = () => { try { q.result.createObjectStore('kv'); } catch (e) {} }; q.onsuccess = () => { try { const g = q.result.transaction('kv', 'readonly').objectStore('kv').getAllKeys(); g.onsuccess = () => { r(g.result.map(String)); q.result.close(); }; g.onerror = () => r(['?']); } catch (e) { r(['?']); } }; q.onerror = () => r(['?']); });
+    const fsDb = (await indexedDB.databases()).map(d => d.name).filter(n => /firestore/i.test(n || ''));
+    let fsKayit = 0; for (const n of fsDb) fsKayit += await new Promise(r => { const q = indexedDB.open(n); q.onsuccess = () => { const v = q.result; const st = [...v.objectStoreNames].filter(x => /remoteDocuments/.test(x)); if (!st.length) { v.close(); return r(0); } const t = v.transaction(st, 'readonly'); const c = t.objectStore(st[0]).count(); c.onsuccess = () => { r(c.result); v.close(); }; c.onerror = () => { r(-1); v.close(); }; }; q.onerror = () => r(0); });
+    return { ls, kv, fsKayit, kilit: localStorage.getItem('iq_oturumKilit') }; });
+  T('F9 güvenli çıkıştan sonra cihazda işletme verisi kalmadı (uygulama verisi, yedekler, bulut defteri, güvence kopyası, Firestore önbelleği); oturum kilidi açık', iz.ls.length === 0 && iz.kv.length === 0 && iz.fsKayit === 0 && iz.kilit === '1', iz);
+  /* aynı cihazda (aynı tarayıcı profili) yeniden giriş — GERÇEK oturum kilidi ekranından (e-posta + şifre) */
+  const A2 = { kim: 'admin', ctx: A.ctx, p: A.p };
+  await A2.p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof oturumKilitGiris === 'function', null, { timeout: 20000 });
+  const kilitEkrani = await A2.p.evaluate(() => getComputedStyle(document.getElementById('oturumKilit')).display !== 'none');
+  await A2.p.evaluate(async ([e, s]) => { $('ok-mail').value = e; $('ok-pw').value = s; await oturumKilitGiris(); }, [KUL.admin.e, SIFRE]);
+  for (let i = 0; i < 100; i++) { await bekle(200); if (await A2.p.evaluate(() => !!(_b2 && _b2.m && db.cariler.length >= 2))) break; }
+  await sakin(A2); await bekle(1500);
+  await A2.p.evaluate(() => { try { save(); } catch (e) {} }); await sakin(A2); await bekle(1500);
+  const sonra = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await say('k_urunler'), await say('k_cariler')];
+  const a2 = await A2.p.evaluate(() => ({ ornek: !!db.ornek, c: db.cariler.map(c => c.id).sort().join(), b: db.cariler.map(c => c.bakiye).sort().join(), d: _b2 && JSON.stringify(_b2.m.durum().dinleyiciHatalari) }));
+  T('F9 yeniden açılışta oturum kilidi ekranı çıktı', kilitEkrani);
+  T('F9 kilit ekranından yeniden girişte bulut veri DEĞİŞMEDİ (cari, kasa, ürün ve cari sayısı aynı); cihaz buluttaki gerçek veriyi aldı (örnek veri yok)', JSON.stringify(sonra) === JSON.stringify(once) && a2.c === '9001,9002' && a2.b === '300,450' && !a2.ornek, { once, sonra, a2 });
+  await kapat(A2); }
+
+// ================= F10 v214 ÇEVRİMDIŞI "yine de çık": gönderilemeyen tahsilat kaybolmaz — aynı hesapla yeniden girişte buluta gider, örnek veri gitmez =================
+if (secili('F10')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar();
+  const A = await uygulama('admin', { db: veri(), no: 11 }); await sakin(A); await agKes(A); await tahsilat(A, 9001, 30); await bekle(500);
+  const nav = A.p.waitForNavigation({ timeout: 60000 }).catch(() => null);
+  await A.p.evaluate(() => { guvenliCikis(); document.getElementById('cYes').click(); });
+  let sor = null; for (let i = 0; i < 150 && !sor; i++) { await bekle(200); sor = await A.p.evaluate(() => { const c = document.getElementById('cov'); return c && getComputedStyle(c).display !== 'none' && /gönderilemedi/.test(c.innerText) ? c.innerText.slice(0, 120) : null; }); }
+  await A.p.evaluate(() => document.getElementById('cYes').click()); await nav; await bekle(1500);
+  const kal = await A.p.evaluate(() => ({ kuyruk: (JSON.parse(localStorage.getItem('iq_b2_kuyruk') || '[]')).length, taban: localStorage.getItem('iq_b2_taban'), yedek: JSON.parse(localStorage.getItem('iq_yedekler') || '[]').length }));
+  T('F10 çevrimdışı güvenli çıkış "gönderilemedi" diye sordu; "yine de çık" sonrası kuyruk ve yedek KALDI, bulut kopyası silindi', !!sor && kal.kuyruk >= 1 && kal.taban == null && kal.yedek >= 1, { sor, kal });
+  await A.p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof oturumKilitGiris === 'function', null, { timeout: 20000 });
+  await A.p.evaluate(async ([e, s]) => { $('ok-mail').value = e; $('ok-pw').value = s; await oturumKilitGiris(); }, [KUL.admin.e, SIFRE]);
+  for (let i = 0; i < 100; i++) { await bekle(200); if (await A.p.evaluate(() => !!(_b2 && _b2.m && db.cariler.length >= 2))) break; }
+  await sakin(A); await bekle(2500);
+  const s = [await ozetOku('c|9001|bakiye'), await ozetOku('h|9101|bakiye'), await say('k_urunler'), await say('k_cariler')];
+  const a = await A.p.evaluate(() => ({ c: db.cariler.map(c => c.id + ':' + c.bakiye).sort().join(), ornek: !!db.ornek }));
+  T('F10 yeniden girişte bekleyen tahsilat buluta gitti (cari 500 → 470, kasa 1000 → 1030); örnek veri buluta GİTMEDİ', s.join() === '47000,103000,1,2' && a.c === '9001:470,9002:300' && !a.ornek, { s, a });
+  await kapat(A); }
+
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));
