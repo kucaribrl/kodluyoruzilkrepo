@@ -1301,7 +1301,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-216'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-217'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -8713,6 +8713,7 @@ function kaydetIsEmri(){
   const renkMap={};renkDagilim.forEach(r=>renkMap[r.ad]=r.adet);
   // sadece Kesim ile başla — sonraki duraklar üretim ilerledikçe eklenir
   const duraklar=[{ad:'Kesim',fasonId:fasonCoz($('dk-kesim-fas')?.value),ucret:Math.max(0,+($('dk-kesim-uc')?.value||0)||0),gonderilen:hedef,gelen:0,defolu:0,gonderilenRenk:{...renkMap},renkGelen:{},renkDefo:{},durum:'devam',borclandi:false,borclanan:0,baslama:Date.now(),foto:'',not:'',kontrol:sablonKopya('Kesim')}];
+  if(ieMal.some(m=>(m.ad||'').trim()&&((+m.mik||0)<0||(+m.tutar||0)<0)))return toast('⚠️ Malzeme miktarı ve tutarı eksi olamaz');
   const malzeme=ieMal.filter(m=>(m.ad||'').trim()).map(m=>{const h=db.hammadde.find(x=>x.ad.toLowerCase()===m.ad.trim().toLowerCase());return {ad:m.ad.trim(),mik:+m.mik||0,birim:m.birim||(h?h.birim:'kg'),renk:(m.renk||''),tutar:+m.tutar||0,pb:m.pb||'TL',durum:m.durum||'var',hid:h?h.id:null}});
   malzeme.forEach(m=>{if(m.durum==='var'&&m.hid){const h=db.hammadde.find(x=>x.id===m.hid);if(h)malStokUygula(h,m,-1)}});
   const seriAdet=birim==='seri'?Math.max(1,+$('ie-seriadet').value||1):1;
@@ -9145,7 +9146,7 @@ function isEmriIptal(id){const i=db.isemirleri.find(v=>v.id===id);if(!i)return;
 }
 /* --- Malzeme sonradan ekle / düzenle --- */
 function ieMalDuzenle(id){const i=db.isemirleri.find(v=>v.id===id);if(!i||i.durum==='tamam')return;
-  ieMal=(i.malzeme||[]).map(m=>({...m}));
+  ieMal=(i.malzeme||[]).map((m,x)=>({...m,_eski:x})); /* v217: satırın kayıttaki hâli (stoktan düşülmüş mü) bilinsin */
   open_('Malzeme / Kumaş · #'+i.id,`
     <datalist id="ie-ham-dl">${db.hammadde.map(h=>`<option value="${esc(h.ad)}">`).join('')}</datalist>
     <div class="mini">Sonradan alınan/eklenen malzemeleri burada gir. "Elimde var" olanlar stoktan düşer.</div>
@@ -9158,8 +9159,14 @@ function ieMalDuzenle(id){const i=db.isemirleri.find(v=>v.id===id);if(!i||i.duru
 function malStokUygula(h,m,isaret){const mik=(+m.mik||0)*isaret;if(!mik)return;
   if(hamRenkli(h)){malStoklaRenk(h,m.renk||'',mik);return;} // parti FIFO; renk boşsa '—' rengine → h.stok = renk toplamı korunur
   h.stok=(+h.stok||0)+mik;}
-function ieMalKaydet(id){const i=db.isemirleri.find(v=>v.id===id);
-  const yeni=ieMal.filter(m=>(m.ad||'').trim()).map(m=>{const h=db.hammadde.find(x=>x.ad.toLowerCase()===m.ad.trim().toLowerCase());return {ad:m.ad.trim(),mik:+m.mik||0,birim:m.birim||(h?h.birim:''),renk:(m.renk||''),tutar:+m.tutar||0,pb:m.pb||'TL',durum:m.durum||'var',fis:m.fis||'',hid:h?h.id:null,alimId:m.alimId||null}});
+function ieMalKaydet(id){const i=db.isemirleri.find(v=>v.id===id);if(!i||i.durum==='tamam'||i.iptal)return;
+  if(ieMal.some(m=>(m.ad||'').trim()&&((+m.mik||0)<0||(+m.tutar||0)<0)))return toast('⚠️ Miktar ve tutar eksi olamaz');
+  /* v217: kaydedilirken stokta karşılığı olmayan (hid yok) satır stoktan HİÇ düşülmedi → sonradan aynı adda kart açılsa da satır
+     değişmeden kaydedilirse düşülmez (eskiden geri eklenmeden düşülüyordu: değişiklik yapmadan "Kaydet" stoğu azaltıyordu) */
+  const _ayni=(a,b)=>(a.ad||'').trim().toLowerCase()===(b.ad||'').trim().toLowerCase()&&(+a.mik||0)===(+b.mik||0)&&(a.renk||'')===(b.renk||'')&&(a.durum||'var')===(b.durum||'var');
+  const yeni=ieMal.filter(m=>(m.ad||'').trim()).map(m=>{const h=db.hammadde.find(x=>(x.ad||'').toLowerCase()===m.ad.trim().toLowerCase());
+    const e=m._eski!=null?(i.malzeme||[])[m._eski]:null;const bagsiz=!!(e&&!e.hid&&_ayni(e,m));
+    return {ad:m.ad.trim(),mik:+m.mik||0,birim:m.birim||(h?h.birim:''),renk:(m.renk||''),tutar:+m.tutar||0,pb:m.pb||'TL',durum:m.durum||'var',fis:m.fis||'',hid:(h&&!bagsiz)?h.id:null,alimId:m.alimId||null}});
   yeni.forEach(m=>{if(!m.alimId){const e=(i.malzeme||[]).find(x=>(x.ad||'').toLowerCase()===m.ad.toLowerCase());if(e&&e.alimId)m.alimId=e.alimId;}});
   // önce eski 'var' malzemelerin stoğunu geri ekle, sonra güncel 'var' olanları düş → net fark uygulanır (çift düşme olmaz)
   (i.malzeme||[]).forEach(m=>{if(m.durum==='var'&&m.hid){const h=db.hammadde.find(x=>x.id===m.hid);if(h)malStokUygula(h,m,+1)}});
