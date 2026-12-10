@@ -372,6 +372,29 @@ if (secili('E9')) { if (!(await temizle())) throw new Error('temizlenemedi'); aw
   T('B4 bütün işlemlerden yeniden hesaplanan özetler sunucudaki özetlerle birebir aynı', dg.t && dg.a >= NU * 3, dg);
   await kapatCihaz(A, B); }
 
+// ---------- S1 (v218) portal siparişi: yalnız onaylı hesap, şema + boyut sınırı (REST, kullanıcı kimliğiyle) ----------
+if (secili('S1')) { await temizle();
+  const hesap = async (ad, profil) => { const r = JSON.parse((await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: ad + '@ornek.test', password: SIFRE, returnSecureToken: true }), null)).b);
+    if (profil && !(await sunucuYaz('kullanicilar/' + r.localId, profil))) throw new Error('S1 profil yazılamadı'); return { uid: r.localId, tok: 'Bearer ' + r.idToken }; };
+  const MO = await hesap('s1musteri', { rol: 'musteri', onay: true, ad: 'Sentetik Müşteri' }), MN = await hesap('s1onaysiz', { rol: 'musteri', onay: false, ad: 'Sentetik Onaysız' }),
+    MK = await hesap('s1kapali', { rol: 'musteri', onay: false, cariId: 9001, ad: 'Sentetik Erişimi Kapatılan' }), MP = await hesap('s1profilsiz', null), CA = await hesap('s1calisan', { rol: 'calisan', onay: true, ad: 'Sentetik Çalışan' });
+  const sip = (h, ek = {}) => ({ id: 'bp' + Math.random().toString(36).slice(2, 8), mus: 'Sentetik Müşteri', mid: 0, tarih: 1790000000000, kalemler: [{ uid: 9201, urun: 'Ürün', mik: 2, birim: 'seri', fiyat: 100, listeFiyat: 100, kademeInd: 0 }],
+    tutar: 200, not: '', tel: '05320000000', adres: '', sehir: '', uid: h.uid, magaza: 'iqbasics', durum: 'yeni', olusturma: 1790000000000, ...ek });
+  const yaz = async (h, d) => { const r = await istek(P.firestore, `${DOK}/siparisler`, 'POST', JSON.stringify({ fields: enc(d).mapValue.fields }), h.tok); return r.s === 200 ? 'izin' : r.s === 403 ? 'red' : 'hata:' + r.s; };
+  T('S1 onaylı müşteri uygulamanın gönderdiği biçimde sipariş yazar (kupon ve stok isteği dahil); onaylı çalışan da yazar', await yaz(MO, sip(MO)) === 'izin' && await yaz(MO, sip(MO, { kupon: { kod: 'YAZ10', indirim: 20 } })) === 'izin'
+    && await yaz(MO, sip(MO, { tip: 'istek', kalemler: [], tutar: 0, not: 'STOK İSTEĞİ: Ürün', istekUid: 9201, istekUrun: 'Ürün' })) === 'izin' && await yaz(CA, sip(CA, { calisan: 'Sentetik Çalışan' })) === 'izin');
+  const ret = { onaysiz: await yaz(MN, sip(MN)), kapali: await yaz(MK, sip(MK)), profilsiz: await yaz(MP, sip(MP)) };
+  T('S1 onay bekleyen, erişimi kapatılan ve profili olmayan hesap sipariş YAZAMAZ', Object.values(ret).every(x => x === 'red'), ret);
+  const bozuk = { baskasi: await yaz(MO, sip(MO, { uid: MN.uid })), eksi: await yaz(MO, sip(MO, { tutar: -500 })), dev: await yaz(MO, sip(MO, { tutar: 5e9 })),
+    kalem: await yaz(MO, sip(MO, { kalemler: Array.from({ length: 201 }, (_, i) => ({ uid: i, mik: 1 })) })), alan: await yaz(MO, sip(MO, { cariBakiye: 0 })),
+    durum: await yaz(MO, sip(MO, { durum: 'onaylandi' })), not: await yaz(MO, sip(MO, { not: 'x'.repeat(1001) })), mus: await yaz(MO, sip(MO, { mus: 'x'.repeat(121) })), metin: await yaz(MO, sip(MO, { tutar: '200' })) };
+  T('S1 başkası adına, eksi / aşırı tutarlı, 200\'den fazla kalemli, bilinmeyen alanlı, durumu "yeni" olmayan, çok uzun notlu / adlı ya da metin tutarlı sipariş reddedilir', Object.values(bozuk).every(x => x === 'red'), bozuk);
+  const sinir = await yaz(MO, sip(MO, { kalemler: Array.from({ length: 200 }, (_, i) => ({ uid: i, mik: 1 })), not: 'x'.repeat(1000) }));
+  T('S1 sınırda (200 kalem, 1000 harf not) sipariş kabul edilir', sinir === 'izin', sinir);
+  const oku = await istek(P.firestore, `${DOK}/siparisler?pageSize=50`, 'GET', null, MN.tok);
+  T('S1 onaysız hesap siparişleri listeleyemez', oku.s === 403, oku.s);
+}
+
 // ---------- yalıtım kanıtı, kapanış ----------
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));
 T('Y1 [ağ] gerçekleşen bütün istekler yalnız localhost / 127.0.0.1 (' + AG.gecen.length + ' istek)', disaGiden.length === 0 && AG.gecen.length > 0, disaGiden.slice(0, 3));

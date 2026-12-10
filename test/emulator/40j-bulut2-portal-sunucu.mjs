@@ -244,8 +244,8 @@ T('J5 finansal kayıt TEK: 1. sipariş tek satış, 2. sipariş tek sipariş kay
 
 // ---------- J6 onaysız hesap, J7 müşteri B ----------
 const MX = await musteri('musX'); const dx = await dene(MX, new Function(`return firebase.firestore().collection('siparisler').add({ uid: firebase.auth().currentUser.uid, magaza: 'iqbasics', durum: 'yeni', tutar: 100, kalemler: [], mus: 'X', olusturma: Date.now() })`));
-const rX = await bekleK(async () => (await sipBelgeleri()).find(d => d.f.durum && d.f.durum.stringValue === 'red' && d.f.redNedeni));
-T('J6 onaysız hesabın siparişi sunucuda REDDEDİLDİ ("hesap onaylı müşteri değil"); Bulut 2 kaydı oluşmadı', dx === 'izin' && !!rX && /onaylı/.test(rX.f.redNedeni.stringValue) && !(await kayitlar('bekleyenPortal')).some(b => b.bulutId === rX.id), { dx });
+const sipX = (await sipBelgeleri()).filter(d => d.f.uid && d.f.uid.stringValue === MX.r.uid).length; /* v218: kural sipariş belgesini hiç yazdırmaz (eskiden yazılıp sunucuda reddediliyordu) */
+T('J6 onaysız hesap sipariş YAZAMAZ (v218 kural reddi); belge ve Bulut 2 kaydı oluşmadı', dx === 'red' && sipX === 0 && !(await kayitlar('bekleyenPortal')).some(b => b.mus === 'X'), { dx, sipX });
 const r7 = { veriA: await dene(MB, new Function(`return firebase.firestore().collection('musteri_veri').doc('${MA.r.uid}').get()`)), sipA: await dene(MB, new Function(`return firebase.firestore().collection('siparisler').doc('${s1.id}').get()`)),
   bp: await dene(MB, new Function(`return firebase.firestore().collection('isletme').doc('iqbasics').collection('k_bekleyenPortal').get()`)) };
 T('J7 müşteri B, A\'nın belgesini, siparişini ve işletmenin portal kayıtlarını OKUYAMAZ', r7.veriA === 'red' && r7.sipA === 'red' && r7.bp === 'red', r7);
