@@ -1231,20 +1231,32 @@ async function personelBaslat(){
 }
 function personelCik(){askConfirm('Çıkış yapılsın mı? Bu cihazdaki veriler temizlenecek (verilerin bulutta güvende kalır).',async()=>{
   /* v208: buluta gitmemiş işlem varken cihaz silinmez — önce gönderilir; gönderilemezse sorulur ve yerel yedekler KORUNUR */
-  if(_b2||bulut2Aktif()){toast('☁️ Buluta gönderiliyor…');let ok=false;try{ok=await _b2Bosalt(15000)}catch(e){}
-    if(!ok){autoYedek('personel çıkışı öncesi');return askConfirm('⚠️ Bütün işlemler buluta gönderilemedi (internet yok ya da gönderilemeyen işlem var — Ayarlar → Bulut Senkronu). Yerel yedek alındı. Yine de çıkılsın mı? Yedek bu tarayıcıda kalır.',()=>_personelTemizle(true),'Yine de çık');}}
-  _personelTemizle(false);},'Çıkış yap ve temizle');}
-function _personelTemizle(yedegiKoru){_b2Durdur();try{bulutCikisPortal()}catch(e){}try{localStorage.removeItem(KEY);if(!yedegiKoru)localStorage.removeItem('iq_yedekler');localStorage.setItem('iq_oturumKilit','1')}catch(e){}bulutKul=null;idbSil().then(()=>location.reload()).catch(()=>location.reload());}
+  if(_b2||bulut2Aktif()){toast('☁️ Buluta gönderiliyor…');let ok=false;try{ok=await _b2Bosalt(15000)}catch(e){}const kalan=_cihazBekleyen();
+    if(!ok||kalan.length){autoYedek('personel çıkışı öncesi');return askConfirm('⚠️ '+(ok?'Bu cihazda buluta geçmemiş bilgi var: '+kalan.join(', '):'Bütün işlemler buluta gönderilemedi (internet yok ya da gönderilemeyen işlem var — Ayarlar → Bulut Senkronu)')+'. Yerel yedek alındı. Yine de çıkılsın mı? Yedek ve gönderilmeyi bekleyen işlemler bu cihazda kalır; aynı hesapla tekrar girince gönderilir.',()=>_cihazTemizle(true),'Yine de çık');}}
+  _cihazTemizle(false);},'Çıkış yap ve temizle');}
 // Güvenli çıkış: ÖNCE veriyi buluta yükle (kayıp olmasın), SONRA bu cihazdaki her şeyi sil.
 // Silme GÜVENİLİR olmalı — indirme/gezinme araya girip silmeyi kesmesin.
+/* v214 ÇIKIŞ TEMİZLİĞİ: işletme verisi taşıyan her şey silinir — uygulama verisi, gün sonu önbelleği, Bulut 2 defteri (iq_b2_taban / gunluk / son / sonZ:
+   buluttaki verinin cihazdaki kopyası; kalırsa aynı cihazda yeniden girişte eski kopya boş cihaz verisiyle karşılaştırılır → buluttaki veri yerine
+   örnek veri görünür, değişiklik yapılırsa buluta yanlış veri gider), IndexedDB güvence / kurtarma kopyaları ve Firestore'un çevrimdışı önbelleği.
+   yedegiKoru (buluta geçmemiş bir şey varken "yine de çık"): yerel yedekler, gönderilmeyi bekleyen işlem kuyruğu, gün sonu taslakları ve yeniden
+   girilecek işlem listeleri KALIR — aynı hesapla tekrar girince kuyruk gönderilir (bulut kopyası yine silinir: cihaz buluttakini yeniden alır). */
+function _cihazBekleyen(){const n=[];if(Object.keys(_gsTaslaklar()).length)n.push('kesinleşmemiş gün sonu');
+  try{if(JSON.parse(localStorage.getItem('iq_b2_eskiModel')||'[]').length||JSON.parse(localStorage.getItem('iq_b2_cakisan')||'[]').length)n.push('yeniden girilmesi gereken işlem listesi');}catch(e){}return n;}
+function _cihazIzSil(yedegiKoru){const sil=['oz_portal_oturum',KEY+'_gsOnbellek','iq_b2_taban','iq_b2_gunluk','iq_b2_son','iq_b2_sonZ','iq_b2_sunucu','iq_b2_sunucuBas'];
+  if(!yedegiKoru)sil.push('iq_yedekler','iq_b2_kuyruk','iq_b2_eskiModel','iq_b2_cakisan',KEY+'_gsTaslak');
+  try{localStorage.removeItem(KEY);}catch(e){}sil.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});}
+function _idbTemizle(yedegiKoru){if(yedegiKoru)return idbSil();clearTimeout(_idbYazT);return new Promise(async res=>{try{if(!_idb)_idb=await idbAc();if(!_idb)return res(false);
+  const t=_idb.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=()=>res(true);t.onerror=()=>res(false);}catch(e){res(false)}});} /* güvence + kurtarma kopyaları */
 async function _cihazTemizle(yedegiKoru){
   _b2Durdur();
   try{await bulutCikisPortal()}catch(e){}
-  try{localStorage.removeItem(KEY);localStorage.removeItem('oz_portal_oturum');if(!yedegiKoru)localStorage.removeItem('iq_yedekler');}catch(e){}
+  _cihazIzSil(yedegiKoru);
   // Tekrar açılışta parola iste (güvenli çıkış → oturum kilidi)
   try{if(bulutVar())localStorage.setItem('iq_oturumKilit','1')}catch(e){}
   bulutKul=null;
-  try{await idbSil()}catch(e){} // IndexedDB güvence kopyası da silinsin — açılışta geri gelmesin
+  try{await _idbTemizle(yedegiKoru)}catch(e){} // IndexedDB güvence kopyası da silinsin — açılışta geri gelmesin
+  try{if(typeof _fb!=='undefined'&&_fb){await _fb.terminate();await _fb.clearPersistence();}}catch(e){} /* Firestore çevrimdışı önbelleği (başka sekme açıksa silinemez) */
   try{location.replace(location.pathname)}catch(e){location.reload()}
 }
 function guvenliCikis(){
@@ -1257,10 +1269,10 @@ function guvenliCikis(){
   askConfirm('Güvenli çıkış: bu cihazdaki veriler ÖNCE buluta yüklenecek, sonra cihaz tamamen temizlenecek. Devam?',async()=>{
     toast('☁️ Buluta yükleniyor…');
     autoYedek('güvenli çıkış öncesi'); // her ihtimale karşı yerel yedek
-    let ok=false; try{ ok=await _b2Bosalt(20000); }catch(e){ ok=false; }
-    if(ok){ await _cihazTemizle(); return; }
-    // Yükleme başarısız (yetki yok / internet yok) → KULLANICIYI KİLİTLEME, seçenek sun.
-    askConfirm('⚠️ Bütün işlemler buluta gönderilemedi (internet yok ya da gönderilemeyen işlem var — Ayarlar → Bulut Senkronu). Yerel yedek alındı. Yine de çıkıp bu cihazı temizleyeyim mi? Veriler bu tarayıcının YEDEĞİNDE kalır (Ayarlar → Veri Güvenliği → Otomatik Yedekler’den geri alınır).',async()=>{ await _cihazTemizle(true); },'Yine de çık (yedek kalsın)');
+    let ok=false; try{ ok=await _b2Bosalt(20000); }catch(e){ ok=false; }const kalan=_cihazBekleyen();
+    if(ok&&!kalan.length){ await _cihazTemizle(false); return; }
+    // Yükleme başarısız (yetki yok / internet yok) ya da buluta geçmemiş bilgi var → KULLANICIYI KİLİTLEME, seçenek sun.
+    askConfirm('⚠️ '+(ok?'Bu cihazda buluta geçmemiş bilgi var: '+kalan.join(', '):'Bütün işlemler buluta gönderilemedi (internet yok ya da gönderilemeyen işlem var — Ayarlar → Bulut Senkronu)')+'. Yerel yedek alındı. Yine de çıkıp bu cihazı temizleyeyim mi? Veriler bu tarayıcının YEDEĞİNDE kalır (Ayarlar → Veri Güvenliği → Otomatik Yedekler’den geri alınır).',async()=>{ await _cihazTemizle(true); },'Yine de çık (yedek kalsın)');
   },'Yükle ve çık');
 }
 /* Güvenli çıkıştan önce: Bulut 2 kuyruğu boşalana (bekleyen / reddedilen / gönderilemeyen yok) kadar en çok ms bekler */
@@ -1289,7 +1301,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-213'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-214'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -11249,7 +11261,7 @@ if(kurOtoGuncellensinMi()){
 }
 window.addEventListener('error',e=>{console.log('APPERR:',e.message)});
 // Günlük otomatik yedek (son yedek 8 saatten eskiyse)
-try{const _yy=JSON.parse(localStorage.getItem('iq_yedekler')||'[]');if(!_yy.length||Date.now()-_yy[0].t>8*3600000)autoYedek('günlük otomatik');}catch(e){}
+try{const _yy=JSON.parse(localStorage.getItem('iq_yedekler')||'[]');if(!db.ornek&&(!_yy.length||Date.now()-_yy[0].t>8*3600000))autoYedek('günlük otomatik');}catch(e){} /* v214: örnek (deneme) verinin yedeği alınmaz */
 // 🔐 Güvenli çıkış sonrası: açılışta parola iste (oturum kilidi). Yoksa PIN kilidi.
 if(localStorage.getItem('iq_oturumKilit')){
   if(bulutVar())oturumKilidiGoster();
