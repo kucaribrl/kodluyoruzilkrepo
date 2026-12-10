@@ -27,7 +27,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 
 ## Bekleyen
 - CANLI = v217 (10.12.2026; #16 malzeme düzenleme, #15 iş emri stok birimi, #14 telefonla giriş, #13 çıkış temizliği, #12 yedekten dönüş, #11 mağaza masrafı). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
-- Canlı Firestore kuralı: YALNIZ `firestore.v2.rules`; canlıda v212 hâli (10.12.2026). v218 (sipariş yalnız onaylı hesaptan + şema / boyut sınırı; emülatör 40e S1, 40h, 40j, 40o) depoda hazır, kullanıcının Console'dan yayınlaması bekleniyor. Sunucu kipi açılırsa `islemUygula` da güncellenmeli (yetki.mjs v212).
+- Canlı Firestore kuralı: YALNIZ `firestore.v2.rules`; canlıda v218 hâli (sipariş yalnız onaylı hesaptan + şema / boyut; 10.12.2026 kullanıcı yayınladı). v219 (erişimi kapatılan müşteri kendi verisini okuyamaz; fason yalnız onaylıyken, teslim 0–adet; emülatör 40e S2 / S3) depoda hazır, yayın bekliyor. Sunucu kipi açılırsa `islemUygula` güncellenmeli (yetki.mjs v212).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.

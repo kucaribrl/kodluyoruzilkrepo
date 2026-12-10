@@ -89,17 +89,26 @@ service cloud.firestore {
     }
 
     // MÜŞTERİ ÖZEL VERİ (fiyat/bakiye/geçmiş) — yalnız o müşteri + yönetici (Faz 2b)
+    // v219: müşteri kendi belgesini yalnız ONAYLI iken okur ("Erişimi Kapat" = onay false → bakiye / fiyat / geçmiş okunamaz)
     match /musteri_veri/{uid} {
-      allow read:  if girisli() && (request.auth.uid == uid || adminMi());
+      allow read:  if girisli() && ((request.auth.uid == uid && onayliMi()) || adminMi());
       allow write: if adminMi() && !portalSunucu();
     }
 
     // FASON İŞ EMİRLERİ — yalnız o fason (okur+durum günceller) + yönetici (Faz 3)
+    // v219: fason yalnız ONAYLI iken okur / yazar; durum bilinen değerlerden, teslim adedi 0 ile gönderilen adet arasında
+    function fasonTeslimGecerli(d) {
+      return (!('teslimAdet' in d) || (d.teslimAdet is number && d.teslimAdet >= 0
+          && (!(resource.data.get('adet', 0) is number) || resource.data.get('adet', 0) <= 0 || d.teslimAdet <= resource.data.adet)))
+        && d.get('durum', 'yeni') in ['yeni', 'basladi', 'bitti', 'teslim']
+        && (!('guncelleme' in d) || d.guncelleme is number);
+    }
     match /fason_isemri/{id} {
-      allow read:   if girisli() && (resource.data.fasonUid == request.auth.uid || adminMi());
+      allow read:   if girisli() && ((resource.data.fasonUid == request.auth.uid && onayliMi()) || adminMi());
       // fason yalnız durum/teslimAdet/guncelleme alanlarını değiştirebilir (adet/ücret/aktif/fasonUid dokunulmaz)
-      allow update: if adminMi() || (girisli() && resource.data.fasonUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['durum','teslimAdet','guncelleme']));
+      allow update: if adminMi() || (girisli() && resource.data.fasonUid == request.auth.uid && onayliMi()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['durum','teslimAdet','guncelleme'])
+        && fasonTeslimGecerli(request.resource.data));
       allow create, delete: if adminMi();
     }
 

@@ -395,6 +395,33 @@ if (secili('S1')) { await temizle();
   T('S1 onaysız hesap siparişleri listeleyemez', oku.s === 403, oku.s);
 }
 
+// ---------- S2 (v219) müşteri verisi yalnız onaylı hesaba; S3 fason teslimi sınırlı (REST, kullanıcı kimliğiyle) ----------
+if (secili('S2')) { await temizle();
+  const hesap = async (ad, profil) => { const r = JSON.parse((await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: ad + '@ornek.test', password: SIFRE, returnSecureToken: true }), null)).b);
+    if (profil && !(await sunucuYaz('kullanicilar/' + r.localId, profil))) throw new Error('S2 profil yazılamadı'); return { uid: r.localId, tok: 'Bearer ' + r.idToken }; };
+  const oku = async (h, yol) => { const r = await istek(P.firestore, `${DOK}/${yol}`, 'GET', null, h.tok); return r.s === 200 ? 'izin' : r.s === 403 ? 'red' : 'hata:' + r.s; };
+  const AD = await hesap('s2admin', { rol: 'admin', onay: true }), MO = await hesap('s2musteri', { rol: 'musteri', onay: true, cariId: 9001 }),
+    MK = await hesap('s2kapali', { rol: 'musteri', onay: false, cariId: 9002 }), MB = await hesap('s2baska', { rol: 'musteri', onay: true, cariId: 9003 });
+  for (const h of [MO, MK]) await sunucuYaz('musteri_veri/' + h.uid, { bakiye: 1500, fiyatlar: {}, gecmis: [] });
+  const r2 = { kendi: await oku(MO, 'musteri_veri/' + MO.uid), kapali: await oku(MK, 'musteri_veri/' + MK.uid), baska: await oku(MB, 'musteri_veri/' + MO.uid), admin: await oku(AD, 'musteri_veri/' + MK.uid) };
+  T('S2 onaylı müşteri kendi bakiyesini okur; ERİŞİMİ KAPATILAN müşteri kendi belgesini OKUYAMAZ; başka müşteri okuyamaz; yönetici okur', r2.kendi === 'izin' && r2.kapali === 'red' && r2.baska === 'red' && r2.admin === 'izin', r2);
+
+  const FO = await hesap('s3fason', { rol: 'fason', onay: true, cariId: 9101 }), FK = await hesap('s3kapali', { rol: 'fason', onay: false, cariId: 9102 });
+  const is = async (id, uid, adet) => sunucuYaz('fason_isemri/' + id, { fasonUid: uid, magaza: 'iqbasics', isEmriId: 1, durakIx: 0, urun: 'Ürün', islem: 'Dikim', adet, birim: 'adet', ucret: 10, aktif: true, durum: 'yeni' });
+  await is('f1', FO.uid, 100); await is('f2', FK.uid, 100); await is('f3', FO.uid, 0);
+  const guncelle = async (h, id, alanlar) => { const q = Object.keys(alanlar).map(k => 'updateMask.fieldPaths=' + k).join('&') + '&currentDocument.exists=true';
+    const r = await istek(P.firestore, `${DOK}/fason_isemri/${id}?${q}`, 'PATCH', JSON.stringify({ fields: enc(alanlar).mapValue.fields }), h.tok); return r.s === 200 ? 'izin' : r.s === 403 ? 'red' : 'hata:' + r.s; };
+  const iyi = { basla: await guncelle(FO, 'f1', { durum: 'basladi', guncelleme: 1790000000000 }), teslim: await guncelle(FO, 'f1', { durum: 'teslim', teslimAdet: 100, guncelleme: 1790000000001 }),
+    kismi: await guncelle(FO, 'f1', { durum: 'teslim', teslimAdet: 37, guncelleme: 1790000000002 }), adetsiz: await guncelle(FO, 'f3', { durum: 'teslim', teslimAdet: 12, guncelleme: 1790000000003 }) };
+  T('S3 onaylı fason durum bildirir; 0–gönderilen adet arası teslim (tam / kısmi) kabul; adedi yazılmamış işte eksi olmayan teslim kabul', Object.values(iyi).every(x => x === 'izin'), iyi);
+  const kotu = { eksi: await guncelle(FO, 'f1', { durum: 'teslim', teslimAdet: -50, guncelleme: 1 }), fazla: await guncelle(FO, 'f1', { durum: 'teslim', teslimAdet: 101, guncelleme: 1 }),
+    metin: await guncelle(FO, 'f1', { durum: 'teslim', teslimAdet: '50', guncelleme: 1 }), durum: await guncelle(FO, 'f1', { durum: 'odendi', guncelleme: 1 }),
+    ucret: await guncelle(FO, 'f1', { ucret: 99 }), kapali: await guncelle(FK, 'f2', { durum: 'basladi', guncelleme: 1 }), kapaliOku: await oku(FK, 'fason_isemri/f2'), baska: await guncelle(FO, 'f2', { durum: 'basladi', guncelleme: 1 }) };
+  T('S3 eksi / gönderilenden fazla / metin teslim adedi, bilinmeyen durum, ücret değişikliği, erişimi kapatılan fasonun okuma-yazması, başka fasonun işi reddedilir', Object.values(kotu).every(x => x === 'red'), kotu);
+  const son = JSON.parse((await istek(P.firestore, `${DOK}/fason_isemri/f1`)).b).fields;
+  T('S3 belgede son geçerli teslim (37) duruyor', son.teslimAdet && +son.teslimAdet.integerValue === 37 && son.durum.stringValue === 'teslim', son.teslimAdet);
+}
+
 // ---------- yalıtım kanıtı, kapanış ----------
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));
 T('Y1 [ağ] gerçekleşen bütün istekler yalnız localhost / 127.0.0.1 (' + AG.gecen.length + ' istek)', disaGiden.length === 0 && AG.gecen.length > 0, disaGiden.slice(0, 3));
