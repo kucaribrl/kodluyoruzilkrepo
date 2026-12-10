@@ -970,7 +970,7 @@ function _b2Yakala(){if(!_b2)return;const ek=_b2Etiket||_b2Baglam;_b2Etiket=null
 function _b2Alanlar(){const L=MERGE_LISTELER.slice(),S=[];_CTUM.forEach(d=>CANLI_DOMEN[d].forEach(k=>{if(!L.includes(k)&&!S.includes(k))S.push(k)}));return{listeler:L,skalerler:S};}
 // İşlem TÜRÜ bağlamı: aşağıdaki ekran fonksiyonları çalışırken içlerindeki save() bu türle yakalanır (açık b2Etiket önceliklidir).
 // Yalnız Bulut 2 başlayınca kurulur (kapalıyken hiçbir fonksiyon sarılmaz). Tür, sunucu denetçisinin (functions/) beklenen etkiyi hesaplama kuralını seçer.
-const _B2_TUR={gunSonuKaydet:'gunSonu',_gsKopyaYaz:'gunSonu',kaydetKasaHareket:()=>(typeof _khYon!=='undefined'&&_khYon==='in')?'gelir':'gider',duzenliGiderIsle:'gider',duzenliGiderHepsiniIsle:'gider',kaydetHarcama:'ortakHarcama',transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
+const _B2_TUR={gunSonuKaydet:'gunSonu',magazaMasrafKaydet:'gider',_gsKopyaYaz:'gunSonu',kaydetKasaHareket:()=>(typeof _khYon!=='undefined'&&_khYon==='in')?'gelir':'gider',duzenliGiderIsle:'gider',duzenliGiderHepsiniIsle:'gider',kaydetHarcama:'ortakHarcama',transferKaydet:'transfer',kaydetAlim:'alim',cekCiroKaydet:'cekCiro',kaydetMalSipTeslim:'kumasAlim',kumasAlimAc:'kumasAlim',kaydetHesap:'hesapAc',kaydetTransfer:'virman',
   kaydetHammadde:'stok',silHammadde:'stok',kaydetIsEmri:'uretim',durakEkleKaydet:'uretim',durakKaydet:'uretim',durakTeslimKaydet:'uretim',durakSil:'uretim',
   satisGeriAl:'satisGeriAl',iadeSil:'iadeIptal',portalOnay:'satis',
   isEmriIptal:'uretim',ieMalKaydet:'uretim',ieMalStokEkle:'uretim',durakKontrolTik:'uretim',maliyetKaydet:'uretim',maliyetDuzenleKaydet:'uretim',
@@ -1270,7 +1270,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-211'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-212'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2293,7 +2293,7 @@ function modulListe(){
   ];
   const list=all.filter(m=>canSee(m.v)&&!navVs.includes(m.v)).map(m=>({ic:m.ic,ad:m.ad,bd:m.bd,act:`go('${m.v}')`}));
   if(db.rol==='depocu'||db.rol==='magaza')list.unshift({ic:'📋',ad:'Sayım',act:'depoSayim()'});
-  if(db.rol==='magaza'){list.unshift({ic:'📷',ad:'Barkod Tara',act:'kameraTara()'});list.unshift({ic:'➕',ad:'Yeni Satış',act:'formSatis()'});}
+  if(db.rol==='magaza'){list.unshift({ic:'💸',ad:'Masraf Gir',act:'magazaMasraf()'});list.unshift({ic:'📷',ad:'Barkod Tara',act:'kameraTara()'});list.unshift({ic:'➕',ad:'Yeni Satış',act:'formSatis()'});}
   if(canHammadde())list.unshift({ic:'🗂️',ad:'Envanter',act:'envanterAc()'}); // sadece malzemeler (kumaş/aksesuar...)
   if(paraGoster())list.push({ic:'💰',ad:'Maliyet',act:'maliyetListesi()'}); // tek kutu: ürün maliyet listesi + yeni model hesabı (sekmeli)
   return list;
@@ -7425,6 +7425,25 @@ function kaydetKasaHareket(){const tut=+$('kh-t').value||0;if(tut<=0)return toas
   const a=($('kh-a').value||'').trim()||(_khYon==='in'?'Gelir':'Gider');
   if(!kasaHareket(hid,_khYon,tut,_khYon==='in'?'Gelir':'Gider',a))return;save();closeM();rKasa();toast((_khYon==='in'?'Gelir':'Gider')+' kaydedildi ✓ '+TL(tut));
 }
+function _magazaMasrafHesaplar(){ /* v211: mağaza elemanının masraf yazabileceği kasalar — kendi mağazasının TL hesapları (yoksa TL hesapların hepsi) */
+  const lk=magazaLokId(),H=(db.hesaplar||[]).filter(h=>hesapPB(h)==='TL'),L=H.filter(h=>(h.lokId||ANA_LOK)===lk);return L.length?L:H;}
+function magazaMasraf(){ /* v211: 🏪 mağaza elemanı kasadan çıkan küçük masrafı yazar; kasa ekranını ve bakiyeyi görmez. Yanlış girişi yönetici Kasa'dan iptal eder. */
+  if(db.rol!=='magaza')return;const H=_magazaMasrafHesaplar();if(!H.length)return toast('Kasa hesabı yok — yöneticine söyle');
+  const nk=nakitKasaSec(magazaLokId(),'TL'),sec=(H.includes(nk)?nk:H[0]).id;
+  open_('💸 Masraf Gir',`<div class="mini">Kasadan çıkan masrafı yaz (çay, kargo, temizlik…). Yöneticin Kasa'da görür; yanlış girersen yöneticin iptal eder.</div>
+    <label>Hangi kasadan?</label><select id="mm-h">${H.map(h=>`<option value="${h.id}" ${h.id===sec?'selected':''}>${esc(h.ad)}</option>`).join('')}</select>
+    <label>Tutar (₺)</label><input id="mm-t" type="number" inputmode="decimal" placeholder="0">
+    <label>Ne için?</label><input id="mm-a" list="mm-kat" maxlength="80" placeholder="ör. kargo, çay, temizlik">
+    <datalist id="mm-kat">${['Çay / ikram','Kargo','Temizlik','Yemek','Kırtasiye','Ulaşım','Diğer'].map(x=>`<option value="${x}">`).join('')}</datalist>
+    <button class="btn" style="margin-top:12px" onclick="magazaMasrafKaydet()">Kaydet</button>`);}
+function magazaMasrafKaydet(){ /* bulutta tür "gider": kurallar yalnız kendi lokasyonunun kasasından, tek anahtarlı ve kasayı eksiye düşürmeyen çıkışa izin verir */
+  if(db.rol!=='magaza')return;const t=yuv2(+($('mm-t')&&$('mm-t').value)||0);if(!(t>0))return toast('Tutar gir');
+  const a=(($('mm-a')&&$('mm-a').value)||'').trim();if(!a)return toast('Ne için olduğunu yaz');
+  const h=hesap(+($('mm-h')&&$('mm-h').value));if(!h||!_magazaMasrafHesaplar().includes(h))return toast('Kasa seç');
+  if(!bulut2Aktif()&&!hesapYeter(h.id,t))return toast('⚠️ '+h.ad+' bakiyesi yetersiz'); /* bulutta mağaza bakiyeyi göremez: yeterliliği kurallar denetler */
+  h.bakiye=yuv2((+h.bakiye||0)-t);
+  db.hareketler.push({id:nid('hr'),tarih:Date.now(),hesapId:h.id,yon:'out',tutar:t,tur:'Gider',aciklama:'🏪 '+a,cariId:null,lokId:magazaLokId(),kul:_kulAdi()});
+  save();closeM();render();toast('💸 Masraf kaydedildi ✓ '+TL(t));}
 /* --- Düzenli (sabit) giderler: kira, maaş, aidat... --- */
 function ayKodu(t){const d=t?new Date(t):new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 function duzenliGiderBekleyen(){const now=new Date(),bugun=now.getDate(),ay=ayKodu();const sonGun=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();return (db.duzenliGider||[]).filter(g=>g.aktif!==false&&bugun>=Math.min(+g.gun||1,sonGun)&&g.sonAy!==ay)}
