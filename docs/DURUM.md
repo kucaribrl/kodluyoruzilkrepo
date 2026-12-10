@@ -26,8 +26,8 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
   `firestore.rules` silindi, `firestore.v2.rules`'tan `veri/*` yolları, `functions` mutabakatından eski yol denetimi çıktı. Yedekten geri dönüş değişmedi.
 
 ## Bekleyen
-- CANLI = v217 (10.12.2026; #16 malzeme düzenleme, #15 iş emri stok birimi, #14 telefonla giriş, #13 çıkış temizliği, #12 yedekten dönüş, #11 mağaza masrafı). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
-- Canlı Firestore kuralı: YALNIZ `firestore.v2.rules`; canlıda v218 hâli (sipariş yalnız onaylı hesaptan + şema / boyut; 10.12.2026 kullanıcı yayınladı). v219 (erişimi kapatılan müşteri kendi verisini okuyamaz; fason yalnız onaylıyken, teslim 0–adet; emülatör 40e S2 / S3) depoda hazır, yayın bekliyor. Sunucu kipi açılırsa `islemUygula` güncellenmeli (yetki.mjs v212).
+- CANLI = v218 (10.12.2026; #18 fason teslim ekranı + kural v219, #17 kural v218, #16 malzeme düzenleme, #15 iş emri stok birimi, #14 telefonla giriş, #13 çıkış temizliği). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- Canlı Firestore kuralı: YALNIZ `firestore.v2.rules`, v219 hâli (v219 erişimi kapatılan müşteri kendi verisini okuyamaz + fason yalnız onaylıyken, teslim 0–adet; v218 sipariş yalnız onaylı hesaptan + şema / boyut; v212 mağaza masrafı) 10.12.2026 kullanıcı Console'dan yayınladı. Sunucu kipi açılırsa `islemUygula` güncellenmeli (yetki.mjs v212).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
