@@ -26,7 +26,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
   `firestore.rules` silindi, `firestore.v2.rules`'tan `veri/*` yolları, `functions` mutabakatından eski yol denetimi çıktı. Yedekten geri dönüş değişmedi.
 
 ## Bekleyen
-- CANLI = v212 (10.12.2026; #11 mağaza "Masraf Gir", #10 v211 Bekleyen İşler rol süzgeci, #9 v210 eski kopya düzeltmeleri; v209 = #7+#8 tek dal). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
+- CANLI = v214 (10.12.2026; #13 çıkış temizliği, #12 yedekten dönüş güvenliği, #11 mağaza "Masraf Gir", #10 Bekleyen İşler rol süzgeci, #9 v210). Kontrol listesi: `docs/CANLIYA-ALMA-v202.md`.
 - Canlı Firestore kuralı: YALNIZ `firestore.v2.rules`, v212 hâli (v210 yönetici `onay`; v212 mağaza masrafı: yalnız "gider", tek kasa anahtarı, kasa ≥ 0) 10.12.2026 kullanıcı Console'dan yayınladı. Sunucu kipi açılırsa `islemUygula` da güncellenmeli (yetki.mjs v212).
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
