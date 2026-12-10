@@ -1301,7 +1301,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-215'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-216'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -7992,6 +7992,9 @@ function ieKumasMaliyet(i){return (+i.kumasTukToplam||0)*(+i.kumasFiyat||0)*kurC
 function ieMalMaliyet(i){return (i.malzeme||[]).reduce((a,m)=>a+(+m.tutar||0)*kurCevir(m.pb),0)+ieKumasMaliyet(i);}
 const MAL_BIRIM=['kg','metre','adet','top','paket','düzine'];
 function ieCarpan(i){return i.birim==='seri'?Math.max(1,+i.seriAdet||1):1}
+/* v216: iş emri biriminde n → ürünün stok biriminde (seri üründe stok SERİ sayısıdır). Ör. iş emri adet, ürün 5'li seri: 100 adet → 20 seri. */
+function ieStokCevir(i,u,n){return u?n*ieCarpan(i)/birimAdet(u):n}
+function ieBirimFarkli(i,u){return !!u&&ieCarpan(i)!==birimAdet(u)}
 function ieSeriMi(i){return !!(i&&i.birim==='seri'&&ieCarpan(i)>1)} // seri (takım) işi mi — fason aşamaları parça (adet) sayılır
 function iePc(i,seriVal){return Math.round((+seriVal||0)*(ieCarpan(i)||1))} // seri değerini parça (adet) karşılığına çevir
 function ieFasonMaliyet(i){const c=ieCarpan(i);return (i.duraklar||[]).reduce((a,d)=>a+(+d.ucret||0)*(+d.gelen||0)*c,0)}
@@ -9034,6 +9037,7 @@ function isEmriTamamlaGoster(id){
   const rows=cols.length?cols.map((r,x)=>{let pf;const sk=sonRenk?Object.keys(sonRenk).find(k=>_lc(k)===_lc(r.ad)):null;if(sk!=null)pf=sonRenk[sk];else if(sonRenk)pf=0;/* gerçek renk sayımı varken sayılmamış renk 0 — oransal tahmin yok */else{const plan=(i.renkDagilim||[]).find(z=>z.ad===r.ad);const oran=plan?plan.adet/planTop:1/cols.length;pf=Math.round(saglam*oran)}return `<div class="syrow"><span class="sw sm" style="background:${guvenliRenk(r.hex)}"></span><span class="synm">${esc(r.ad||'—')}</span><input id="ta-${x}" data-ad="${esc(r.ad||'')}" type="number" inputmode="numeric" value="${pf}" class="syin"></div>`}).join(''):`<div class="syrow"><span class="synm">${esc(i.urun)}</span><input id="ta-0" data-ad="" type="number" inputmode="numeric" value="${saglam}" class="syin"></div>`;
   open_('📦 Stoğa Al · #'+i.id,`
     <div class="mini">Üretimden çıkan sağlam adet: <b>${saglam} ${esc(i.birim||'adet')}</b></div>
+    ${ieBirimFarkli(i,u)?`<div class="infobox" style="margin-top:8px">📏 Bu iş emri <b>${esc(i.birim==='seri'?ieCarpan(i)+"'li seri":'adet')}</b>, ürün <b>${esc(u.birim==='seri'?birimAdet(u)+"'li seri":'adet')}</b>: aşağıya iş emri biriminde gir; stoğa ürünün biriminde girer (ör. ${ieCarpan(i)===1?birimAdet(u)*10+' adet = 10 seri':'10 seri = '+ieStokCevir(i,u,10)+' '+(u.birim==='seri'?'seri':'adet')}).</div>`:''}
     ${!u?`<div class="infobox" style="margin-top:8px">🆕 <b>${esc(i.urun)}</b> (${esc(i.kod)}) yeni ürün olarak stoğa eklenecek.</div>`:''}
     ${karGoster()?`<div class="okbox" style="margin-top:8px">💰 Net adet maliyeti <b>${TL(birimAd)}</b>${ieSeriMi(i)?` <span class="mini">(seri başı ${TL(birim)})</span>`:''}${!u?' · satış fiyatı sonra ürün kartından düzenlenir':' → ürünün maliyetine (adet) yazılacak'}</div>`:''}
     ${lokListe().length>1?`<label style="margin-top:10px">📍 Hangi mağaza/depoya girsin?</label><select id="ta-lok">${lokListe().map(l=>`<option value="${l.id}" ${l.id===aktifLok?'selected':''}>${esc(l.ad)}${l.tip==='depo'?' · depo':''}</option>`).join('')}</select>`:''}
@@ -9076,6 +9080,9 @@ function isEmriStokla(id){
   const rowsData=[];document.querySelectorAll('#mB .syrow input[id^="ta-"]').forEach(el=>rowsData.push({ad:el.getAttribute('data-ad')||'',adet:Math.max(0,+el.value||0)})); // negatif girişi kırp
   const toplam=rowsData.reduce((a,r)=>a+r.adet,0);const saglam=ieSaglam(i);
   if(toplam<=0)return toast('⚠️ Stoğa girecek adet 0 — en az bir renge adet gir (ya da iş emrini iptal et)');
+  const u=i.urunId?urun(i.urunId):null;
+  if(ieBirimFarkli(i,u)){const ba=birimAdet(u),bk=rowsData.find(r=>r.adet&&Math.abs(ieStokCevir(i,u,r.adet)-Math.round(ieStokCevir(i,u,r.adet)))>1e-9);
+    if(bk)return toast(`⚠️ ${u.ad} ${ba}'li seri satılıyor: ${bk.ad?bk.ad+' rengi ':''}${bk.adet*ieCarpan(i)} parça tam seri etmiyor — parça sayısı ${ba}'in katı olmalı`,4200);}
   if(toplam>saglam+0.001)return askConfirm(`Girdiğin toplam ${toplam} ${i.birim||'adet'}, üretimden çıkan sağlam ${saglam}'den FAZLA.\nYine de bu kadar stoğa alınsın mı?`,()=>_isEmriStoklaCommit(id,rowsData,hedefLok),'Yine de Al');
   _isEmriStoklaCommit(id,rowsData,hedefLok);
 }
@@ -9087,21 +9094,22 @@ function _isEmriStoklaCommit(id,rowsData,hedefLok){
   let u=i.urunId?urun(i.urunId):null;
   if(!u){ // numune → yeni ürün oluştur
     const renkler=(i.renkDagilim&&i.renkDagilim.length)?i.renkDagilim.map((r,idx)=>({ad:r.ad,hex:hexFromAd(r.ad)||PAL[idx%PAL.length],foto:idx===0?(i.foto||''):'',barkod:genBarkod(),stok:0,kirik:null})):[{ad:'',hex:PAL[0],foto:i.foto||'',barkod:genBarkod(),stok:0,kirik:null}];
-    u={id:nid('u'),ad:i.urun,kod:i.kod,kat:'',marka:'',cesit:'Markalı',kaynak:'uretim',birim:i.birim||'seri',seri:i.seriAdet||5,bedenler:[],renkler,stok:0,alis:(setMal&&birimAd)?Math.round(birimAd):0,satis:(setMal&&birimAd)?Math.round(birimAd*1.4):0,karYuzde:40,kritik:10,pb:'TL',raf:'',pasif:false,not:'İş emri #'+i.id+' ile üretildi'};
+    u={id:nid('u'),ad:i.urun,kod:i.kod,kat:'',marka:'',cesit:'Markalı',kaynak:'uretim',birim:i.birim||'seri',seri:i.birim==='seri'?ieCarpan(i):(+i.seriAdet||5),bedenler:[],renkler,stok:0,alis:(setMal&&birimAd)?Math.round(birimAd):0,satis:(setMal&&birimAd)?Math.round(birimAd*1.4):0,karYuzde:40,kritik:10,pb:'TL',raf:'',pasif:false,not:'İş emri #'+i.id+' ile üretildi'};
     db.urunler.push(u);i.urunId=u.id;
   }
+  rowsData=rowsData.map(r=>({ad:r.ad,adet:Math.round(ieStokCevir(i,u,r.adet))}));const toplamU=rowsData.reduce((a,r)=>a+r.adet,0); /* v216: ürünün stok birimine çevrildi */
   if(renkObjs(u).length){rowsData.forEach(rd=>{if(!rd.adet)return;let r=renkObjs(u).find(x=>(x.ad||'').toLocaleLowerCase('tr-TR')===(rd.ad||'').toLocaleLowerCase('tr-TR'));if(!r&&renkObjs(u).length===1)r=renkObjs(u)[0];
       if(!r){ // çok renkli üründe eşleşmeyen üretim rengi → yeni renk satırı aç (adet kaybolmasın)
         r={ad:rd.ad||'—',hex:hexFromAd(rd.ad)||PAL[renkObjs(u).length%PAL.length],foto:'',barkod:genBarkod(),stok:0,kirik:null};u.renkler.push(r);}
       if(aktifYaz)r.stok=(+r.stok||0)+rd.adet; // aktif lokasyon → projeksiyona yaz (save flush eder)
       else{r.loklar=r.loklar||{};r.loklar[hedefLok]=(+r.loklar[hedefLok]||0)+rd.adet;} // başka depo → doğrudan loklar'a
     });if(aktifYaz)u.stok=stokTop(u);}
-  else{if(aktifYaz)u.stok=(+u.stok||0)+toplam;else{u.loklar=u.loklar||{};u.loklar[hedefLok]=(+u.loklar[hedefLok]||0)+toplam;}}
+  else{if(aktifYaz)u.stok=(+u.stok||0)+toplamU;else{u.loklar=u.loklar||{};u.loklar[hedefLok]=(+u.loklar[hedefLok]||0)+toplamU;}}
   if(setMal&&birimAd>0)u.alis=u.pb==='USD'?+(birimAd/(+db.kurUSD||1)).toFixed(2):u.pb==='EUR'?+(birimAd/(+db.kurEUR||1)).toFixed(2):Math.round(birimAd); // PARÇA (adet) başı TL maliyet → ürünün para birimine çevrilir (u.alis adet başıdır, satışta birimAdet ile çarpılır)
   (i.duraklar||[]).forEach(d=>{ieBorcGuncelle(d,ieCarpan(i));d.durum='tamam'});
   const _kiade=ieKumasMutabaka(i); // kumaşı gerçek kesime göre düzelt (fazla düşen iade / eksik ek düş)
   i.durum='tamam';i.stoklandi=true;i.kapanis=Date.now();
-  save();closeM();rUretim();toast(`${toplam} ${u.birim} ${!aktifYaz?lokAd(hedefLok)+'\'e ':''}stoğa girdi ✓${setMal&&birimAd?' · adet maliyeti ₺'+Math.round(birimAd):''}`);
+  save();closeM();rUretim();toast(`${toplamU} ${u.birim||'adet'} ${!aktifYaz?lokAd(hedefLok)+'\'e ':''}stoğa girdi ✓${setMal&&birimAd?' · adet maliyeti ₺'+Math.round(birimAd):''}`);
   if(Math.abs(_kiade||0)>0.001){const k=db.hammadde.find(h=>h.id===i.kumasId);const bir=k?(k.birim||''):'';setTimeout(()=>toast(_kiade>0?`🧵 ${_kiade.toLocaleString('tr-TR',{maximumFractionDigits:2})} ${bir} kumaş stoğa iade (kesim planlanandan az)`:`🧵 ${(-_kiade).toLocaleString('tr-TR',{maximumFractionDigits:2})} ${bir} ek kumaş düşüldü (kesim planlanandan fazla)`),1500);}
 }
 /* --- İş emri iptali --- */
