@@ -1301,7 +1301,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-218'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-219'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1779,6 +1779,11 @@ function hesapPB(h){return h&&pbGecerli(h.pb)?h.pb:'TL';}
    adlı döviz kasasına, kapora / POS gibi kayıtlar yanlış kanala düşebiliyordu. */
 /* v196: iptal edilmiş kasa kaydı (iptal:true) ve onun ters kaydı (tip 'iptal') gelir / gider / kâr raporlarında sayılmaz — ikisi birlikte etkisiz */
 function _hrGecerli(x){return !!x&&!x.iptal&&x.tip!=='iptal';}
+/* v219: hareket tutarının TL karşılığı (raporlar). sema 2: tutar `pb`de (cari TL ise o günkü mahsup cariTutar); v189 (`tutarPB` var, sema yok): tutar zaten TL;
+   kasa hareketi: tutar bağlı hesabın para biriminde (pb yazılmaz) → güncel kurla. Politika: docs/DOVIZ-CARI.md */
+function _hrTL(x){if(!x)return 0;const t=+x.tutar||0;if(x.sema!==2&&x.tutarPB!=null)return t;
+  const pb=x.pb||((typeof hesap==='function'&&hesap(x.hesapId))||{}).pb||'TL';if(pb==='TL')return t;
+  if(x.cariPB==='TL'&&x.cariTutar!=null)return +x.cariTutar||0;return t*pbKur(pb);}
 function _nakitMi(x){return !!x&&(x.tur==='nakit'||(!x.tur&&/nakit|kasa/i.test(x.ad||'')));}
 /* mağazanın, satırın PARA BİRİMİNDEKİ nakit kasası; yoksa TL nakit kasası (döviz satırını applySatis sarmalayıcısı kendi kasasına taşır, o da yoksa
    kurla TL'de kalır). Döviz kasasına TL tutar YAZILMAZ. */
@@ -10749,16 +10754,16 @@ function rapCtx(){
   const kesikTop=sat.reduce((a,s)=>a+(+s.kesik||0)*satisDiv(s),0);
   // tahsilat TEK tanım (dönem ve önceki dönem aynı formülle): peşin kısım + o dönemde yapılan cari tahsilatları/taksitler
   const tahsilOf=(arr,r)=>{let tt=arr.reduce((a,s)=>{const takOd=(s.taksitler||[]).filter(t=>t.odendi).reduce((x,t)=>x+(+t.tutar||0),0);return a+Math.max(0,(+s.odenen||0)-takOd)*satisDiv(s)},0);
-    (db.hareketler||[]).filter(x=>x.tip==='tahsilat'&&r(x.tarih)&&(!_lf||(x.lokId||ANA_LOK)===_lf)).forEach(x=>tt+=(+x.tutar||0));return tt;};
+    (db.hareketler||[]).filter(x=>x.tip==='tahsilat'&&_hrGecerli(x)&&r(x.tarih)&&(!_lf||(x.lokId||ANA_LOK)===_lf)).forEach(x=>tt+=_hrTL(x));return tt;}; /* v219: dövizli tahsilat TL'ye çevrilir, iptal edilen sayılmaz */
   let tahsil=tahsilOf(sat,inRange);
   const ciroGross=sat.reduce((a,s)=>a+toTL(s),0);       // KDV dahil — tahsilat/açık için
   const acikDonem=Math.max(0,ciroGross-tahsil-kesikTop);
   const tahOran=ciroGross?Math.round(tahsil/ciroGross*100):0;
   const acikAlacak=db.cariler.filter(c=>c.tip==='musteri'&&c.bakiye>0).reduce((a,c)=>a+c.bakiye,0);
   const kdv=sat.reduce((a,s)=>a+(+s.kdvTutar||0)*satisDiv(s),0);
-  const giderTop=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_hrGecerli(x)&&inRange(x.tarih)).reduce((a,x)=>a+(+x.tutar||0),0);
+  const giderTop=(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_hrGecerli(x)&&inRange(x.tarih)).reduce((a,x)=>a+_hrTL(x),0);
   // K-Z için işletme gideri: tedarik/fason ödemeleri HARİÇ (maliyet zaten COGS'ta) — çift sayım önlenir
-  const isletmeGider=(db.hareketler||[]).filter(x=>x.yon==='out'&&(x.tur==='Gider'||x.tur==='Ortak Harcama')&&_hrGecerli(x)&&inRange(x.tarih)).reduce((a,x)=>a+(+x.tutar||0),0);
+  const isletmeGider=(db.hareketler||[]).filter(x=>x.yon==='out'&&(x.tur==='Gider'||x.tur==='Ortak Harcama')&&_hrGecerli(x)&&inRange(x.tarih)).reduce((a,x)=>a+_hrTL(x),0);
   const cogs=ciro-brutKar; // satılan malın maliyeti (net ciro − brüt kâr)
   const netKar=brutKar-isletmeGider;
   const gy=rapGecenYilAralik();
@@ -10919,7 +10924,7 @@ function rapPara(R){let h='';
 function rapGider(R){let h='';
   const gGrup={};(db.hareketler||[]).filter(x=>x.yon==='out'&&x.tur!=='Transfer'&&_hrGecerli(x)&&R.inRange(x.tarih)).forEach(x=>{
     const k=x.tur==='Ortak Harcama'?'Ortak Harcama':(x.tur==='odeme'||x.tip==='odeme')?'Fason / Tedarik':((x.aciklama||x.tur||'Diğer').split('·')[0].trim()||'Diğer');
-    gGrup[k]=(gGrup[k]||0)+(+x.tutar||0);
+    gGrup[k]=(gGrup[k]||0)+_hrTL(x);
   });
   const gRows=Object.entries(gGrup).sort((a,b)=>b[1]-a[1]).map(([ad,v])=>({ad,v}));
   const gToplam=gRows.reduce((a,r)=>a+r.v,0);
@@ -10947,10 +10952,10 @@ function rapStok(R){let h='';
   }else h+=`<div class="mini">Tüm stoklar yeterli 👍</div>`;
   h+=`</div>`;
   if(R.kar){
-    const marjList=db.urunler.map(u=>{const bk=(+u.satis||0)-(+u.alis||0);return {ad:u.ad,bk,m:u.satis?Math.round(bk/u.satis*100):0,satis:+u.satis||0}}).filter(x=>x.satis>0);
+    const marjList=db.urunler.map(u=>{const st=urunSatisTL(u)/birimAdet(u),bk=st-urunAlisTL(u);return {ad:u.ad,bk,m:st?Math.round(bk/st*100):0,satis:st}}).filter(x=>x.satis>0); /* v219: dövizli ürün kura çevrilir; PARÇA başı TL (urunSatisTL seri fiyatıdır, urunAlisTL parça) */
     const enKarli=[...marjList].sort((a,b)=>b.m-a.m).slice(0,8);
     if(enKarli.length){
-      h+=`<div class="sec">Ürün Kâr Marjı <span class="mini" style="text-transform:none;font-weight:600">birim bazında</span></div><div class="card" style="padding:4px 13px">`+enKarli.map(x=>`<div class="exrow"><div class="exl"><b>${esc(x.ad)}</b><small>birim kâr +₺${Math.round(x.bk).toLocaleString('tr-TR')}</small></div><div class="exb" style="color:${x.m>=30?'var(--good)':x.m>=15?'var(--warn)':'var(--bad)'};font-weight:800">%${x.m}</div></div>`).join('')+`</div>`;
+      h+=`<div class="sec">Ürün Kâr Marjı <span class="mini" style="text-transform:none;font-weight:600">birim bazında</span></div><div class="card" style="padding:4px 13px">`+enKarli.map(x=>`<div class="exrow"><div class="exl"><b>${esc(x.ad)}</b><small>parça başı kâr ${x.bk<0?'−':'+'}₺${Math.round(Math.abs(x.bk)).toLocaleString('tr-TR')}</small></div><div class="exb" style="color:${x.m>=30?'var(--good)':x.m>=15?'var(--warn)':'var(--bad)'};font-weight:800">%${x.m}</div></div>`).join('')+`</div>`;
       const dusuk=marjList.filter(x=>x.m<20).sort((a,b)=>a.m-b.m).slice(0,3);
       if(dusuk.length)h+=`<div class="mini" style="margin:6px 3px">⚠️ Düşük marjlı: ${dusuk.map(x=>esc(x.ad)+' (%'+x.m+')').join(' · ')} — fiyat gözden geçir</div>`;
     }
@@ -10963,7 +10968,7 @@ function rapStok(R){let h='';
   const _kat=u=>(u.birim==='seri'?(+u.seri||1):1); // seri ürün parça×seri
   const cokLok=cokLokGor();const _stk=u=>lokTekMod()?lokStokTop(u,aktifLok):urunTumStok(u); // tek mağaza görünümünde sadece seçili mağaza
   const stMal=db.urunler.reduce((a,u)=>a+_stk(u)*urunAlisTL(u)*_kat(u),0); // dövizli ürün kura çevrilir
-  const stSat=db.urunler.reduce((a,u)=>a+_stk(u)*urunSatisTL(u)*_kat(u),0);
+  const stSat=db.urunler.reduce((a,u)=>a+_stk(u)*urunSatisTL(u),0); /* v219: urunSatisTL zaten satış birimi (seri) fiyatı — seri adediyle ikinci kez çarpılmaz */
   h+=`<div class="sec">Toplam Stok Değeri${cokLok?' <span class="mini" style="text-transform:none;font-weight:600">tüm mağazalar</span>':''}</div><div class="g2"><div class="card" style="padding:12px;margin:0;text-align:center"><div class="mini">Maliyet değeri</div><div style="font-weight:800;font-size:17px">${TL(stMal)}</div></div><div class="card" style="padding:12px;margin:0;text-align:center"><div class="mini">Satış değeri</div><div style="font-weight:800;font-size:17px;color:var(--good)">${TL(stSat)}</div></div></div><div class="mini" style="margin:6px 3px">📦 Elindeki mal satılırsa potansiyel <b style="color:var(--good)">${TL(stSat-stMal)}</b> brüt kâr</div>`;
   if(cokLok){h+=`<div class="card" style="padding:4px 13px;margin-top:8px">`+lokListe().map(l=>{const mal=db.urunler.reduce((a,u)=>a+lokStokTop(u,l.id)*urunAlisTL(u)*_kat(u),0);const ad=db.urunler.reduce((a,u)=>a+lokStokTop(u,l.id),0);return `<div class="kv" onclick="setAktifLok('${l.id}')" style="cursor:pointer"><span class="k">${lokIc(l.id)} ${esc(l.ad)}${l.id===aktifLok?' <span class="pill ok">aktif</span>':''} <span class="mini">${ad} adet</span></span><span class="v">${TL(mal)}</span></div>`}).join('')+`</div><div class="mini" style="margin:5px 3px">🏬 Mağaza mağaza stok maliyet değeri</div>`;}
   return h;
