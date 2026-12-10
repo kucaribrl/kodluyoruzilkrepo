@@ -1301,7 +1301,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-214'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-215'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1446,7 +1446,15 @@ let bulutKul=null; // giriş yapan portal kullanıcısının profili
 const ROL_AD={admin:'Yönetici',ortak:'Ortak',magaza:'Mağaza',depocu:'Depocu',musteri:'Müşteri',calisan:'Çalışan',fason:'Fason',fasontakip:'Fason Takipçi'};
 // Portal kullanıcı: kendi hesabını oluşturur (onaysız — admin onaylayana kadar giremez)
 // Giriş kimliği: '@' varsa e-posta; yoksa telefon → sentetik e-posta (Firebase e-posta ister ama kullanıcı telefonla girer)
-function kimlikMail(x){x=(''+(x||'')).trim();if(!x)return '';if(x.includes('@'))return x.toLowerCase();const d=x.replace(/\D/g,'');return d?('u'+d+'@iqbasics.app'):'';}
+/* v215: telefon TEK biçime çevrilir (son 10 hane, başına 0): "0532…", "+90 532…", "532…" aynı hesaba gider. */
+function kimlikMail(x){x=(''+(x||'')).trim();if(!x)return '';if(x.includes('@'))return x.toLowerCase();const d=x.replace(/\D/g,'');if(!d)return '';return 'u'+(d.length>=10?'0'+d.slice(-10):d)+'@iqbasics.app';}
+/* v215 öncesi hesaplar telefon NASIL yazıldıysa öyle açıldı → girişte önce tek biçim, sonra eski olası biçimler denenir */
+function kimlikAdaylar(x){const k=kimlikMail(x);if(!k||k.indexOf('@iqbasics.app')<0||(''+x).includes('@'))return k?[k]:[];
+  const d=(''+x).replace(/\D/g,''),a=[k,'u'+d+'@iqbasics.app'];if(d.length>=10){const s=d.slice(-10);a.push('u'+s+'@iqbasics.app','u90'+s+'@iqbasics.app');}return [...new Set(a)];}
+/* Aday kimliklerle sırayla girer. Hesap yoksa (user-not-found / invalid-credential) sıradakine geçer; şifre yanlış ya da başka hata → durur. */
+async function kimlikGiris(auth,x,pw){const ad=kimlikAdaylar(x);let son=null;
+  for(const m of ad){try{return await auth.signInWithEmailAndPassword(m,pw);}catch(e){son=e;const c=e&&e.code||'';if(c!=='auth/user-not-found'&&c!=='auth/invalid-credential'&&c!=='auth/invalid-login-credentials')throw e;}}
+  throw son||Object.assign(new Error('kimlik yok'),{code:'auth/invalid-credential'});}
 async function bulutKayit(mail,pw,ad,tel,rolIstek,istenenCari){
   if(!bulutBaslat())return {ok:false,hata:'Bulut ayarlı değil'};
   const r=['musteri','calisan','fason','magaza','depocu','ortak','fasontakip'].includes(rolIstek)?rolIstek:'musteri';
@@ -1466,8 +1474,8 @@ async function bulutKayit(mail,pw,ad,tel,rolIstek,istenenCari){
 // Portal kullanıcı / admin: giriş (telefon veya e-posta ile)
 async function bulutGirisPortal(mail,pw){
   if(!bulutBaslat())return {ok:false,hata:'Bulut ayarlı değil'};
-  const authMail=kimlikMail(mail);
-  try{await firebase.auth().signInWithEmailAndPassword(authMail,pw);await bulutProfilYukle();await bulutRolVerisiYukle();return {ok:true};}
+  if(!kimlikMail(mail))return {ok:false,hata:'Telefon (veya e-posta) gerekli'};
+  try{await kimlikGiris(firebase.auth(),mail,pw);await bulutProfilYukle();await bulutRolVerisiYukle();return {ok:true};}
   catch(e){return {ok:false,hata:e.code==='auth/invalid-credential'||e.code==='auth/wrong-password'||e.code==='auth/user-not-found'?'Telefon/e-posta veya şifre hatalı':(e.code||e.message)}}
 }
 // Girişten sonra role göre bulut verisini yükle (müşteri: bakiye+geçmiş+sipariş; fason: iş emirleri)
@@ -2073,12 +2081,12 @@ function oturumKilidiGoster(){const el=$('oturumKilit');if(!el)return;el.style.d
 async function oturumKilitGiris(){
   const m=$('ok-msg');
   if(!bulutBaslat()){if(m)m.textContent='Bulut ayarlı değil';return;}
-  const mail=kimlikMail($('ok-mail')?.value), pw=$('ok-pw')?.value||''; /* v203: telefonla da girilir (kimlikMail: telefon → hesap e-postası) */
-  if(!mail||!pw){if(m)m.textContent='E-posta / telefon ve şifre gir';return;}
+  const kim=($('ok-mail')?.value||'').trim(), pw=$('ok-pw')?.value||''; /* v203: telefonla da girilir; v215: telefonun her yazılışı (kimlikGiris) */
+  if(!kimlikMail(kim)||!pw){if(m)m.textContent='E-posta / telefon ve şifre gir';return;}
   if(m)m.textContent='Giriş yapılıyor…';
   try{
     // 1) BULUTA giriş (şifre doğrulama = cihaz kilidini açar)
-    await firebase.auth().signInWithEmailAndPassword(mail,pw);
+    await kimlikGiris(firebase.auth(),kim,pw);
     await bulutProfilYukle(); await bulutRolVerisiYukle();
     // 🔐 Kilidi yalnız BU işletmenin onaylı personeli/yöneticisi açabilir (müşteri hesabı açamaz)
     const rr=bulutKul&&bulutKul.rol;
@@ -9704,6 +9712,8 @@ async function _musteriBulutHesapAc(c){
   const ayni=db.cariler.filter(x=>x.id!==c.id&&x.tip==='musteri'&&(x.tel||'').replace(/\D/g,'')===tel).map(x=>x.ad);
   if(_ortamHatasi(FB_CONFIG))return {d:'hata',m:_ortamHatasi(FB_CONFIG)};
   const authMail=kimlikMail(tel),secName='iqb-sec';
+  /* v215: aynı telefon eski biçimle (0'sız / 90'lı) açılmışsa yeni biçimle İKİNCİ hesap açılmasın */
+  try{const q=await _fb.collection('kullanicilar').where('girisMail','in',kimlikAdaylar(tel)).get();if(q&&!q.empty)return {d:'kayitli',m:'Bu telefonla zaten bir bulut hesabı var'+(ayni.length?' (aynı telefon: '+ayni.join(', ')+')':'')+' — "👥 Bulut Kullanıcıları"ndan kontrol edip bu cariye bağlayın'};}catch(e){console.warn('kimlik kontrol',e&&e.code);}
   let sec;try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return {d:'hata',m:'Bulut başlatılamadı: '+(e.code||e.message)};}
   let uid=null;
   try{const cred=await sec.auth().createUserWithEmailAndPassword(authMail,pw);uid=cred.user.uid;
