@@ -1301,7 +1301,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-220'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-221'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -8631,6 +8631,12 @@ function deFiyat(){const fad=($('de-fas')?.value||'').trim();const uc=$('de-uc')
   if(f&&f.fiyatlar&&f.fiyatlar[op]&&!uc.value){uc.value=f.fiyatlar[op];return;} // önce fasonun kayıtlı fiyatı
   const i=_deIeId?db.isemirleri.find(v=>v.id===_deIeId):null; // yoksa maliyet kartından gelen plan ücreti
   if(i&&i.planUcret&&+i.planUcret[op]>0&&!uc.value)uc.value=i.planUcret[op];}
+/* v221: durak düzenlerken fason değişince ücret o fasonun bu işlem için kayıtlı fiyatıyla dolar (yoksa plan ücreti). Elle yazılan ücret ezilmez;
+   ücret boşsa ya da hâlâ durağın eski / son otomatik değeriyse güncellenir. */
+function dFiyat(id,x){const uc=$('d-uc');const i=db.isemirleri.find(v=>v.id===id);const d=i&&i.duraklar[x];if(!uc||!d||uc.dataset.elle==='1')return;
+  const fad=($('d-fas')?.value||'').trim().toLocaleLowerCase('tr-TR');const f=fad&&db.cariler.find(c=>c.tip==='fason'&&(c.ad||'').toLocaleLowerCase('tr-TR')===fad);
+  const yeni=(f&&f.fiyatlar&&+f.fiyatlar[d.ad]>0)?+f.fiyatlar[d.ad]:(i.planUcret&&+i.planUcret[d.ad]>0?+i.planUcret[d.ad]:0);
+  if(yeni>0){uc.value=yeni;uc.dataset.oto='1';}}
 function durakEkleKaydet(id){const i=db.isemirleri.find(v=>v.id===id);if(!i||i.durum==='tamam')return;const op=$('de-islem').value;const ad=op==='__x'?($('de-ozel').value||'').trim():op;
   if(!ad)return toast('İşlem adı gir');
   const _lc=s=>(s||'').toLocaleLowerCase('tr-TR');
@@ -8872,10 +8878,10 @@ function durakGuncelle(id,x){
   const i=db.isemirleri.find(v=>v.id===id);const d=i.duraklar[x];const fs=fasonlar();
   dFoto=d.foto||'';
   open_(d.ad+' · Fason / Ücret',`
-    <label>Fason Firma <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">— yaz, yoksa otomatik eklenir</span></label>
-    <input id="d-fas" list="fason-dl" autocomplete="off" value="${esc((d.fasonId&&cari(d.fasonId))?cari(d.fasonId).ad:'')}" placeholder="Fason firma adı (boş = dışarı yok)">
+    <label>Fason Firma <span style="text-transform:none;letter-spacing:0;font-weight:600;color:var(--sub)">${fasonAcabilir()?'— yaz, yoksa otomatik eklenir':'— listeden seç'}</span></label>
+    <input id="d-fas" list="fason-dl" autocomplete="off" value="${esc((d.fasonId&&cari(d.fasonId))?cari(d.fasonId).ad:'')}" placeholder="Fason firma adı (boş = dışarı yok)" oninput="dFiyat(${id},${x})">
     <datalist id="fason-dl">${fs.map(f=>`<option value="${esc(f.ad)}">`).join('')}</datalist>
-    <label>₺ / adet (anlaşılan ücret)</label><input id="d-uc" type="number" inputmode="numeric" value="${d.ucret||''}" placeholder="0">
+    <label>₺ / adet (anlaşılan ücret)</label><input id="d-uc" type="number" inputmode="numeric" value="${d.ucret||''}" placeholder="0" oninput="this.dataset.elle='1'">
     <label>Not (fason için)</label><input id="d-not" value="${esc(d.not||'')}" placeholder="ör. yaka koyu, ütü buharlı">
     <label>📷 Numune / örnek foto</label><div id="d-foto-box"></div>
     <div class="infobox">Adet girişi <b>renk renk "Teslim Al"</b> ile yapılır. Buradan sadece fason firma ve ücret ayarlanır.</div>
