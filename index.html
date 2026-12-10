@@ -1270,7 +1270,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-210'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-211'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2155,28 +2155,29 @@ function rPanel(){
 
   // BEKLEYEN İŞLER — role göre filtreli
   const bekleyen=[];
-  if(para){ // patron/ortak
-    db.bekleyenPortal.forEach(o=>bekleyen.push({ic:'📮',bg:'var(--thr-s)',t:o.mus+' · portal siparişi',s:o.kalemler.length+' kalem · '+TL(o.tutar),act:()=>portalOnay(o.id)}));
-    {const dt=duzeltmeTalepleri();if(dt.length)bekleyen.push({ic:'📝',bg:'var(--thr-s)',t:dt.length+' satış düzeltme talebi — onay bekliyor',s:dt.slice(0,3).map(x=>x.s.mus).join(', ')+(dt.length>3?'…':'')+' · cari / stok etkiler',act:()=>duzeltmeTalepleriAc()});} /* v194 (K2) */
-    {const onSip=db.satislar.filter(s=>s.eksikStok&&!s.iptal&&s.teslimDurum==='ayrildi');const bek=onSip.filter(s=>onSipEksik(s).length),gel=onSip.filter(s=>!onSipEksik(s).length);const ad=a=>a.slice(0,3).map(s=>s.mus).join(', ')+(a.length>3?'…':'');
+  /* v211: her satır kendi iznine bağlı — "para görür" izni tek başına tüm listeyi açmaz (fason yalnız kendi bloğunu görür) */
+  const yon=db.rol==='patron'||db.rol==='ortak',fsn=db.rol==='fason';
+  const bSat=!fsn&&canSee('satis'),bUre=!fsn&&canSee('uretim'),bHam=!fsn&&canHammadde();
+    if(yon&&canSee('portal'))db.bekleyenPortal.forEach(o=>bekleyen.push({ic:'📮',bg:'var(--thr-s)',t:o.mus+' · portal siparişi',s:o.kalemler.length+' kalem · '+TL(o.tutar),act:()=>portalOnay(o.id)}));
+    if(yon&&_finansYonetici()){const dt=duzeltmeTalepleri();if(dt.length)bekleyen.push({ic:'📝',bg:'var(--thr-s)',t:dt.length+' satış düzeltme talebi — onay bekliyor',s:dt.slice(0,3).map(x=>x.s.mus).join(', ')+(dt.length>3?'…':'')+' · cari / stok etkiler',act:()=>duzeltmeTalepleriAc()});} /* v194 (K2) */
+    if(bSat){const onSip=db.satislar.filter(s=>s.eksikStok&&!s.iptal&&s.teslimDurum==='ayrildi');const bek=onSip.filter(s=>onSipEksik(s).length),gel=onSip.filter(s=>!onSipEksik(s).length);const ad=a=>a.slice(0,3).map(s=>s.mus).join(', ')+(a.length>3?'…':'');
      if(bek.length)bekleyen.push({ic:'⏳',bg:'var(--thr-s)',t:bek.length+' ön sipariş — mal bekleniyor',s:ad(bek)+' · stoğa girene kadar kilitli',act:()=>{satisFilt='ayrildi';go('satis')}});
      if(gel.length)bekleyen.push({ic:'📦',bg:'var(--good-s)',t:gel.length+' ön siparişin malı geldi ✓',s:ad(gel)+' · artık teslim edilebilir',act:()=>{satisFilt='ayrildi';go('satis')}});}
-    {const eksS=db.satislar.filter(s=>!s.iptal&&satEksikList(s).length);if(eksS.length)bekleyen.push({ic:'⚠️',bg:'var(--bad-s)',t:eksS.length+' siparişte eksik — müşteriyle çözülecek',s:eksS.slice(0,3).map(s=>s.mus).join(', ')+(eksS.length>3?'…':'')+' · renk değiştir / çıkar / bildir',act:()=>eksikCozPanel(eksS[0].id)});}
-    db.isemirleri.filter(i=>i.durum==='devam').forEach(i=>{const gec=-gunFark(i.baslangic+i.gun*86400000);if(gec>0)bekleyen.push({ic:'⏱️',bg:'var(--bad-s)',t:'İş Emri #'+i.id+' gecikti',s:i.urun+' · '+gec+' gün geç',act:()=>uretimDetay(i.id)})});
-    db.malSiparis.filter(s=>sipAcik(s)&&s.beklenen&&gunFark(s.beklenen)<=3).forEach(s=>{const g=gunFark(s.beklenen);bekleyen.push({ic:'🚚',bg:g<0?'var(--bad-s)':'var(--thr-s)',t:s.ad+' siparişi'+(g<0?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · bugün gelmeli':' · '+g+' gün kaldı'),s:(s.ted?s.ted+' · ':'')+(s.durum==='kismi'?'kalan '+sipKalan(s):(+s.miktar||0))+' '+(s.birim||''),act:()=>malSipDetay(s.id)})});
-    db.malSiparis.filter(s=>sipAcik(s)&&s.oto&&s.ieId&&!s.beklenen).forEach(s=>bekleyen.push({ic:'🛒',bg:'var(--warn-s)',t:s.ad+' alınacak',s:'İş Emri #'+s.ieId+(s.ieKod?' ('+s.ieKod+')':'')+' için · '+(+s.miktar||0)+' '+(s.birim||''),act:()=>malSipDetay(s.id)}));
-    db.isemirleri.filter(i=>i.durum==='devam'&&i.malzemeGeldiBildirim).forEach(i=>bekleyen.push({ic:'✅',bg:'var(--good-s)',t:'İş Emri #'+i.id+' — malzemeler geldi',s:(i.urun||'')+' · üretime devam edebilirsin',act:()=>uretimDetay(i.id)}));
-    db.hammadde.filter(h=>(+h.kritik||0)>0&&(+h.stok||0)<=(+h.kritik||0)).forEach(h=>{const gel=malGelecek(h);bekleyen.push({ic:'🧵',bg:'var(--bad-s)',t:h.ad+' azaldı',s:'stok '+(+h.stok||0).toLocaleString('tr-TR')+' '+(h.birim||'')+' (kritik '+(+h.kritik||0)+')'+(gel>0?' · 🚚 '+gel.toLocaleString('tr-TR')+' yolda':''),act:()=>{envView='stok';go('envanter')}})});
-    db.cekler.filter(c=>c.durum==='portfoyde'&&gunFark(c.vade)<=7).forEach(c=>{const g=gunFark(c.vade),ov=g<0,al=c.tip==='alinan';
+    if(bSat){const eksS=db.satislar.filter(s=>!s.iptal&&satEksikList(s).length);if(eksS.length)bekleyen.push({ic:'⚠️',bg:'var(--bad-s)',t:eksS.length+' siparişte eksik — müşteriyle çözülecek',s:eksS.slice(0,3).map(s=>s.mus).join(', ')+(eksS.length>3?'…':'')+' · renk değiştir / çıkar / bildir',act:()=>eksikCozPanel(eksS[0].id)});}
+    if(bUre)db.isemirleri.filter(i=>i.durum==='devam').forEach(i=>{const gec=-gunFark(i.baslangic+i.gun*86400000);if(gec>0)bekleyen.push({ic:'⏱️',bg:'var(--bad-s)',t:'İş Emri #'+i.id+' gecikti',s:i.urun+' · '+gec+' gün geç',act:()=>uretimDetay(i.id)})});
+    if(bHam)db.malSiparis.filter(s=>sipAcik(s)&&s.beklenen&&gunFark(s.beklenen)<=3).forEach(s=>{const g=gunFark(s.beklenen);bekleyen.push({ic:'🚚',bg:g<0?'var(--bad-s)':'var(--thr-s)',t:s.ad+' siparişi'+(g<0?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · bugün gelmeli':' · '+g+' gün kaldı'),s:(s.ted?s.ted+' · ':'')+(s.durum==='kismi'?'kalan '+sipKalan(s):(+s.miktar||0))+' '+(s.birim||''),act:()=>malSipDetay(s.id)})});
+    if(bHam)db.malSiparis.filter(s=>sipAcik(s)&&s.oto&&s.ieId&&!s.beklenen).forEach(s=>bekleyen.push({ic:'🛒',bg:'var(--warn-s)',t:s.ad+' alınacak',s:'İş Emri #'+s.ieId+(s.ieKod?' ('+s.ieKod+')':'')+' için · '+(+s.miktar||0)+' '+(s.birim||''),act:()=>malSipDetay(s.id)}));
+    if(bUre)db.isemirleri.filter(i=>i.durum==='devam'&&i.malzemeGeldiBildirim).forEach(i=>bekleyen.push({ic:'✅',bg:'var(--good-s)',t:'İş Emri #'+i.id+' — malzemeler geldi',s:(i.urun||'')+' · üretime devam edebilirsin',act:()=>uretimDetay(i.id)}));
+    if(bHam)db.hammadde.filter(h=>(+h.kritik||0)>0&&(+h.stok||0)<=(+h.kritik||0)).forEach(h=>{const gel=malGelecek(h);bekleyen.push({ic:'🧵',bg:'var(--bad-s)',t:h.ad+' azaldı',s:'stok '+(+h.stok||0).toLocaleString('tr-TR')+' '+(h.birim||'')+' (kritik '+(+h.kritik||0)+')'+(gel>0?' · 🚚 '+gel.toLocaleString('tr-TR')+' yolda':''),act:()=>{envView='stok';go('envanter')}})});
+    if(para&&canSee('cek'))db.cekler.filter(c=>c.durum==='portfoyde'&&gunFark(c.vade)<=7).forEach(c=>{const g=gunFark(c.vade),ov=g<0,al=c.tip==='alinan';
       bekleyen.push({ic:'🏷️',bg:ov?'var(--bad-s)':al?'var(--good-s)':'var(--warn-s)',t:(al?'Çek tahsilatı':'Çek ödemesi')+(ov?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+' gün'),s:c.cari+' · '+TL(c.tutar)+' · '+dstr(c.vade),act:()=>go('cek')})});
-    const dgB=duzenliGiderBekleyen();if(dgB.length)bekleyen.push({ic:'💸',bg:'var(--warn-s)',t:dgB.length+' düzenli gider bekliyor',s:dgB.map(g=>g.ad).join(', ')+' · '+TL(dgB.reduce((a,g)=>a+(+g.tutar||0),0)),act:()=>go('kasa')});
-    taksitBekleyen().filter(({t})=>gunFark(t.vade)<=3).forEach(({s,t,i})=>{const g=gunFark(t.vade);bekleyen.push({ic:'📆',bg:g<0?'var(--bad-s)':'var(--thr-s)',t:'Taksit · '+s.mus+(g<0?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+'g'),s:(i+1)+'. taksit · '+money(t.tutar,s.pb),act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}})});
-  }
+    if(para&&canSee('kasa')){const dgB=duzenliGiderBekleyen();if(dgB.length)bekleyen.push({ic:'💸',bg:'var(--warn-s)',t:dgB.length+' düzenli gider bekliyor',s:dgB.map(g=>g.ad).join(', ')+' · '+TL(dgB.reduce((a,g)=>a+(+g.tutar||0),0)),act:()=>go('kasa')});}
+    if(para&&bSat)taksitBekleyen().filter(({t})=>gunFark(t.vade)<=3).forEach(({s,t,i})=>{const g=gunFark(t.vade);bekleyen.push({ic:'📆',bg:g<0?'var(--bad-s)':'var(--thr-s)',t:'Taksit · '+s.mus+(g<0?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+'g'),s:(i+1)+'. taksit · '+money(t.tutar,s.pb),act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}})});
   if(db.rol==='magaza'||db.rol==='depocu'){ // teslim bekleyen (ayrılan) siparişler
     ayrilan.forEach(s=>bekleyen.push({ic:'🔖',bg:'var(--warn-s)',t:s.mus+' · mal ayrıldı',s:'teslim bekliyor · '+s.kalemler.length+' kalem',act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}}));
   }
   // TOPLAMA EMİRLERİ — depocu hazırlasın işaretli satışlar
-  if(db.rol==='depocu'||db.rol==='magaza'||para){
+  if(db.rol==='depocu'||db.rol==='magaza'||yon){
     depoBekleyen().forEach(s=>{const _k=onSipEksik(s).length>0;bekleyen.push({ic:_k?'⏳':'📦',bg:'var(--thr-s)',t:s.mus+' · toplama emri',s:(_k?'⏳ mal bekleniyor — stoğa girince toplanır · ':'ayrılacak · ')+'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)});});
   }
   if(db.rol==='fason'){
