@@ -1,4 +1,4 @@
-// v224 — Müşteri kataloğu yeni görünüm (vitrin + ürün sayfası) ve aracıya gönderilecek FİYATSIZ katalog PDF'i.
+// v224 (+v225 stok adedi) — Müşteri kataloğu yeni görünüm (vitrin + ürün sayfası) ve aracıya gönderilecek FİYATSIZ katalog PDF'i.
 // Fiyatsız katalogda hiçbir fiyat / indirim / "KDV" yazısı çizilmez; "firmasız" seçenekte firma adı ve telefon da yazılmaz. Sentetik veri; Firebase yok.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -64,6 +64,7 @@ const fiyatVar = t => /₺|KDV|indirim/i.test(t);
 T('B1 normal katalogda fiyat ve "KDV hariç" yazısı var (karşılaştırma için)', fiyatVar(K.fiyatli) && K.fiyatli.includes('KDV'), K.fiyatli.slice(0, 300));
 T('B2 fiyatsız katalogda hiçbir fiyat / indirim / KDV yazısı yok; firma adı ve telefon var', !fiyatVar(K.fiyatsiz) && K.fiyatsiz.includes(K.firma) && K.fiyatsiz.includes('0500 111 22 33') && K.fiyatsiz.includes('Polo Yaka Triko'), K.fiyatsiz.slice(0, 400));
 T('B3 firmasız seçenekte firma adı ve telefon da yok', !fiyatVar(K.firmasiz) && !K.firmasiz.includes(K.firma) && !K.firmasiz.includes('0500 111 22 33') && K.firmasiz.includes('Polo Yaka Triko'), K.firmasiz.slice(0, 400));
+T('B5 (v225) normal katalogda renk yanında stok adedi var, fiyatsız ve firmasız katalogda yok', /Lacivert \(\d+\)/.test(K.fiyatli) && !/\(\d+\)/.test(K.fiyatsiz) && !/\(\d+\)/.test(K.firmasiz) && K.fiyatsiz.includes('Lacivert'), K.fiyatsiz.slice(0, 400));
 T('B4 Katalog Oluştur penceresinde "Fiyatsız Katalog Gönder" ve firma seçeneği var', K.dlg, K.dlg);
 
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;

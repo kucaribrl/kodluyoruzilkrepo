@@ -1320,7 +1320,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-224'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-225'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -9581,7 +9581,7 @@ function fiyatListesiPaylas(){const t=fiyatListesiMetni();
     <button class="btn g" style="margin-top:10px" onclick="fiyatListesiResimGonder()">📗 Katalog Oluştur & Gönder (PDF)</button>
     <div class="mini" style="margin:6px 3px 0">Model + <b>mevcut renkler</b> + fiyat tek <b>PDF</b> — WhatsApp'tan belge olarak gider.</div>
     <div class="sec" style="margin-top:16px">🤝 Aracıya gönder (fiyatsız)</div>
-    <div class="mini">Aynı katalog, ama <b>fiyat ve indirim yazmaz</b>. Fotoğraf, kod, beden ve stoktaki renkler aynı kalır.</div>
+    <div class="mini">Aynı katalog, ama <b>fiyat, indirim ve stok adedi yazmaz</b>. Fotoğraf, kod, beden ve stoktaki renkler aynı kalır.</div>
     <label style="display:flex;align-items:center;gap:9px;margin:9px 0 0;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink)"><input type="checkbox" id="fl-firma" checked style="width:20px;height:20px;margin:0;flex:0 0 auto"> Firma adım ve telefonum yazsın</label>
     <button class="btn" style="margin-top:9px" onclick="fiyatListesiResimGonder({fiyatsiz:true,firmasiz:!($('fl-firma')||{}).checked})">🤝 Fiyatsız Katalog Gönder (PDF)</button>
     <div class="sec" style="margin-top:14px">Ya da düz yazı olarak</div>
@@ -9590,7 +9590,7 @@ function fiyatListesiPaylas(){const t=fiyatListesiMetni();
 function flShare(){const t=($('fl-txt')&&$('fl-txt').value)||fiyatListesiMetni();if(navigator.share)navigator.share({text:t}).catch(()=>{});else flKopya()}
 function flKopya(){const el=$('fl-txt');const t=(el&&el.value)||'';if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('Kopyalandı ✓')).catch(()=>{if(el){el.select();document.execCommand('copy');toast('Kopyalandı ✓')}});else if(el){el.select();document.execCommand('copy');toast('Kopyalandı ✓')}}
 // 🖼️ Resimli katalog — modellerin fotoğraflı fiyat listesi (WhatsApp'tan görsel olarak paylaşılır)
-/* v224: o.fiyatsiz → fiyat, eski fiyat, indirim ve "fiyatlar KDV hariç" yazılmaz (aracıya gönderilecek katalog); o.firmasiz → firma adı/slogan/telefon da yazılmaz */
+/* v224: o.fiyatsiz → fiyat, eski fiyat, indirim, "fiyatlar KDV hariç" ve (v225) renklerin stok adedi yazılmaz (aracıya gönderilecek katalog); o.firmasiz → firma adı/slogan/telefon da yazılmaz */
 function fiyatListesiResim(cb,o){o=o||{};const fGoster=!o.fiyatsiz,fr=!o.firmasiz;
   // O ANKİ stok durumunun snapshot'ı: stokta olan modeller + her modelin stoktaki renkleri
   const aktif=db.urunler.filter(u=>!u.pasif&&stokTop(u)>0);
@@ -9605,7 +9605,7 @@ function fiyatListesiResim(cb,o){o=o||{};const fGoster=!o.fiyatsiz,fr=!o.firmasi
     const mctx=document.createElement('canvas').getContext('2d');
     // renk çipi satırlarını (kaydırmalı) hesapla
     const layout=(colors)=>{mctx.font='700 14px sans-serif';const gap=10,rows=[];let row=[],x=0;
-      (colors.length?colors:[{ad:'—',stok:0,hex:'#c9ccd0',_bos:1}]).forEach(cl=>{const label=cl.ad+(cl.stok?' ('+cl.stok+')':'');const w=28+mctx.measureText(label).width+14;
+      (colors.length?colors:[{ad:'—',stok:0,hex:'#c9ccd0',_bos:1}]).forEach(cl=>{const label=cl.ad+(fGoster&&cl.stok?' ('+cl.stok+')':''); /* v225: fiyatsız (aracı) katalogda stok adedi yazılmaz */const w=28+mctx.measureText(label).width+14;
         if(x+w>rightW&&row.length){rows.push(row);row=[];x=0;}row.push({cl,label,w,x});x+=w+gap;});
       if(row.length)rows.push(row);return rows;};
     items.forEach(it=>{it.rows=layout(it.colors);const beden=(it.u.bedenler&&it.u.bedenler.length)?24:0;
