@@ -248,11 +248,13 @@ let sonucMetin = '';
 { const M = await musteriTel('05551110011', sifre11);
   T('H7 müşteri KENDİ cihazından telefon + şifreyle girdi: rol müşteri, onaylı, cari 9011', M.r.rol === 'musteri' && M.r.onay === true && M.r.cari === 9011 && M.r.emu && M.r.proje === PROJE, M.r);
   const o = await dene(M, new Function(`return firebase.firestore().collection('musteri_veri').doc('${yabanci}').get()`));
-  T('H7 müşteri başkasının musteri_veri belgesini okuyamaz (kurallar)', o === 'red', o); await kapat(M); }
+  T('H7 müşteri başkasının musteri_veri belgesini okuyamaz (kurallar)', o === 'red', o);
+  const k = await dene(M, () => firebase.firestore().collection('magaza').doc('iqbasics').get());
+  T('H10 ONAYLI müşteri girişten sonra katalog belgesini okuyabilir (kurallar)', k === 'izin', k); await kapat(M); }
 
 // ================= R: müşterinin KENDİ kaydı — kayıt izin listesi (telIzin) güncel kalır =================
 // Şikâyet: "kayıt ol linki kaydetmiyor" → "Bu numara kayıtlı müşterimiz değil": liste yalnız katalog yayınında güncelleniyordu.
-const izinSunucu = async () => { const r = await istek(P.firestore, `${DOK}/magaza/iqbasics`); if (r.s !== 200) return null; const f = JSON.parse(r.b).fields || {};
+const izinSunucu = async () => { const r = await istek(P.firestore, `${DOK}/magaza_vitrin/iqbasics`); /* v229: izin listesi herkese açık VİTRİN belgesinde */ if (r.s !== 200) return null; const f = JSON.parse(r.b).fields || {};
   return f.telIzin ? Object.keys((f.telIzin.mapValue || {}).fields || {}).sort() : null; };
 const izinBekle = async (kosul, ms = 20000) => { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { v = await izinSunucu(); if (kosul(v)) return v; await bekle(400); } return v; };
 const ozetA = (tel) => A.p.evaluate(async (t) => (await sifreOzet('tel|' + telNorm(t))).slice(0, 16), tel);
@@ -267,17 +269,25 @@ const kayitOl = (M, tel, ad) => M.p.evaluate(async ([tel, ad]) => { window.__t =
 { const beklenen = await A.p.evaluate(async () => Object.keys(await telIzinMapYap()).sort());
   const v = await izinBekle(x => x && JSON.stringify(x) === JSON.stringify(beklenen));
   T('R0 yönetici girişinden sonra kayıt izin listesi KATALOG YAYINLANMADAN buluta yazıldı (müşteri telefonlarının özetleri; açık telefon yok)', JSON.stringify(v) === JSON.stringify(beklenen) && beklenen.length >= 4
-    && !JSON.stringify((await istek(P.firestore, `${DOK}/magaza/iqbasics`)).b).includes('5551110021'), { v, beklenen }); }
+    && !JSON.stringify((await istek(P.firestore, `${DOK}/magaza_vitrin/iqbasics`)).b).includes('5551110021'), { v, beklenen }); }
 const Meski = await kayitSayfasi('#siparis'); /* bu müşteri sayfası 9041 eklenmeden ÖNCE açıldı (listesi eski) */
 { await A.p.evaluate(() => { db.cariler.push({ id: 9041, ad: 'Sentetik Yeni Müşteri 9041', tip: 'musteri', bakiye: 0, grup: 'Bayi', tel: '0555 111 00 41' }); b2Etiket({ tur: 'genel', aciklama: 'yeni müşteri' }); save(); });
   const h = await ozetA('05551110041'), v = await izinBekle(x => x && x.includes(h));
   T('R1 yeni müşteri eklenince izin listesi birkaç saniyede kendiliğinden güncellendi (katalog yayını yok)', !!v && v.includes(h), { h, v }); }
 { const r = await kayitOl(Meski, '05551110041', 'Yeni Müşteri'); const k = r.uid && await belge('kullanicilar/' + r.uid);
-  T('R2 listesi ESKİ açılmış müşteri sayfası buluttan taze listeyi okudu; yeni müşteri KAYIT OLDU (onay bekliyor, istenen cari 9041)', /Kaydınız alındı/.test(r.t) && k && k.onay === false && k.rol === 'musteri' && k.istenenCari === 9041, { r, k }); await kapat(Meski); }
+  T('R2 listesi ESKİ açılmış müşteri sayfası buluttan taze listeyi okudu; yeni müşteri KAYIT OLDU (onay bekliyor, istenen cari 9041)', /Kaydınız alındı/.test(r.t) && k && k.onay === false && k.rol === 'musteri' && k.istenenCari === 9041, { r, k });
+  const ok = await dene(Meski, () => firebase.firestore().collection('magaza').doc('iqbasics').get());
+  const ur = await Meski.p.evaluate(() => db.urunler.filter(u => !u.iptal).map(u => u.ad));
+  T('R8 kayıt olmuş ama ONAY BEKLEYEN hesap katalog belgesini (ürün / fiyat) okuyamaz (kurallar)', ok === 'red', { ok, ur }); await kapat(Meski); }
 { const M = await kayitSayfasi('#siparis'); const e0 = await authHesaplar(); const r = await kayitOl(M, '05559999999', 'Tanımsız');
   T('R3 müşteri listesinde olmayan numara yine REDDEDİLDİ (yol gösteren mesaj), hesap açılmadı', /müşteri listemizde bulunamadı/.test(r.t) && !r.uid && (await authHesaplar()).length === e0.length, r);
   const yaz = await dene(M, new Function(`return firebase.firestore().collection('magaza').doc('iqbasics').set({ telIzin: { sahte: 1 } }, { merge: true })`));
-  T('R5 yönetici olmayan (müşteri cihazı) izin listesini yazamaz (kurallar)', yaz === 'red', yaz); await kapat(M); }
+  const yazV = await dene(M, new Function(`return firebase.firestore().collection('magaza_vitrin').doc('iqbasics').set({ telIzin: { sahte: 1 } }, { merge: true })`));
+  T('R5 yönetici olmayan (müşteri cihazı) izin listesini / vitrini yazamaz (kurallar)', yaz === 'red' && yazV === 'red', { yaz, yazV });
+  const okK = await dene(M, () => firebase.firestore().collection('magaza').doc('iqbasics').get());
+  const okV = await dene(M, () => firebase.firestore().collection('magaza_vitrin').doc('iqbasics').get());
+  const ekran = await M.p.evaluate(() => ({ firma: db.firma, ur: db.urunler.map(u => u.ad), giris: firebase.auth().currentUser }));
+  T('R7 GİRİŞSİZ ziyaretçi katalog belgesini (ürün / fiyat / kupon) okuyamaz, yalnız vitrini (firma adı / logo) okur (kurallar)', okK === 'red' && okV === 'izin' && !ekran.giris, { okK, okV, ekran }); await kapat(M); }
 { await A.p.evaluate(() => { cari(9025).tel = '0555 111 00 25'; b2Etiket({ tur: 'genel', aciklama: 'telefon eklendi' }); save(); });
   const h = await ozetA('05551110025'); await izinBekle(x => x && x.includes(h));
   const M = await kayitSayfasi('#siparis'); const r = await kayitOl(M, '05551110025', 'Telefonu Eklenen');
