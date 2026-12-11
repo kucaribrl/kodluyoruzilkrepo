@@ -223,6 +223,11 @@
   .pvsrch input{border:none;background:transparent;font-size:14px;outline:none;flex:1;color:var(--ink);padding:0;margin:0;min-width:0;width:auto;height:100%}
   .pvsrch input:focus{background:transparent}
   .pvsec{margin:6px 0 10px;font-size:17px;font-weight:800}
+  .psat{background:var(--card);border-radius:14px;padding:10px;margin-bottom:10px}
+  .psat.yok{opacity:.6}
+  .psat-ust{display:flex;align-items:center;gap:12px;cursor:pointer}
+  .psat-img{width:64px;height:64px;border-radius:12px;background:#eef0f4;flex:0 0 64px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:30px}
+  .psat-img img{width:100%;height:100%;object-fit:cover}
   .pvbar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:496px;margin:0 auto;background:#1d2230;color:#fff;border-radius:16px;padding:10px 10px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 8px 24px rgba(20,24,34,.25);cursor:pointer;z-index:6}
   .pvbar .go{background:#c14b47;color:#fff;font-size:14px;font-weight:700;padding:12px 16px;border-radius:12px;white-space:nowrap}
   .pvrnd{width:44px;height:44px;border-radius:22px;border:none;background:#fff;color:#1d2230;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.12);padding:0;font-size:20px}
@@ -1320,7 +1325,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-226'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-228'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -9850,6 +9855,9 @@ function portalPaylas(){const url=location.href.split('#')[0]+'#siparis';const t
   else open_('Sipariş Linki',`<textarea readonly style="width:100%;height:100px;font-size:12px">${esc(t)}</textarea>`);
 }
 /* ---------- MÜŞTERİ PORTALI (müşteri tarafı) ---------- */
+/* v227: katalog görünümü (kart / liste = hızlı sipariş) cihazda hatırlanır; listede açık (renkleri gösterilen) ürün */
+var portalBilgiAc=false; /* v228: sepette iletişim alanları elle açıldı mı */
+let portalGorunum=(()=>{try{return localStorage.getItem('iq_portalGorunum')==='liste'?'liste':'kart'}catch(e){return 'kart'}})(), portalAcikSatir=0;
 let portalSepet=[], portalMusAd='', portalNot='', portalKat='', portalView='katalog', portalUrunId=0, portalArama='', portalKumas='', portalBattal=false, portalFiltreAcik=false, portalTel='', portalAdres='', portalSehir='', portalFotoIx=0, portalSezon='', portalKupon='';
 // ---- KUPON KODU (Faz 3) ----
 function kuponBul(kod){kod=(''+(kod||'')).trim().toUpperCase();if(!kod)return null;return (db.kuponlar||[]).find(k=>k.aktif!==false&&(k.kod||'').toUpperCase()===kod&&(!k.bitis||k.bitis>=Date.now())&&(!k.limit||(+k.kullanim||0)<+k.limit))||null;}
@@ -10098,6 +10106,8 @@ function portalRenkMik(uid,ad,d){const u=urun(uid);if(!u)return;
 function portalRenkAdet(uid,ad){const it=portalSepet.find(k=>k.uid===uid);if(!it||!it.renkler)return 0;const r=it.renkler.find(x=>x.ad===ad);return r?r.mik:0}
 /* v226: renkli ürünü sepetten tümden çıkar (onaylı) */
 function portalKalemCikar(uid){const k=portalSepet.find(x=>x.uid===uid);if(!k)return;askConfirm((k.urun||'')+' '+L('sepetten çıkarılsın mı?'),()=>{portalSepet=portalSepet.filter(x=>x.uid!==uid);try{pazarSepetOlay(uid,0)}catch(e){}portalCiz();},L('Çıkar'));}
+/* v228: giriş yapmış müşterinin (bulut müşteri hesabı ya da portal girişi) adı ve telefonu biliniyorsa sepette tekrar sorulmaz; "Değiştir" ile açılır */
+function portalBilgiHazir(){const g=(bulutMusteriMod&&bulutKul&&bulutKul.rol==='musteri')||!!portalMusteriGiris();return !!g&&!!(portalMusAd||'').trim()&&!!(portalTel||'').trim();}
 function portalSepetSeri(){return portalSepet.reduce((a,k)=>a+(+k.mik||0),0)}
 // sepeti güncel stoğa göre kırp: pasif/silinmiş ürünü ve tükenen rengi çıkar, fazlayı stoğa indir
 function portalStokKirp(){let degisti=false;
@@ -10239,13 +10249,13 @@ function portalGonder(){
   if(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')o.calisan=bulutKul.ad||bulutKul.mail||''; // çalışan adına giriş
   if(senkronKilitli())return toast('Bulut bağlantısı yok — sipariş gönderilemez (veri kaybı olmasın)');
   if(bulutMusteriMod){ // müşteri cihazı → sipariş buluta gider
-    bulutSiparisGonder(o).then(ok=>{if(ok){try{pazarTalepOlay()}catch(e){}portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz()}else toast('Sipariş gönderilemedi, tekrar deneyin')});
+    bulutSiparisGonder(o).then(ok=>{if(ok){try{pazarTalepOlay()}catch(e){}portalBilgiAc=false;portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz()}else toast('Sipariş gönderilemedi, tekrar deneyin')});
     return;
   }
   db.bekleyenPortal.push(o);
   db.portalTaslak=(db.portalTaslak||[]).filter(t=>(t.ad||'').toLowerCase()!==ad.toLowerCase()); // gönderilince taslak temizlenir
   try{pazarTalepOlay()}catch(e){}
-  save();portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz();
+  save();portalBilgiAc=false;portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz();
 }
 // sepeti WhatsApp/panoya paylaş (patrona/ortağa onaya göndermek için)
 function portalSepetPaylas(){if(!portalSepet.length)return toast('Sepetiniz boş');
@@ -10436,8 +10446,26 @@ function portalKademeCubuk(u,q){const kd=kademeler(),bir=esc(u.birim||'adet'),so
 /* v224: portal simgeleri (çizgi simge; renk = currentColor) */
 function pvIk(n){const y={hesap:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',sepet:'<path d="M3 4h2l2.4 11h11l2-8H6.3"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/>',
   cikis:'<path d="M14 4h5v16h-5"/><path d="M9 8l-4 4 4 4"/><path d="M5 12h10"/>',kapat:'<path d="M6 6l12 12M18 6L6 18"/>',ara:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-  filtre:'<path d="M4 6h16M7 12h10M10 18h4"/>',geri:'<path d="M15 5l-7 7 7 7"/>',paylas:'<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/>'}[n]||'';
+  filtre:'<path d="M4 6h16M7 12h10M10 18h4"/>',geri:'<path d="M15 5l-7 7 7 7"/>',paylas:'<path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6h14v-6"/>',liste:'<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'}[n]||'';
   return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+y+'</svg>';}
+/* v227: tek renk satırı (renk, stok durumu, adet seçici) — ürün sayfası ve hızlı sipariş listesi ortak kullanır */
+function portalRenkSatir(u,r){const rq=portalRenkAdet(u.id,r.ad),rst=+r.stok||0,rc=esc(jsq(''+r.ad)),bir=esc(u.birim||'seri');
+  const lbl=rst<=0?`<span style="color:var(--bad);font-weight:700">${L('tükendi')}</span>`:(rst<=3?`<span style="color:var(--bad);font-weight:700">${L('son')} ${rst} ${bir}</span>`:(rst<=(+u.kritik||0)?`<span style="color:var(--warn)">${L('az kaldı')}</span>`:L('stokta')));
+  const artiDis=rst<=0||rq>=rst;
+  return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--ln);${rst<=0?'opacity:.55':''}"><span style="width:30px;height:30px;border-radius:15px;background:${guvenliRenk(r.hex||'#ccc')};box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);flex:0 0 30px"></span><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(r.ad||'')}</div><div style="font-size:12px;color:var(--sub)">${lbl}</div></div>${rst<=0?`<span class="mini">—</span>`:`<div class="pqty${rq?'':' bos'}"><button aria-label="${esc(r.ad||'')} ${L('azalt')}" onclick="portalRenkMik(${u.id},'${rc}',-1)">−</button><b>${rq}</b><button aria-label="${esc(r.ad||'')} ${L('artır')}" ${artiDis?'style="opacity:.35"':''} onclick="portalRenkMik(${u.id},'${rc}',1)">+</button></div>`}</div>`;}
+function portalGorunumSec(g){portalGorunum=g==='liste'?'liste':'kart';portalAcikSatir=0;try{localStorage.setItem('iq_portalGorunum',portalGorunum)}catch(e){}portalCiz();}
+function portalSatirAc(uid){portalAcikSatir=portalAcikSatir===uid?0:uid;portalCiz();}
+/* v227: hızlı sipariş listesinde bir ürün satırı — renkli üründe renkler satırın altında açılır (ürün sayfasına gitmeden) */
+function portalSatir(u){const kap=urunKapak(u),st=stokTop(u),q=(portalSepet.find(k=>k.uid===u.id)||{}).mik||0,ro=renkObjs(u),acik=portalAcikSatir===u.id&&ro.length&&st>0,bir=esc(u.birim||'adet');
+  const dots=ro.slice(0,4).map(r=>`<i style="background:${guvenliRenk(r.hex||'#ccc')}"></i>`).join('');
+  const alt=[u.kod?esc(u.kod):'',(!u.fiyatGizli&&birimAdet(u)>1)?`${birimAdet(u)}'li ${L('seri')} ${TL(portalFiyat(u))}`:''].filter(Boolean).join(' · ');
+  const sag=st<=0?`<span class="mini" style="font-weight:700;flex:0 0 auto">${L('Tükendi')}</span>`
+    :(ro.length?`<button class="${q?'pqty':'pcta'}" style="width:auto;flex:0 0 auto;margin:0;padding:0 12px;${q?'color:#b23f3b;font-weight:800;font-size:13px;background:var(--card)':''}" aria-expanded="${acik?'true':'false'}" onclick="event.stopPropagation();portalSatirAc(${u.id})">${q?`${q} ${bir}`:L('Renk seç')} ${acik?'▴':'▾'}</button>`
+    :(q>0?`<div class="pqty" style="flex:0 0 auto" onclick="event.stopPropagation()"><button aria-label="${L('Azalt')}" onclick="portalMik(${u.id},-1)">−</button><b>${q}</b><button aria-label="${L('Artır')}" onclick="portalMik(${u.id},1)">+</button></div>`
+    :`<button class="pcta" style="width:auto;flex:0 0 auto;margin:0;padding:0 16px" onclick="event.stopPropagation();portalMik(${u.id},1)">${L('Ekle')}</button>`));
+  return `<div class="psat${st<=0?' yok':''}"><div class="psat-ust" onclick="portalUrunAc(${u.id})"><div class="psat-img">${kap?`<img src="${guvenliSrc(kap)}">`:portalEmoji(u)}</div>
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.ad)}</div>${alt||dots?`<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--sub);min-width:0"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${alt}</span>${dots?`<span class="pdots" style="flex:0 0 auto">${dots}</span>`:''}</div>`:''}<div style="font-size:15px;font-weight:800">${portalFiyatHtml(u,true)}</div></div>${sag}</div>
+    ${acik?`<div style="margin-top:6px">${ro.map(r=>portalRenkSatir(u,r)).join('')}</div>`:''}</div>`;}
 function portalKart(u,cok){const kap=urunKapak(u),b=portalBadge(u,cok),st=stokTop(u),q=(portalSepet.find(k=>k.uid===u.id)||{}).mik||0,ro=renkObjs(u);
   const dots=ro.slice(0,5).map(r=>`<i style="background:${guvenliRenk(r.hex||'#ccc')}"></i>`).join('');
   const seri=(!u.fiyatGizli&&birimAdet(u)>1)?`<div class="pseri">${birimAdet(u)}'li ${L('seri')} ${TL(portalFiyat(u))}</div>`:'';
@@ -10472,6 +10500,7 @@ function portalCiz(){
     else{ if(['giris','bulutgiris','bulutonay','fason'].includes(portalView))portalView='katalog';
       if(bulutKul.rol==='musteri'){if(bulutKul.ad&&!portalMusAd)portalMusAd=bulutKul.ad;if(bulutKul.tel&&!portalTel)portalTel=bulutKul.tel;} } // giriş yapan müşterinin ad+telefonu hazır gelir
   }else if(!portalPreview&&!portalMusteriGiris()){portalView='giris';}
+  {const _pm=portalMusteriGiris();if(_pm){if(!portalMusAd)portalMusAd=_pm.ad||'';if(!portalTel&&_pm.tel)portalTel=_pm.tel;}} /* v228: portal girişli müşterinin telefonu cari kaydından */
   const cartN=portalSepet.reduce((a,k)=>a+k.mik,0),cartT=portalTotal();
   const kadHint=kademeler().length?kademeler().map(k=>`${k.min}+ %${k.ind}`).join(' · '):'';
   const logo=db.firmaLogo?`<img src="${guvenliSrc(db.firmaLogo)}" style="height:30px">`:`<div style="font-size:19px;font-weight:800">${esc(db.firma||'IQ Basics')}</div>`;
@@ -10599,10 +10628,7 @@ function portalCiz(){
       ${(()=>{const cok=portalCokSatan();const msgs=[];if(st>0&&st<=Math.max(3,(+u.kritik||0)))msgs.push(`🔥 ${L('Son')} <b>${st}</b> ${esc(u.birim||'adet')} ${L('kaldı')}`);if(cok.has(u.id))msgs.push('⭐ '+L('Çok satan'));return msgs.length?`<div style="font-size:13px;color:var(--bad);font-weight:800;margin:2px 0 10px">${msgs.join(' &nbsp;·&nbsp; ')}</div>`:''})()}
       ${(kademeler().length&&!portalEskiFiyat(u)&&!u.fiyatGizli)?portalKademeCubuk(u,q):''}
       ${st<=0?`<div class="warnbox" style="background:var(--bad-s);color:var(--bad);border:none">⚠️ Bu ürün şu an tükendi — sipariş verilemez. Aşağıdan <b>istek oluşturabilirsin</b>, yeterli talep olunca üretilir ve sana haber gelir.</div>`:''}
-      ${objs.length?`<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px"><div style="font-size:16px;font-weight:800">${L('Renk seç')}</div>${u.birim==='seri'&&birimAdet(u)>1?`<span class="mini">1 ${L('seri')} = ${birimAdet(u)} ${L('adet')}</span>`:''}</div><div style="margin-top:4px">${objs.map(r=>{const rq=portalRenkAdet(u.id,r.ad),rst=+r.stok||0,rc=(''+r.ad).replace(/'/g,"\\'"),bir=esc(u.birim||'seri');
-        const lbl=rst<=0?`<span style="color:var(--bad);font-weight:700">${L('tükendi')}</span>`:(rst<=3?`<span style="color:var(--bad);font-weight:700">${L('son')} ${rst} ${bir}</span>`:(rst<=(+u.kritik||0)?`<span style="color:var(--warn)">${L('az kaldı')}</span>`:L('stokta')));
-        const artiDis=rst<=0||rq>=rst;
-        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--ln);${rst<=0?'opacity:.55':''}"><span style="width:30px;height:30px;border-radius:15px;background:${guvenliRenk(r.hex||'#ccc')};box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);flex:0 0 30px"></span><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">${esc(r.ad||'')}</div><div style="font-size:12px;color:var(--sub)">${lbl}</div></div>${rst<=0?`<span class="mini">—</span>`:`<div class="pqty${rq?'':' bos'}"><button aria-label="${esc(r.ad||'')} ${L('azalt')}" onclick="portalRenkMik(${u.id},'${rc}',-1)">−</button><b>${rq}</b><button aria-label="${esc(r.ad||'')} ${L('artır')}" ${artiDis?'style="opacity:.35"':''} onclick="portalRenkMik(${u.id},'${rc}',1)">+</button></div>`}</div>`}).join('')}</div>`:''}
+      ${objs.length?`<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px"><div style="font-size:16px;font-weight:800">${L('Renk seç')}</div>${u.birim==='seri'&&birimAdet(u)>1?`<span class="mini">1 ${L('seri')} = ${birimAdet(u)} ${L('adet')}</span>`:''}</div><div style="margin-top:4px">${objs.map(r=>portalRenkSatir(u,r)).join('')}</div>`:''}
       ${(()=>{const rows=[];
         if(u.kat)rows.push([L('Kategori'),esc(u.kat)]);
         if(u.marka)rows.push([L('Marka'),esc(u.marka)]);
@@ -10643,11 +10669,13 @@ function portalCiz(){
         <div style="display:flex;justify-content:space-between;font-size:16px"><b>${L('Toplam')}</b><b style="font-size:18px">${TL(net)}</b></div></div>
       ${(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')?`<div class="okbox" style="margin:10px 0 2px">🧑‍💼 Çalışan modu — müşteri adına sipariş giriyorsunuz (${esc(bulutKul.ad||'')})</div>`:''}
       <div style="background:var(--card);border-radius:14px;padding:2px 14px 14px;margin-top:12px">
+      ${portalBilgiHazir()&&!portalBilgiAc?`<div style="font-size:15px;font-weight:800;margin-top:12px">${L('Sipariş veren')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px"><div style="min-width:0"><div style="font-weight:700">${esc(portalMusAd)}</div><div class="mini">${esc(portalTel)}${portalSehir||portalAdres?' · '+esc([portalSehir,portalAdres].filter(Boolean).join(', ')):''}</div></div><a onclick="portalBilgiAc=true;portalCiz()" style="font-size:12.5px;font-weight:700;color:#b23f3b;cursor:pointer;flex:0 0 auto;padding:8px 0">${L('Değiştir')}</a></div>`:`
       <div style="font-size:15px;font-weight:800;margin-top:12px">${L('İletişim & Teslimat')}</div>
       <label>${(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')?'Müşteri adı / firması *':L('Adınız / Firmanız')+' *'}</label><input id="p-ad" value="${esc(portalMusAd)}" placeholder="ör. Yılmaz Tekstil" ${portalMusteriGiris()?'readonly style="opacity:.7"':'oninput="portalMusAd=this.value" onchange="portalMusEslesme()"'}>
       <div id="p-eslesme"></div>
       <label>${L('Telefon')} *</label><input id="p-tel" type="tel" value="${esc(portalTel)}" placeholder="0532 000 00 00" oninput="portalTel=this.value">
-      <div class="g2"><div><label>${L('Şehir')}</label><input id="p-sehir" value="${esc(portalSehir)}" placeholder="İstanbul" oninput="portalSehir=this.value"></div><div><label>${L('Adres')}</label><input id="p-adres" value="${esc(portalAdres)}" placeholder="mahalle / cadde" oninput="portalAdres=this.value"></div></div>
+      <div class="g2"><div><label>${L('Şehir')}</label><input id="p-sehir" value="${esc(portalSehir)}" placeholder="İstanbul" oninput="portalSehir=this.value"></div><div><label>${L('Adres')}</label><input id="p-adres" value="${esc(portalAdres)}" placeholder="mahalle / cadde" oninput="portalAdres=this.value"></div></div>`}
       <label>${L('Sipariş notu')}</label><input id="p-not" value="${esc(portalNot)}" placeholder="ör. kargo ile gönderilsin" oninput="portalNot=this.value"></div>
       ${(()=>{const eks=portalMinEksik();return eks>0?`<div class="warnbox" style="margin-top:12px">📦 Minimum sipariş <b>${+db.minSiparis} seri</b> — <b>${eks} seri</b> daha ekleyin</div>`:''})()}
       <button class="btn g" style="margin-top:14px;height:54px;background:#c14b47;font-size:16px${portalMinEksik()>0?';opacity:.5':''}" onclick="portalGonder()">${L('Siparişi Gönder')} · ${TL(net)}</button>
@@ -10672,7 +10700,8 @@ function portalCiz(){
     const filtN=(portalKumas?1:0)+(portalBattal?1:0)+(portalSezon?1:0);
     body=`<div style="padding:14px 14px ${cartN?'104px':'16px'}">
       <div style="display:flex;gap:8px;margin-bottom:14px"><div class="pvsrch">${pvIk('ara')}<input value="${esc(portalArama)}" placeholder="${L('Ürün adı ya da kodu ara')}" aria-label="${L('Ürün ara')}" oninput="portalArama=this.value;portalCiz();const el=document.getElementById('p-search');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}" id="p-search"></div>
-      <button class="pvib${filtN||portalFiltreAcik?' ac':''}" style="width:44px;height:44px" aria-label="${L('Filtrele')}" onclick="portalFiltreAcik=!portalFiltreAcik;portalCiz()">${pvIk('filtre')}${filtN?`<span class="pcartbadge">${filtN}</span>`:''}</button></div>`;
+      <button class="pvib${filtN||portalFiltreAcik?' ac':''}" style="width:44px;height:44px" aria-label="${L('Filtrele')}" onclick="portalFiltreAcik=!portalFiltreAcik;portalCiz()">${pvIk('filtre')}${filtN?`<span class="pcartbadge">${filtN}</span>`:''}</button>
+      <button class="pvib${portalGorunum==='liste'?' ac':''}" style="width:44px;height:44px" aria-pressed="${portalGorunum==='liste'?'true':'false'}" aria-label="${L('Hızlı sipariş (liste görünümü)')}" title="${L('Hızlı sipariş (liste görünümü)')}" onclick="portalGorunumSec(portalGorunum==='liste'?'kart':'liste')">${pvIk('liste')}</button></div>`;
     // kampanya banner (vitrin)
     if(!q&&!filtN&&!portalKat)body+=kampanyaBannerHtml();
     // hızlı erişim: kayıtlı taslak veya son sipariş
@@ -10692,7 +10721,10 @@ function portalCiz(){
     if(kats.length)body+=`<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:14px;margin:0 -2px"><div onclick="portalKat='';portalCiz()" class="pchip${portalKat?'':' on'}">${L('Tümü')}</div>`+kats.map(k=>`<div onclick="portalKat='${esc(jsq(k))}';portalCiz()" class="pchip${portalKat===k?' on':''}">${esc(k)}</div>`).join('')+`</div>`;
     const cok=portalCokSatan();
     // vitrin rafları (filtre/arama yokken)
-    if(!portalKat&&!q&&!filtN){
+    const liste=portalGorunum==='liste';
+    const basSatir=t=>`<div class="pvsec">${t}</div>`;
+    let basVar=false;
+    if(!liste&&!portalKat&&!q&&!filtN){
       const aktif=db.urunler.filter(u=>!u.pasif);
       const gadlar=portalGecmisAdlari();
       if(gadlar.size){const aldimInd=aktif.filter(u=>portalIndirimYuzde(u)>0&&stokTop(u)>0&&gadlar.has((u.ad||'').toLowerCase().trim()));
@@ -10702,9 +10734,15 @@ function portalCiz(){
       body+=portalRaf(L('Çok Satanlar'),aktif.filter(u=>cok.has(u.id)));
       body+=portalRaf(L('Yeni Gelenler'),aktif.filter(u=>u.yil&&(''+u.yil)>='2026').slice(0,10));
       body+=portalRaf(L('Son Fırsatlar'),aktif.filter(u=>{const st=stokTop(u);return st>0&&st<=(+u.kritik||0)}));
-      if(aktif.some(u=>cok.has(u.id))||aktif.some(u=>u.yil>='2026'))body+=`<div class="pvsec">${L('Tüm Ürünler')}</div>`;
+      if(aktif.some(u=>cok.has(u.id))||aktif.some(u=>u.yil>='2026')){body+=basSatir(L('Tüm Ürünler'));basVar=true;}
     }
-    body+=list.length?`<div class="pgrid">${list.map(u=>portalKart(u,cok)).join('')}</div>`:`<div style="text-align:center;padding:40px 20px"><div style="font-size:40px;opacity:.4">🔍</div><div class="mini" style="margin-top:10px">${q?'Aramanıza uygun ürün yok':'Ürün yok'}</div></div>`;
+    if(liste&&list.length){const gad=portalGecmisAdlari(),sik=list.filter(u=>gad.has((u.ad||'').toLowerCase().trim())),diger=list.filter(u=>!sik.includes(u));
+      body+=basSatir(sik.length?L('Sık aldıkların'):(q||filtN||portalKat?L('Ürünler'):L('Tüm Ürünler')));
+      body+=sik.map(portalSatir).join('');
+      if(sik.length&&diger.length)body+=`<div class="pvsec" style="margin-top:14px">${L('Diğer ürünler')}</div>`;
+      body+=diger.map(portalSatir).join('');}
+    else{if(!basVar&&list.length)body+=basSatir(q||filtN||portalKat?L('Ürünler'):L('Tüm Ürünler'));
+    body+=list.length?`<div class="pgrid">${list.map(u=>portalKart(u,cok)).join('')}</div>`:`<div style="text-align:center;padding:40px 20px"><div style="font-size:40px;opacity:.4">🔍</div><div class="mini" style="margin-top:10px">${q?'Aramanıza uygun ürün yok':'Ürün yok'}</div></div>`;}
     body+=`</div>`;
     if(cartN)body+=`<div class="pvbar" onclick="portalView='sepet';portalCiz()"><div style="min-width:0"><div style="font-size:12px;color:#c9ccd4">${L('Sepetin')} · ${portalSepet.length} ${L('çeşit')}</div><div style="font-size:17px;font-weight:800">${TL(cartT)}</div></div><span class="go">${L('Sepete Git')}</span></div>`;
   }
