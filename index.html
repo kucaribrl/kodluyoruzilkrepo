@@ -1325,7 +1325,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-227'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-228'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -9856,6 +9856,7 @@ function portalPaylas(){const url=location.href.split('#')[0]+'#siparis';const t
 }
 /* ---------- MÜŞTERİ PORTALI (müşteri tarafı) ---------- */
 /* v227: katalog görünümü (kart / liste = hızlı sipariş) cihazda hatırlanır; listede açık (renkleri gösterilen) ürün */
+var portalBilgiAc=false; /* v228: sepette iletişim alanları elle açıldı mı */
 let portalGorunum=(()=>{try{return localStorage.getItem('iq_portalGorunum')==='liste'?'liste':'kart'}catch(e){return 'kart'}})(), portalAcikSatir=0;
 let portalSepet=[], portalMusAd='', portalNot='', portalKat='', portalView='katalog', portalUrunId=0, portalArama='', portalKumas='', portalBattal=false, portalFiltreAcik=false, portalTel='', portalAdres='', portalSehir='', portalFotoIx=0, portalSezon='', portalKupon='';
 // ---- KUPON KODU (Faz 3) ----
@@ -10105,6 +10106,8 @@ function portalRenkMik(uid,ad,d){const u=urun(uid);if(!u)return;
 function portalRenkAdet(uid,ad){const it=portalSepet.find(k=>k.uid===uid);if(!it||!it.renkler)return 0;const r=it.renkler.find(x=>x.ad===ad);return r?r.mik:0}
 /* v226: renkli ürünü sepetten tümden çıkar (onaylı) */
 function portalKalemCikar(uid){const k=portalSepet.find(x=>x.uid===uid);if(!k)return;askConfirm((k.urun||'')+' '+L('sepetten çıkarılsın mı?'),()=>{portalSepet=portalSepet.filter(x=>x.uid!==uid);try{pazarSepetOlay(uid,0)}catch(e){}portalCiz();},L('Çıkar'));}
+/* v228: giriş yapmış müşterinin (bulut müşteri hesabı ya da portal girişi) adı ve telefonu biliniyorsa sepette tekrar sorulmaz; "Değiştir" ile açılır */
+function portalBilgiHazir(){const g=(bulutMusteriMod&&bulutKul&&bulutKul.rol==='musteri')||!!portalMusteriGiris();return !!g&&!!(portalMusAd||'').trim()&&!!(portalTel||'').trim();}
 function portalSepetSeri(){return portalSepet.reduce((a,k)=>a+(+k.mik||0),0)}
 // sepeti güncel stoğa göre kırp: pasif/silinmiş ürünü ve tükenen rengi çıkar, fazlayı stoğa indir
 function portalStokKirp(){let degisti=false;
@@ -10246,13 +10249,13 @@ function portalGonder(){
   if(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')o.calisan=bulutKul.ad||bulutKul.mail||''; // çalışan adına giriş
   if(senkronKilitli())return toast('Bulut bağlantısı yok — sipariş gönderilemez (veri kaybı olmasın)');
   if(bulutMusteriMod){ // müşteri cihazı → sipariş buluta gider
-    bulutSiparisGonder(o).then(ok=>{if(ok){try{pazarTalepOlay()}catch(e){}portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz()}else toast('Sipariş gönderilemedi, tekrar deneyin')});
+    bulutSiparisGonder(o).then(ok=>{if(ok){try{pazarTalepOlay()}catch(e){}portalBilgiAc=false;portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz()}else toast('Sipariş gönderilemedi, tekrar deneyin')});
     return;
   }
   db.bekleyenPortal.push(o);
   db.portalTaslak=(db.portalTaslak||[]).filter(t=>(t.ad||'').toLowerCase()!==ad.toLowerCase()); // gönderilince taslak temizlenir
   try{pazarTalepOlay()}catch(e){}
-  save();portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz();
+  save();portalBilgiAc=false;portalSepet=[];portalNot='';portalKupon='';portalView='tesekkur';portalCiz();
 }
 // sepeti WhatsApp/panoya paylaş (patrona/ortağa onaya göndermek için)
 function portalSepetPaylas(){if(!portalSepet.length)return toast('Sepetiniz boş');
@@ -10497,6 +10500,7 @@ function portalCiz(){
     else{ if(['giris','bulutgiris','bulutonay','fason'].includes(portalView))portalView='katalog';
       if(bulutKul.rol==='musteri'){if(bulutKul.ad&&!portalMusAd)portalMusAd=bulutKul.ad;if(bulutKul.tel&&!portalTel)portalTel=bulutKul.tel;} } // giriş yapan müşterinin ad+telefonu hazır gelir
   }else if(!portalPreview&&!portalMusteriGiris()){portalView='giris';}
+  {const _pm=portalMusteriGiris();if(_pm){if(!portalMusAd)portalMusAd=_pm.ad||'';if(!portalTel&&_pm.tel)portalTel=_pm.tel;}} /* v228: portal girişli müşterinin telefonu cari kaydından */
   const cartN=portalSepet.reduce((a,k)=>a+k.mik,0),cartT=portalTotal();
   const kadHint=kademeler().length?kademeler().map(k=>`${k.min}+ %${k.ind}`).join(' · '):'';
   const logo=db.firmaLogo?`<img src="${guvenliSrc(db.firmaLogo)}" style="height:30px">`:`<div style="font-size:19px;font-weight:800">${esc(db.firma||'IQ Basics')}</div>`;
@@ -10665,11 +10669,13 @@ function portalCiz(){
         <div style="display:flex;justify-content:space-between;font-size:16px"><b>${L('Toplam')}</b><b style="font-size:18px">${TL(net)}</b></div></div>
       ${(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')?`<div class="okbox" style="margin:10px 0 2px">🧑‍💼 Çalışan modu — müşteri adına sipariş giriyorsunuz (${esc(bulutKul.ad||'')})</div>`:''}
       <div style="background:var(--card);border-radius:14px;padding:2px 14px 14px;margin-top:12px">
+      ${portalBilgiHazir()&&!portalBilgiAc?`<div style="font-size:15px;font-weight:800;margin-top:12px">${L('Sipariş veren')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px"><div style="min-width:0"><div style="font-weight:700">${esc(portalMusAd)}</div><div class="mini">${esc(portalTel)}${portalSehir||portalAdres?' · '+esc([portalSehir,portalAdres].filter(Boolean).join(', ')):''}</div></div><a onclick="portalBilgiAc=true;portalCiz()" style="font-size:12.5px;font-weight:700;color:#b23f3b;cursor:pointer;flex:0 0 auto;padding:8px 0">${L('Değiştir')}</a></div>`:`
       <div style="font-size:15px;font-weight:800;margin-top:12px">${L('İletişim & Teslimat')}</div>
       <label>${(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')?'Müşteri adı / firması *':L('Adınız / Firmanız')+' *'}</label><input id="p-ad" value="${esc(portalMusAd)}" placeholder="ör. Yılmaz Tekstil" ${portalMusteriGiris()?'readonly style="opacity:.7"':'oninput="portalMusAd=this.value" onchange="portalMusEslesme()"'}>
       <div id="p-eslesme"></div>
       <label>${L('Telefon')} *</label><input id="p-tel" type="tel" value="${esc(portalTel)}" placeholder="0532 000 00 00" oninput="portalTel=this.value">
-      <div class="g2"><div><label>${L('Şehir')}</label><input id="p-sehir" value="${esc(portalSehir)}" placeholder="İstanbul" oninput="portalSehir=this.value"></div><div><label>${L('Adres')}</label><input id="p-adres" value="${esc(portalAdres)}" placeholder="mahalle / cadde" oninput="portalAdres=this.value"></div></div>
+      <div class="g2"><div><label>${L('Şehir')}</label><input id="p-sehir" value="${esc(portalSehir)}" placeholder="İstanbul" oninput="portalSehir=this.value"></div><div><label>${L('Adres')}</label><input id="p-adres" value="${esc(portalAdres)}" placeholder="mahalle / cadde" oninput="portalAdres=this.value"></div></div>`}
       <label>${L('Sipariş notu')}</label><input id="p-not" value="${esc(portalNot)}" placeholder="ör. kargo ile gönderilsin" oninput="portalNot=this.value"></div>
       ${(()=>{const eks=portalMinEksik();return eks>0?`<div class="warnbox" style="margin-top:12px">📦 Minimum sipariş <b>${+db.minSiparis} seri</b> — <b>${eks} seri</b> daha ekleyin</div>`:''})()}
       <button class="btn g" style="margin-top:14px;height:54px;background:#c14b47;font-size:16px${portalMinEksik()>0?';opacity:.5':''}" onclick="portalGonder()">${L('Siparişi Gönder')} · ${TL(net)}</button>
