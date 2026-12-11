@@ -1325,7 +1325,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-228'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-229'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1379,9 +1379,14 @@ function _magazaDoc(){
    bütün gövde try içinde; durum window / localStorage'da (let değişkeni yok). */
 function _telIzinImza(){return (db.cariler||[]).filter(c=>c&&c.tip==='musteri'&&!c.iptal).map(c=>c.id+':'+telNorm(c.tel)).sort().join(',');}
 function telIzinTetik(){try{if(bulutMusteriMod||typeof bulutVar!=='function'||!bulutVar())return;if(!bulutKul||bulutKul.rol!=='admin')return;
-  if(_telIzinImza()===(localStorage.getItem('iq_telIzinImza')||''))return;if(window._telIzinT)clearTimeout(window._telIzinT);window._telIzinT=setTimeout(telIzinYayinla,4000);}catch(e){}}
+  if(_telIzinImza()===(localStorage.getItem('iq_telIzinImza2')||''))return;if(window._telIzinT)clearTimeout(window._telIzinT);window._telIzinT=setTimeout(telIzinYayinla,4000);}catch(e){}}
 async function telIzinYayinla(){window._telIzinT=null;try{if(!bulutBaslat()||!bulutGirisli()||!bulutAdminMi())return;const im=_telIzinImza();
-  await _fb.collection('magaza').doc(MAGAZA_ID).set({telIzin:await telIzinMapYap()},{merge:true});localStorage.setItem('iq_telIzinImza',im);}catch(e){console.warn('telIzin',e&&e.code);}}
+  const iz=await telIzinMapYap();await _fb.collection('magaza').doc(MAGAZA_ID).set({telIzin:iz},{merge:true});await _vitrinRef().set(_vitrinDoc(iz));localStorage.setItem('iq_telIzinImza2',im);}catch(e){console.warn('telIzin',e&&e.code);}}
+/* v229: GİRİŞSİZ okunabilen tek belge "vitrin": yalnız firma adı/logo/iletişim + kayıt izin listesi (telefon özetleri). Ürün, fiyat, kupon, kampanya
+   magaza/{id} belgesinde kalır ve kurallarla yalnız giriş yapmış ONAYLI hesaba açıktır (firestore.v2.rules). */
+function _vitrinRef(){return _fb.collection('magaza_vitrin').doc(MAGAZA_ID);}
+function _vitrinDoc(telIzin){return {firma:db.firma||'',firmaLogo:db.firmaLogo||'',firmaWp:db.firmaWp||'',firmaTel:db.firmaTel||'',telIzin:telIzin||{},guncelleme:Date.now()};}
+async function _vitrinYaz(telIzin,im){try{await _vitrinRef().set(_vitrinDoc(telIzin));localStorage.setItem('iq_telIzinImza2',im);}catch(e){console.warn('vitrin',e&&e.code);}}
 async function telIzinMapYap(){const map={};try{for(const c of (db.cariler||[])){if(c&&c.tip==='musteri'&&!c.iptal){const n=telNorm(c.tel);if(n.length>=10){const h=(await sifreOzet('tel|'+n)).slice(0,16);map[h]=c.id;}}}}catch(e){}return map;}
 // OTOMATİK yayın: ürün/fiyat/stok/kupon değişince arka planda sessizce katalogu güncelle
 let _otoYayinT=null,_otoYayinBusy=false;
@@ -1392,7 +1397,7 @@ function otoYayinTetik(){
     if(!db.otoYayin||_otoYayinBusy||bulutMusteriMod)return;
     if(!bulutBaslat()||!bulutGirisli())return;
     _otoYayinBusy=true;
-    try{const _d=_magazaDoc(),_im=_telIzinImza();try{_d.telIzin=await telIzinMapYap()}catch(e){}await _fb.collection('magaza').doc(MAGAZA_ID).set(_d);try{localStorage.setItem('iq_telIzinImza',_im)}catch(e){}db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+    try{const _d=_magazaDoc(),_im=_telIzinImza();_d.telIzin=await telIzinMapYap();await _fb.collection('magaza').doc(MAGAZA_ID).set(_d);await _vitrinYaz(_d.telIzin,_im);db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
     catch(e){console.warn('oto-yayın',e&&e.code);}finally{_otoYayinBusy=false;}
   },20000); // son değişiklikten 20 sn sonra
 }
@@ -1401,8 +1406,8 @@ async function bulutYayinla(){if(!bulutBaslat())return toast('☁️ Bulut ayarl
   try{
     const doc0=_magazaDoc();const urunler=doc0.urunler;
     // Not: müşteri şifreleri GÜVENLİK için buluta yazılmaz. Telefonlar da AÇIK yazılmaz; yalnız HASH izin listesi (kim kayıt olabilir).
-    const _im=_telIzinImza();try{doc0.telIzin=await telIzinMapYap()}catch(e){}
-    await _fb.collection('magaza').doc(MAGAZA_ID).set(doc0);try{localStorage.setItem('iq_telIzinImza',_im)}catch(e){}db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
+    const _im=_telIzinImza();doc0.telIzin=await telIzinMapYap();
+    await _fb.collection('magaza').doc(MAGAZA_ID).set(doc0);await _vitrinYaz(doc0.telIzin,_im);db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
     // Girişli müşterilere özel veri (bakiye + geçmiş) — yalnız o müşteri okuyabilir (kurallar)
     let mn=0;if(!portalSunucuAcik())try{const users=await bulutTumKullanicilar();const jobs=[];
       users.filter(u=>u.rol==='musteri'&&u.onay&&u.cariId).forEach(u=>{const c=cari(u.cariId);if(!c)return;
@@ -1412,7 +1417,14 @@ async function bulutYayinla(){if(!bulutBaslat())return toast('☁️ Bulut ayarl
     toast('☁️ Yayınlandı ✓ '+urunler.length+' ürün'+(mn?' · '+mn+' müşteri':''));
   }catch(e){toast('Yayın hatası: '+(e.message||e))}
 }
-// Müşteri cihazı: buluttan katalogu çekip db'yi doldur (portal render için)
+// Müşteri cihazı, GİRİŞTEN ÖNCE: yalnız vitrin (firma adı/logo/iletişim + kayıt izin listesi). Vitrin henüz yayınlanmadıysa
+// (yeni kurallardan önceki geçiş) eski katalog belgesinden aynı alanlar okunmaya çalışılır — yeni kurallarda bu okuma reddedilir, zararsız.
+async function bulutVitrinYukle(){if(!bulutBaslat()||gercekVeriVar())return false;let d=null;
+  try{const v=await _vitrinRef().get();if(v.exists)d=v.data();}catch(e){}
+  if(!d){try{const m=await _fb.collection('magaza').doc(MAGAZA_ID).get();if(m.exists)d=m.data();}catch(e){}}
+  if(!d)return false;
+  db.firma=d.firma||db.firma;db.firmaLogo=d.firmaLogo||'';db.firmaWp=d.firmaWp||'';db.firmaTel=d.firmaTel||'';db.telIzin=d.telIzin||{};return true;}
+// Müşteri cihazı: buluttan katalogu çekip db'yi doldur (portal render için) — v229: yalnız giriş yapmış ONAYLI hesap okuyabilir (bulutRolVerisiYukle çağırır)
 // Bu cihazda GERÇEK işletme verisi var mı? (yönetici/personel cihazı) — müşteri moduna girilmez
 function gercekVeriVar(){try{return !db.ornek&&(((db.cariler||[]).length>0)||((db.satislar||[]).length>0)||((db.hareketler||[]).length>0)||(typeof bulutGirisli==='function'&&bulutGirisli()&&!bulutMusteriMod))}catch(e){return false}}
 async function bulutKatalogYukle(){if(!bulutBaslat())return false;
@@ -1422,7 +1434,6 @@ async function bulutKatalogYukle(){if(!bulutBaslat())return false;
     db.kademe=d.kademe||[];db.minSiparis=+d.minSiparis||0;db.kampanya=d.kampanya||null;db.kuponlar=d.kuponlar||[];
     db.urunler=(d.urunler||[]).map(u=>({...u,pasif:false,stok:(u.renkler||[]).length?(u.renkler||[]).reduce((a,r)=>a+(+r.stok||0),0):(+u.stok||0)})); /* v198: renksiz ürünün stoğu da */
     db.cariler=[]; // müşteri portalı misafir çalışır (ad+telefon)
-    db.telIzin=d.telIzin||{}; // kayıtlı müşteri telefon hash'leri (kim kayıt olabilir)
     return true;
   }catch(e){console.warn('katalog',e);return false}
 }
@@ -1505,6 +1516,7 @@ async function bulutGirisPortal(mail,pw){
 // Girişten sonra role göre bulut verisini yükle (müşteri: bakiye+geçmiş+sipariş; fason: iş emirleri)
 async function bulutRolVerisiYukle(){
   if(!bulutKul||!bulutKul.onay)return;
+  if(bulutMusteriMod)await bulutKatalogYukle(); /* v229: ürün/fiyat yalnız onaylı girişten sonra */
   if(bulutKul.rol==='fason')await bulutFasonIsleriYukle();
   else if(bulutKul.rol==='musteri'){if(bulutKul.ad)portalMusAd=bulutKul.ad;await bulutMusteriYukleHepsi();}
 }
@@ -10029,7 +10041,7 @@ async function portalBulutKayit(){
   // 📞 Telefon eşleştirme: izin listesi yayınlandıysa yalnız kayıtlı müşterilerimiz kayıt olabilir; carisi otomatik bağlanır
   if(rol==='musteri'&&!davetRol){const izin=db.telIzin||{};if(izin&&Object.keys(izin).length){
     const h=(await sifreOzet('tel|'+telNorm(tel))).slice(0,16);let esCari=izin[h];
-    if(!esCari&&bulutBaslat()){try{const d=await _fb.collection('magaza').doc(MAGAZA_ID).get();if(d.exists){db.telIzin=(d.data()||{}).telIzin||{};esCari=db.telIzin[h];}}catch(e){}} /* sayfa açıldıktan sonra güncellenmiş olabilir */
+    if(!esCari&&bulutBaslat()){try{await bulutVitrinYukle();esCari=(db.telIzin||{})[h];}catch(e){}} /* sayfa açıldıktan sonra güncellenmiş olabilir */
     if(!esCari)return toast('Bu numara müşteri listemizde bulunamadı — bizde kayıtlı telefonunuzu girin. Yeni eklendiyseniz birkaç dakika sonra tekrar deneyin ya da bizi arayın.',5200);
     davetCari=davetCari||esCari;}}
   toast('Hesap oluşturuluyor…');
@@ -10039,7 +10051,9 @@ async function portalBulutKayit(){
   toast('✓ Kaydınız alındı — onay bekleniyor');
   portalCiz();
 }
-async function portalBulutCikis(){await bulutCikisPortal();portalMusAd='';portalSepet=[];bulutAuthTab='giris';bulutMusVeri=null;bulutSiparislerim=[];fasonIsler=[];portalCiz()}
+async function portalBulutCikis(){await bulutCikisPortal();if(bulutMusteriMod)portalKatalogSil();portalMusAd='';portalSepet=[];bulutAuthTab='giris';bulutMusVeri=null;bulutSiparislerim=[];fasonIsler=[];portalCiz()}
+/* v229: çıkışta ürün/fiyat bu cihazda kalmaz (sonraki kişi giriş yapmadan göremez) */
+function portalKatalogSil(){db.urunler=[];db.kuponlar=[];db.kampanya=null;db.kademe=[];db.minSiparis=0;try{save()}catch(e){}}
 // Onaylı personel (ortak/mağaza/depocu) portaldan girse bile → uygulama görünümüne + canlı senkrona geç
 function portalPersoneleGec(){
   try{const pov=document.getElementById('pov');if(pov)pov.style.display='none';}catch(e){}
@@ -10558,7 +10572,7 @@ function portalCiz(){
       <div style="padding:50px 24px;text-align:center"><div style="font-size:54px">⏳</div>
         <div style="font-size:20px;font-weight:800;margin-top:12px">Hesabınız onay bekliyor</div>
         <div class="mini" style="margin-top:8px;line-height:1.6">Merhaba ${esc((bulutKul&&bulutKul.ad)||'')}. Kaydınız alındı. <b>${esc(db.firma||'Firma')}</b> hesabınızı onayladığında giriş yapabilirsiniz.</div>
-        <button class="btn" style="margin:22px auto 0;max-width:270px" onclick="bulutProfilYukle().then(()=>portalCiz())">🔄 Onaylandı mı? Kontrol et</button>
+        <button class="btn" style="margin:22px auto 0;max-width:270px" onclick="bulutProfilYukle().then(bulutRolVerisiYukle).then(()=>portalCiz())">🔄 Onaylandı mı? Kontrol et</button>
         <button class="btn ghost" style="margin:8px auto 0;max-width:270px" onclick="portalBulutCikis()">⎋ ${L('Çıkış')}</button>
       </div></div>`;
     if(_geriT){clearInterval(_geriT);_geriT=null}
@@ -11388,7 +11402,7 @@ function geriGit(){
 var _musBulutBekliyor=false;
 async function musteriBulutAc(){if(_musBulutBekliyor||bulutMusteriMod)return;_musBulutBekliyor=true;let k;try{k=await _kurtarma.hazir;}finally{_musBulutBekliyor=false;}
   if(k!=='tamam'||bulutMusteriMod)return; /* kilit: bulut/katalog/oturum işlemi yok; tekrar çağrılırsa (hashchange) yine çıkar */
-  bulutMusteriMod=true;await bulutKatalogYukle();await bulutAuthBekle();await bulutProfilYukle();await bulutRolVerisiYukle();portalAc();}
+  bulutMusteriMod=true;await bulutVitrinYukle();await bulutAuthBekle();await bulutProfilYukle();await bulutRolVerisiYukle();portalAc();}
 function portalHashAc(){const h=location.hash||'';if(h.indexOf('#siparis')===0||h.indexOf('#kayit')===0){portalDavetOku();
     // patron ekranı flaşını önle: portalı HEMEN göster (yüklenirken splash)
     try{const pov=document.getElementById('pov');if(pov){pov.style.display='block';if(!pov.innerHTML.trim())pov.innerHTML=`<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px">${db.firmaLogo?`<img src="${guvenliSrc(db.firmaLogo)}" style="height:46px;opacity:.9">`:`<div style="font-size:44px">🛍️</div>`}<div style="color:var(--sub);font-size:13px">Katalog yükleniyor…</div></div>`;}}catch(e){}
