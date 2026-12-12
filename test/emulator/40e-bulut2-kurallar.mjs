@@ -422,6 +422,58 @@ if (secili('S2')) { await temizle();
   T('S3 belgede son geçerli teslim (37) duruyor', son.teslimAdet && +son.teslimAdet.integerValue === 37 && son.durum.stringValue === 'teslim', son.teslimAdet);
 }
 
+// ---------- K3 (v230) DEPOCU toplama emri: satış kaydını OKUR, VAR OLAN satışı "hazırlandı" yapar; tutar değiştiremez, yeni satış açamaz, bekleyen siparişi okuyamaz ----------
+if (secili('K3')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar(); const bakA = (C, f, a) => C.p.evaluate(f, a);
+  const dene = (C, f) => C.p.evaluate(`(${f.toString()})().then(() => 'izin', e => e && e.code === 'permission-denied' ? 'red' : 'hata:' + (e && e.code) + ' ' + String(e).slice(0, 100))`);
+  const A = await cihaz('admin', { db: veri(), mod: 'yukle' }); await sakinlik(A);
+  const sid = await bak(A, async () => { is.satis('L1', 'r_s', 1, 9001); await new Promise(r => setTimeout(r, 50)); const s = db.satislar.slice(-1)[0]; s.depo = 'bekliyor'; kaydet('depoya toplama emri'); return s.id; }); await sakinlik(A);
+  const belge = async () => { const r = await istek(P.firestore, `${KOK}/k_satislar/${encodeURIComponent(sid)}`); if (r.s !== 200) return null; const j = JSON.parse(JSON.parse(r.b).fields.j.stringValue); return { tutar: j.tutar, depo: j.depo || null, chk: j.depoCheck || null }; };
+  const D = await cihaz('depocu', { db: { cariler: [], hesaplar: [], hareketler: [], urunler: [], satislar: [], transferler: [], hammadde: [], isemirleri: [], firma: '' }, mod: 'katil' });
+  const geldi = await bekleKosul(() => D.p.evaluate((sid) => !!db.satislar.find(x => x.id === sid && x.depo === 'bekliyor'), sid));
+  T('K3.1 depocu cihazına toplama emri (depo: bekliyor) olan satış buluttan GELDİ', !!geldi, await bak(D, () => db.satislar.length));
+  await bakA(D, (sid) => { const s = db.satislar.find(x => x.id === sid); s.depoCheck = { k0: true }; s.depo = 'hazir'; s.depoHazir = { t: Date.now(), by: 'Depocu', rol: 'depocu' }; return kaydet('hazırlandı'); }, sid); await sakinlik(D); await bekle(300);
+  const b1 = await belge();
+  T('K3.2 depocu "hazırlandı" yazdı: belgede depo = hazir, toplama işareti var, tutar aynı', b1 && b1.depo === 'hazir' && JSON.stringify(b1.chk) === '{"k0":true}' && b1.tutar === 100 && await bak(D, () => m.durum().reddedilen) === 0, b1);
+  await bakA(D, (sid) => { const s = db.satislar.find(x => x.id === sid); s.tutar = 1; s.kalemler[0].mik = 0.01; return kaydet('tutar değiştirme', { tur: 'genel' }); }, sid);
+  await bekleKosul(() => D.p.evaluate(() => m.durum().reddedilen >= 1)); await bekle(400);
+  T('K3.3 depocu satış TUTARINI / kalemini değiştiremez (işlem reddedildi, belge aynı)', (await belge()).tutar === 100 && await bak(D, () => m.durum().reddedilen) >= 1, await belge());
+  await bak(D, () => { m.durum().kuyruk.forEach(x => m.vazgec(x.id)); });
+  await bakA(D, () => { db.satislar.push({ id: 's-depocu-yeni', mid: 9001, lokId: 'L2', tarih: Date.now(), kalemler: [], tutar: 0 }); return kaydet('yeni satış', { tur: 'genel' }); });
+  await bekleKosul(() => D.p.evaluate(() => m.durum().reddedilen >= 1)); await bekle(400);
+  const yeniVar = (await istek(P.firestore, `${KOK}/k_satislar/s-depocu-yeni`)).s === 200;
+  T('K3.4 depocu YENİ satış açamaz (kural reddi, bulutta yok)', !yeniVar, yeniVar);
+  await bak(D, () => { m.durum().kuyruk.forEach(x => m.vazgec(x.id)); });
+  await sunucuYaz('isletme/iqbasics/k_bekleyenPortal/bp1', { j: '{"id":"bp1","mus":"x"}', _op: 'yok', _m: 1, z: 1 });
+  const r5 = { bekleyen: await dene(D, () => fs.collection('isletme').doc('iqbasics').collection('k_bekleyenPortal').doc('bp1').get()),
+    kupon: await dene(D, () => fs.collection('isletme').doc('iqbasics').collection('k_kuponlar').get()), cari: await dene(D, () => fs.collection('isletme').doc('iqbasics').collection('k_cariler').get()) };
+  T('K3.5 depocu onay bekleyen siparişleri, kuponları, carileri OKUYAMAZ', Object.values(r5).every(x => x === 'red'), r5);
+  await kapatCihaz(A, D); }
+
+// ---------- S4 (v230) yeni müşteri siparişi: yönetici + ortak alır/günceller; mağaza + fason takipçi görür; depocu ve başka müşteri göremez ----------
+if (secili('S4')) { await temizle();
+  const hesap = async (ad, profil) => { const r = JSON.parse((await istek(P.auth, `/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-anahtar`, 'POST', JSON.stringify({ email: ad + '@ornek.test', password: SIFRE, returnSecureToken: true }), null)).b);
+    if (profil && !(await sunucuYaz('kullanicilar/' + r.localId, profil))) throw new Error('S4 profil yazılamadı'); return { uid: r.localId, tok: 'Bearer ' + r.idToken }; };
+  const kod = (r) => r.s === 200 ? 'izin' : r.s === 403 ? 'red' : 'hata:' + r.s;
+  const MO = await hesap('s4musteri', { rol: 'musteri', onay: true }), MB = await hesap('s4baska', { rol: 'musteri', onay: true }), AD = await hesap('s4admin', { rol: 'admin', onay: true }),
+    OR = await hesap('s4ortak', { rol: 'ortak', onay: true }), MG = await hesap('s4magaza', { rol: 'magaza', onay: true }), FT = await hesap('s4fasontakip', { rol: 'fasontakip', onay: true }),
+    DP = await hesap('s4depocu', { rol: 'depocu', onay: true }), OK = await hesap('s4ortakKapali', { rol: 'ortak', onay: false }), MK = await hesap('s4magazaKapali', { rol: 'magaza', onay: false });
+  const sipD = { id: 'bp-s4', mus: 'Sentetik Müşteri', mid: 0, tarih: 1790000000000, kalemler: [{ uid: 9201, urun: 'Ürün', mik: 2, birim: 'seri', fiyat: 100 }], tutar: 200, uid: MO.uid, magaza: 'iqbasics', durum: 'yeni', olusturma: 1790000000000 };
+  const yr = await istek(P.firestore, `${DOK}/siparisler`, 'POST', JSON.stringify({ fields: enc(sipD).mapValue.fields }), MO.tok); if (yr.s !== 200) throw new Error('S4 sipariş yazılamadı ' + yr.s);
+  const sipId = JSON.parse(yr.b).name.split('/').pop();
+  const liste = async (h) => kod(await istek(P.firestore, `${DOK}:runQuery`, 'POST', JSON.stringify({ structuredQuery: { from: [{ collectionId: 'siparisler' }],
+    where: { compositeFilter: { op: 'AND', filters: [{ fieldFilter: { field: { fieldPath: 'magaza' }, op: 'EQUAL', value: { stringValue: 'iqbasics' } } }, { fieldFilter: { field: { fieldPath: 'durum' }, op: 'EQUAL', value: { stringValue: 'yeni' } } }] } } } }), h.tok));
+  const gor = { admin: await liste(AD), ortak: await liste(OR), magaza: await liste(MG), fasontakip: await liste(FT) };
+  T('S4 yeni siparişleri yönetici, ortak, mağaza elemanı ve fason takipçi LİSTELER (uygulamanın sorgusuyla)', Object.values(gor).every(x => x === 'izin'), gor);
+  const gormez = { depocu: await liste(DP), baskaMusteri: await liste(MB), ortakKapali: await liste(OK), magazaKapali: await liste(MK) };
+  T('S4 depocu (onaydan önce), başka müşteri, erişimi kapatılan ortak / mağaza siparişleri LİSTELEYEMEZ', Object.values(gormez).every(x => x === 'red'), gormez);
+  const guncelle = async (h, alanlar) => kod(await istek(P.firestore, `${DOK}/siparisler/${sipId}?updateMask.fieldPaths=durum&currentDocument.exists=true`, 'PATCH', JSON.stringify({ fields: enc(alanlar).mapValue.fields }), h.tok));
+  const g = { magaza: await guncelle(MG, { durum: 'onaylandi' }), fasontakip: await guncelle(FT, { durum: 'onaylandi' }), depocu: await guncelle(DP, { durum: 'onaylandi' }), ortak: await guncelle(OR, { durum: 'onaylandi' }) };
+  T('S4 sipariş durumunu (onay / ret) yalnız yönetici + ORTAK günceller; mağaza, fason takipçi, depocu güncelleyemez', g.ortak === 'izin' && g.magaza === 'red' && g.fasontakip === 'red' && g.depocu === 'red', g);
+  const mv = async (h) => kod(await istek(P.firestore, `${DOK}/musteri_veri/${MO.uid}`, 'PATCH', JSON.stringify({ fields: enc({ bakiye: 1, gecmis: [] }).mapValue.fields }), h.tok));
+  const m4 = { ortak: await mv(OR), magaza: await mv(MG), depocu: await mv(DP) };
+  T('S4 onaylanan siparişi müşterinin geçmişine ortak da yansıtır; mağaza / depocu yazamaz', m4.ortak === 'izin' && m4.magaza === 'red' && m4.depocu === 'red', m4);
+}
+
 // ---------- yalıtım kanıtı, kapanış ----------
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));
 T('Y1 [ağ] gerçekleşen bütün istekler yalnız localhost / 127.0.0.1 (' + AG.gecen.length + ' istek)', disaGiden.length === 0 && AG.gecen.length > 0, disaGiden.slice(0, 3));

@@ -189,7 +189,7 @@ const TABAN = {
   _isEmriStoklaCommit: '2364325f3e178922', /* v216: iş emri → ürün stok birimi çevrimi (test 78) */
   lokStokRenk: 'fd2ae5ad65c2edc8',
   transferStokUygula: '06fd6711ac3da230',
-  portalOnay: '72706d1003534416' /* v209: boş anında-bulut çağrısı çıkarıldı */,
+  portalOnay: 'dc97b71706380cc7' /* v230: onaylanan portal siparişi depoya toplama emri olur (depo: bekliyor) */,
   kasaHareket: 'a1cd577175e87b48',
 };
 const govde = (ad) => { const i = (html || '').indexOf('function ' + ad + '('); return i < 0 ? '' : html.slice(i, html.indexOf('\nfunction ', i + 10)); };
@@ -278,7 +278,7 @@ const r28k = calis('28-renk-cozumleme.test.mjs');
 T('T35 Ders 44 testleri (28) geçiyor', r28k.kod === 0 && /0 FAIL/.test(r28k.son), r28k);
 const t29Hash = createHash('sha256').update(oku('test/29-satis-iptal-guvenligi.test.mjs') || '').digest('hex').slice(0, 16);
 const r29k = calis('29-satis-iptal-guvenligi.test.mjs');
-T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === '416a62eab6ccfa18' /* v216: _isEmriStoklaCommit parmak izi güncellendi (iş emri stok birimi; imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
+T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === '5ca3529e1fc1699f' /* v230: portalOnay parmak izi güncellendi (onayda toplama emri; imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
 T('T37 bu çalıştırma commit/push yapmadı (HEAD aynı) ve motor/test git veya yayın komutu içermiyor', gitHead() === headBasta && !/git (commit|push)|gh-pages|deploy/i.test((motorKaynak || '') + (yardimci || '')), null);
 T('T38 Firebase / gerçek veri erişimi yok (localhost dışı istekler engellendi; normal ve SW\'li bağlamda Firebase SDK yüklenmedi)', fb1 === 'undefined' && fb2 === 'undefined' && disari.length > 0, { fb1, fb2, disari: [...new Set(disari)] });
 T('T39 testler gerçek davranışı çalıştırıyor (Node + tarayıcı + SW davranış kontrolü ≥ 25), parmak izi yalnız ek kanıt', davranis >= 25, davranis);

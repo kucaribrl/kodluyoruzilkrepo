@@ -48,7 +48,8 @@ export function islemYetkisi(op, k, bilgi = {}) {
   if (bilgi.ozet) for (const [key, d] of Object.entries(etki)) if (key[0] === 'u' && d < 0 && (+bilgi.ozet(key) || 0) + d < 0 && !(topluYukleme && bilgi.ozet(key) == null)) h.push('stok eksiye düşer: ' + key + ' (' + (+bilgi.ozet(key) || 0) / 1000 + ' → ' + ((+bilgi.ozet(key) || 0) + d) / 1000 + ')');
   for (const x of op.kayitlar || []) { const L = x.L; if (!L) continue;
     const ok = rolYazar(k.rol, domenBul(L)) || (k.rol === 'magaza' && ['hareketler', 'cekler'].includes(L) && bilgi.kayitVar && !bilgi.kayitVar(L, x.id))
-      || (k.rol === 'fasontakip' && ['hammadde', 'urunler'].includes(L) && ['uretim', 'fasonIade'].includes(tur));
+      || (k.rol === 'fasontakip' && ['hammadde', 'urunler'].includes(L) && ['uretim', 'fasonIade'].includes(tur))
+      || (k.rol === 'depocu' && L === 'satislar' && bilgi.kayitVar && bilgi.kayitVar(L, x.id));   /* v230: depocu yalnız VAR OLAN satışı (toplama emri) günceller */
     if (!ok) h.push('kayıt yazma yetkisi yok: ' + L + '/' + x.id); }
   /* v194 (K2) — yönetici olmayan kullanıcı MEVCUT satışın tutarını / kalemlerini (para ve stok etkisi) değiştiremez; değişiklik "düzeltme talebi"
      olarak yöneticiye gider. Kurallardaki karşılığı q_tutar / q_kalem aynası (firestore.v2.rules satisAynaAyni). Burada önceki kaydın kendisi bilindiği

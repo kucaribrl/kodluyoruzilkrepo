@@ -298,7 +298,7 @@ export const rolOzetTurleri = (rol) => Object.keys(OZET_DOMEN).filter(t => rolOk
 export function rolIzinli(rol) {
   return (tur, ad) => {
     if (yoneticiRol(rol)) return true;
-    if (tur === 'kayit') return rolYazar(rol, domenBul(ad)) || (rol === 'magaza' && (ad === 'hareketler' || ad === 'cekler'));
+    if (tur === 'kayit') return rolYazar(rol, domenBul(ad)) || (rol === 'magaza' && (ad === 'hareketler' || ad === 'cekler')) || (rol === 'depocu' && ad === 'satislar');   /* v230: depocu toplama emrini (satış) günceller */
     if (tur === 'skaler') return ad !== 'rolAyar' && rolYazar(rol, 'ayar');
     /* fason takipçi: üretim işleminde hammadde düşümü ve (stoklamada) yeni mamul kaydı — kurallar işlem türünü 'uretim' ile sınırlar */
     if (tur === 'kayit' && rol === 'fasontakip' && (ad === 'hammadde' || ad === 'urunler')) return true;
@@ -306,7 +306,7 @@ export function rolIzinli(rol) {
     return false; };
 }
 // Rolün dinleyebildiği alanlar
-export const rolAlanlari = (rol, alanlar) => ({ listeler: alanlar.listeler.filter(L => rolOkur(rol, domenBul(L)) || (rol === 'magaza' && L === 'hesaplar') || (rol === 'fasontakip' && L === 'cariler')), skalerler: alanlar.skalerler });
+export const rolAlanlari = (rol, alanlar) => ({ listeler: alanlar.listeler.filter(L => rolOkur(rol, domenBul(L)) || (rol === 'magaza' && L === 'hesaplar') || (rol === 'fasontakip' && L === 'cariler') || (rol === 'depocu' && L === 'satislar')), skalerler: alanlar.skalerler });
 // Rolün listeyi yalnız bir alt kümesiyle okuyabildiği durumlar (kurallar sorguyu bütün olarak denetler → sorgu aynı süzgeçle kurulmalı)
 // fason takipçi: yalnız FASON tipindeki cari kayıtları (adı, ücret bilgisi) — bakiye ayrı özet belgesinde ve OKUNMAZ
 export const rolListeSuzgec = (rol) => rol === 'fasontakip' ? { cariler: ['q_tip', '==', 'fason'] } : {};
