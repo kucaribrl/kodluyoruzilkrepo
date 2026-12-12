@@ -107,7 +107,8 @@ await bekle(500);
 const stokOrtak = await hepsiAyniMi(HEP, () => [db.urunler[0].renkler[0].loklar['L-ana'], db.urunler[0].renkler[0].loklar['L-2'], db.urunler[0].renkler[0].loklar['L-dep'], db.transferler.length]);
 const cariOrtak = await hepsiAyniMi([A, M1, M2], () => [db.cariler.map(c => c.id + ':' + c.bakiye).sort().join(','), db.satislar.length]);
 const depocu = await D.p.evaluate(() => [db.cariler.length, db.satislar.length, db.hesaplar.length].join());
-T('Ç6 dört cihaz stok ve transferlerde AYNI; merkez + iki mağaza cari ve satışlarda AYNI; depocu (rolü gereği) cari/satış/kasa görmez', stokOrtak.ayni && cariOrtak.ayni && depocu === '0,0,0', { stokOrtak, cariOrtak, depocu });
+/* v230: depocu toplama emirleri için SATIŞLARI görür (fiyat ekranda gizli); cari ve kasa yine görmez */
+T('Ç6 dört cihaz stok ve transferlerde AYNI; merkez + iki mağaza cari ve satışlarda AYNI; depocu satışları görür (toplama emri), cari / kasa görmez', stokOrtak.ayni && cariOrtak.ayni && depocu === '0,' + JSON.parse(cariOrtak.v[0])[1] + ',0' && JSON.parse(cariOrtak.v[0])[1] > 0, { stokOrtak, cariOrtak, depocu });
 const tumOps = HEP.flatMap(C => C.ops).filter(o => !/ilk yükleme/.test(o.aciklama || ''));
 const sonuc = tumOps.map(o => ({ tur: o.tur, a: o.aciklama, r: den(o) }));
 const kotu = sonuc.filter(x => x.r.sonuc === 'uyusmaz');

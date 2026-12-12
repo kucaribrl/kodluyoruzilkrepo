@@ -82,10 +82,14 @@ service cloud.firestore {
         && (!('sehir' in d) || (d.sehir is string && d.sehir.size() <= 80))
         && (!('istekUrun' in d) || (d.istekUrun is string && d.istekUrun.size() <= 200));
     }
+    // v230: siparişi YÖNETEN personel = yönetici + ortak (alır, onaylar / reddeder, müşteriye yansıtır);
+    //       yeni siparişi GÖREN personel = + mağaza elemanı + fason takipçi (yalnız okur). Depocu siparişi onaydan sonra toplama emri olarak görür.
+    function siparisYonetir() { return adminMi() || (girisli() && onayliMi() && rolu() == 'ortak'); }
+    function siparisGorur() { return siparisYonetir() || (girisli() && onayliMi() && rolu() in ['magaza', 'fasontakip']); }
     match /siparisler/{id} {
       allow create: if girisli() && (onayliMi() || adminMi()) && siparisGecerli(request.resource.data);
-      allow read:   if girisli() && (resource.data.uid == request.auth.uid || adminMi());
-      allow update, delete: if adminMi() && !portalSunucu();
+      allow read:   if girisli() && (resource.data.uid == request.auth.uid || siparisGorur());
+      allow update, delete: if siparisYonetir() && !portalSunucu();
     }
 
     // PAZAR ANALİTİĞİ — müşteri KENDİ oturum belgesini yazar (kim neye baktı,
@@ -100,7 +104,7 @@ service cloud.firestore {
     // v219: müşteri kendi belgesini yalnız ONAYLI iken okur ("Erişimi Kapat" = onay false → bakiye / fiyat / geçmiş okunamaz)
     match /musteri_veri/{uid} {
       allow read:  if girisli() && ((request.auth.uid == uid && onayliMi()) || adminMi());
-      allow write: if adminMi() && !portalSunucu();
+      allow write: if siparisYonetir() && !portalSunucu();   // v230: ortak da onayladığı siparişi müşterinin geçmişine yansıtır
     }
 
     // FASON İŞ EMİRLERİ — yalnız o fason (okur+durum günceller) + yönetici (Faz 3)
@@ -316,13 +320,16 @@ service cloud.firestore {
           || (!yonetici() && request.resource.data.get('q_kalem', '') == resource.data.q_kalem && request.resource.data.get('q_tutar', -1) == resource.data.get('q_tutar', -1)); }
         // Mağaza kasaya ait hareket / çek kaydını yalnız OLUŞTURABİLİR (tahsilat), düzenleyemez
         function kasaEki() { return rolAd() == 'magaza' && L() in ['hareketler','cekler'] && resource == null; }
+        // v230 DEPOCU: toplama emirleri satış kaydındadır → depocu satış listesini (yalnız satislar) okur ve VAR OLAN satışı günceller
+        // (toplandı işareti, bulunan adet, "hazırlandı"). Tutar / kalem değiştiremez (satisAynaAyni), yeni satış açamaz, cari / kasa özetine dokunamaz.
+        function depoEki() { return rolAd() == 'depocu' && L() == 'satislar' && resource != null; }
         // Fason takipçi hammadde kartını (tüketim/parti) ve stoklamada yeni mamul kartını YALNIZ üretim işlemiyle yazar
         function uretimEki() { return rolAd() == 'fasontakip' && L() in ['hammadde','urunler'] && getAfter(islemYolu(request.resource.data._op)).data.tur in ['uretim','fasonIade']; }
         // Mağaza kasa HESAP LİSTESİNİ (ad, lokasyon) okur — bakiye ayrı özet belgesinde olduğundan görmez; tahsilatta hesap seçebilsin
         // Fason takipçi YALNIZ fason tipindeki cari kayıtlarını okur (durak borcu için); sorgu where('q_tip','==','fason') ile kurulur
-        allow read: if kayitKol() && uye() && (okur(domen(L())) || (L() == 'hesaplar' && rolAd() == 'magaza')
+        allow read: if kayitKol() && uye() && (okur(domen(L())) || (L() == 'hesaplar' && rolAd() == 'magaza') || (L() == 'satislar' && rolAd() == 'depocu')
           || (L() == 'cariler' && rolAd() == 'fasontakip' && resource.data.q_tip == 'fason'));
-        allow create, update: if kayitKol() && uye() && (yazar(domen(L())) || kasaEki() || uretimEki())
+        allow create, update: if kayitKol() && uye() && (yazar(domen(L())) || kasaEki() || uretimEki() || depoEki())
           && alanlarUygun() && yeniIslem(request.resource.data._op) && satisAynaAyni();
         allow delete: if false;
       }
