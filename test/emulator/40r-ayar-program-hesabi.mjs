@@ -3,6 +3,7 @@
 // A — ayar/{ad} yazımı (doğrudan REST toplu yazım, işlem belgesiyle birlikte: kurcalanmış istemci gibi): yönetimsel ayarlar (firma, kademe, minSiparis,
 //     kampanya, lokasyonlar, satici) yalnız yönetici / ortak; personelin günlük ayarları (kur, sayaç, kupon kullanımı, düzenli gider, durak şablonu)
 //     yetkili rolde açık kalır; js/bulut2/cekirdek.mjs YONETICI_AYAR listesi kuraldakiyle aynı.
+// C — (v239) fason takipçinin ürün / malzeme kaydı yalnız üretim / fasona iade işleminde kabul edilir (uygulama süzgeci cekirdek.rolIzinli ile aynı).
 // B — program hesabı (rol 'ajan'): yazdırma kuyruğunu okur / günceller / siler (v238: WhatsApp kuyruğu kaldırıldı — kimse erişemez), yalnız kendi kalp atışı belgesini oluşturur; işletme verisini
 //     (kayıt, özet, ayar, işlem, kullanıcılar, kök) OKUYAMAZ; onaysız program hesabı hiçbir şey yapamaz. Mağaza iş ekler ama kuyruğu okuyamaz (değişmedi).
 // Yalıtım 40e / 40p ile aynı: demo proje, 127.0.0.1, sentetik veri; depo değişmez.
@@ -82,6 +83,12 @@ async function ayarYaz(kim, ad, deger) { const id = 'op-' + kim + '-' + (++opNo)
       currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'zaman', setToServerValue: 'REQUEST_TIME' }] },
     { update: { name: `${kok}/ayar/${ad}`, fields: enc({ j: JSON.stringify(deger), _op: id, _m: Date.now() }).mapValue.fields }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] } ] };
   const r = await istek(P.firestore, `/v1/projects/${PROJE}/databases/(default)/documents:commit`, 'POST', JSON.stringify(govde), B(kim)); return r.s === 200 ? 'ok' : 'red'; }
+async function kayitYaz(kim, L, id, tur) { const op = 'op-' + kim + '-' + (++opNo), kok = `${AD}/isletme/${IID}`;
+  const govde = { writes: [
+    { update: { name: `${kok}/islemler/${op}`, fields: enc({ id: op, kul: KUL[kim].uid, etki: {}, anahtarlar: [], kayitlar: [L + '/' + id], skalerler: [], tur }).mapValue.fields },
+      currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'zaman', setToServerValue: 'REQUEST_TIME' }] },
+    { update: { name: `${kok}/k_${L}/${id}`, fields: enc({ j: JSON.stringify({ id, ad: 'Sentetik numune' }), _op: op, _m: Date.now() }).mapValue.fields }, updateTransforms: [{ fieldPath: 'z', setToServerValue: 'REQUEST_TIME' }] } ] };
+  const r = await istek(P.firestore, `/v1/projects/${PROJE}/databases/(default)/documents:commit`, 'POST', JSON.stringify(govde), B(kim)); return r.s === 200 ? 'ok' : 'red'; }
 const yaz = async (kim, yol, veri, yontem = 'PATCH') => (await istek(P.firestore, `${DOK}/${yol}`, yontem, JSON.stringify({ fields: enc(veri).mapValue.fields }), B(kim))).s === 200 ? 'ok' : 'red';
 const olustur = async (kim, kol, id, veri) => (await istek(P.firestore, `${DOK}/${kol}?documentId=${encodeURIComponent(id)}`, 'POST', JSON.stringify({ fields: enc(veri).mapValue.fields }), B(kim))).s === 200 ? 'ok' : 'red';
 const okuK = async (kim, yol) => (await istek(P.firestore, `${DOK}/${yol}`, 'GET', null, B(kim))).s === 200 ? 'ok' : 'red';
@@ -112,6 +119,11 @@ try {
       JSON.stringify([...C.YONETICI_AYAR].sort()) === JSON.stringify(kListe) && C.YONETICI_AYAR.every(ad => !izinM('skaler', ad) && izinA('skaler', ad)) && GUN.every(ad => izinM('skaler', ad)) && !izinM('skaler', 'rolAyar'),
       { kod: C.YONETICI_AYAR, kural: kListe }); }
 
+  // ---------------- C (v239): fason takipçinin ürün / malzeme kaydı yalnız üretim işleminde ----------------
+  const c1 = { urunUretim: await kayitYaz('fasontakip', 'urunler', 'u-numune1', 'uretim'), hmIade: await kayitYaz('fasontakip', 'hammadde', 'h-numune1', 'fasonIade'),
+    urunStok: await kayitYaz('fasontakip', 'urunler', 'u-numune2', 'stok'), urunGenel: await kayitYaz('fasontakip', 'urunler', 'u-numune3', 'genel'), satis: await kayitYaz('fasontakip', 'satislar', 's-1', 'uretim') };
+  T('C1 fason takipçi yeni ürün / malzeme kaydını ÜRETİM işlemiyle yazar (uygulama süzgeci artık gönderir); stok / genel işlemde ve satış kaydında reddedilir',
+    c1.urunUretim === 'ok' && c1.hmIade === 'ok' && c1.urunStok === 'red' && c1.urunGenel === 'red' && c1.satis === 'red', c1);
   // ---------------- B: program hesabı ----------------
   for (const [id, v] of [['yazdirma/is1', { durum: 'bekliyor', fis: 'x' }], ['yazdirma/is2', { durum: 'bekliyor' }], ['wa_kuyruk/m1', { durum: 'bekliyor', tel: '905550000000', metin: 'x' }],
     ['k_urunler/u1', { j: '{}' }], ['ozet/u-1', { deger: 5 }], ['ayar/kurUSD', { j: '42' }], ['islemler/opX', { kul: 'x' }]]) await sunucuYaz(`isletme/${IID}/${id}`, v);

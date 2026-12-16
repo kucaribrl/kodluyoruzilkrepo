@@ -298,13 +298,15 @@ const OZET_DOMEN = { c: 'cari', h: 'kasa', u: 'stok', m: 'stok' };
 // Rolün okuyabildiği özet türleri (dinleyici sorgusu bu türlerle sınırlanır; kurallar sorguyu bütün olarak denetler)
 export const rolOzetTurleri = (rol) => Object.keys(OZET_DOMEN).filter(t => rolOkur(rol, OZET_DOMEN[t]));
 // Rolün yazabildiği: kayıt listesi / özet türü / ayar. Lokasyon sınırını yalnız sunucu (kurallar) kesin bilir; burada tür düzeyi.
-export function rolIzinli(rol) {
+// v239: fason takipçi ürün / malzeme KAYDINI yalnız üretim işleminde yazar (kurallar uretimEki, yetki.mjs ile aynı). islemTuru: o an yakalanan işlemin türünü
+// veren işlev (uygulama verir); eskiden bu koşul erken dönüşün ardında kaldığı için hiç çalışmıyordu → takipçinin açtığı yeni ürün / kumaş kartı buluta gitmiyordu.
+export const URETIM_TURLERI = ['uretim', 'fasonIade'];
+export function rolIzinli(rol, islemTuru) {
   return (tur, ad) => {
     if (yoneticiRol(rol)) return true;
-    if (tur === 'kayit') return rolYazar(rol, domenBul(ad)) || (rol === 'magaza' && (ad === 'hareketler' || ad === 'cekler')) || (rol === 'depocu' && ad === 'satislar');   /* v230: depocu toplama emrini (satış) günceller */
+    if (tur === 'kayit') return rolYazar(rol, domenBul(ad)) || (rol === 'magaza' && (ad === 'hareketler' || ad === 'cekler')) || (rol === 'depocu' && ad === 'satislar')
+      || (rol === 'fasontakip' && (ad === 'hammadde' || ad === 'urunler') && typeof islemTuru === 'function' && URETIM_TURLERI.includes(islemTuru()));   /* v230: depocu toplama emrini (satış) günceller */
     if (tur === 'skaler') return ayarYazar(rol, ad);
-    /* fason takipçi: üretim işleminde hammadde düşümü ve (stoklamada) yeni mamul kaydı — kurallar işlem türünü 'uretim' ile sınırlar */
-    if (tur === 'kayit' && rol === 'fasontakip' && (ad === 'hammadde' || ad === 'urunler')) return true;
     if (tur === 'ozet') { const t = String(ad)[0]; return (t === 'c' && (rol === 'magaza' || rol === 'fasontakip')) || (t === 'h' && rol === 'magaza') || (t === 'u' && (rol === 'magaza' || rol === 'depocu' || rol === 'fasontakip')) || (t === 'm' && (rol === 'depocu' || rol === 'fasontakip')); }
     return false; };
 }
