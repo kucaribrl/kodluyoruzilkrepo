@@ -1,9 +1,9 @@
 // Test 40r — v233 YÖNETİMSEL AYARLAR + PROGRAM HESABI, GERÇEK firestore.v2.rules ile (Firebase EMÜLATÖRÜ; yalnız YEREL, CI'ya GİRMEZ).
 // Çalıştırma: IQ_EMU_DIR=<firebase-tools + firebase@10.12.0 klasörü, depo DIŞINDA> node test/emulator/40r-ayar-program-hesabi.mjs
 // A — ayar/{ad} yazımı (doğrudan REST toplu yazım, işlem belgesiyle birlikte: kurcalanmış istemci gibi): yönetimsel ayarlar (firma, kademe, minSiparis,
-//     kampanya, lokasyonlar, waOtoMod, satici) yalnız yönetici / ortak; personelin günlük ayarları (kur, sayaç, kupon kullanımı, düzenli gider, durak şablonu)
+//     kampanya, lokasyonlar, satici) yalnız yönetici / ortak; personelin günlük ayarları (kur, sayaç, kupon kullanımı, düzenli gider, durak şablonu)
 //     yetkili rolde açık kalır; js/bulut2/cekirdek.mjs YONETICI_AYAR listesi kuraldakiyle aynı.
-// B — program hesabı (rol 'ajan'): yazdırma ve WhatsApp kuyruğunu okur / günceller / siler, yalnız kendi kalp atışı belgesini oluşturur; işletme verisini
+// B — program hesabı (rol 'ajan'): yazdırma kuyruğunu okur / günceller / siler (v238: WhatsApp kuyruğu kaldırıldı — kimse erişemez), yalnız kendi kalp atışı belgesini oluşturur; işletme verisini
 //     (kayıt, özet, ayar, işlem, kullanıcılar, kök) OKUYAMAZ; onaysız program hesabı hiçbir şey yapamaz. Mağaza iş ekler ama kuyruğu okuyamaz (değişmedi).
 // Yalıtım 40e / 40p ile aynı: demo proje, 127.0.0.1, sentetik veri; depo değişmez.
 import { spawn, execFileSync } from 'child_process'; import { createHash } from 'crypto'; import net from 'net'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path';
@@ -92,9 +92,9 @@ try {
   await kuralYukle('firestore.v2.rules'); await kullanicilar();
 
   // ---------------- A: ayarlar ----------------
-  const YON = ['firma', 'firmaTel', 'satici', 'kademe', 'minSiparis', 'kampanya', 'lokasyonlar', 'waOtoMod'], GUN = ['kurUSD', 'kurDamgaUSD', 'seq', 'kuponlar', 'duzenliGider', 'portalTaslak', 'durakSablon', 'malKat'];
+  const YON = ['firma', 'firmaTel', 'satici', 'kademe', 'minSiparis', 'kampanya', 'lokasyonlar'], GUN = ['kurUSD', 'kurDamgaUSD', 'seq', 'kuponlar', 'duzenliGider', 'portalTaslak', 'durakSablon', 'malKat'];
   const a1 = {}; for (const ad of YON) a1[ad] = await ayarYaz('magaza', ad, ad === 'kademe' ? [{ min: 1, ind: 95 }] : 'kurcalanmış');
-  T('A1 mağaza yönetimsel ayarları YAZAMAZ (firma, satıcı, kademe, en az sipariş, kampanya, lokasyonlar, WhatsApp kipi)', Object.values(a1).every(x => x === 'red'), a1);
+  T('A1 mağaza yönetimsel ayarları YAZAMAZ (firma, satıcı, kademe, en az sipariş, kampanya, lokasyonlar)', Object.values(a1).every(x => x === 'red'), a1);
   const a2 = {}; for (const ad of YON) a2[ad] = await ayarYaz('fasontakip', ad, 'kurcalanmış');
   T('A2 fason takipçi yönetimsel ayarları YAZAMAZ', Object.values(a2).every(x => x === 'red'), a2);
   const a3 = {}; for (const ad of GUN) a3[ad] = await ayarYaz('magaza', ad, ad === 'kurUSD' ? 42.5 : [{ x: 1 }]);
@@ -118,22 +118,23 @@ try {
   await sunucuYaz(`isletme/${IID}`, { ad: 'Sentetik İşletme' });
   const K = `isletme/${IID}`;
   const b1 = { okuIs: await okuK('ajan', `${K}/yazdirma/is1`), guncelle: await yaz('ajan', `${K}/yazdirma/is1`, { durum: 'basildi' }), sil: await sil('ajan', `${K}/yazdirma/is2`),
-    kalpAtisi: await olustur('ajan', `${K}/yazdirma`, '_ajan_durum', { t: Date.now() }), kalpGuncelle: await yaz('ajan', `${K}/yazdirma/_ajan_durum`, { t: Date.now() + 1 }),
-    waOku: await okuK('ajan', `${K}/wa_kuyruk/m1`), waGuncelle: await yaz('ajan', `${K}/wa_kuyruk/m1`, { durum: 'gonderildi' }), waSil: await sil('ajan', `${K}/wa_kuyruk/m1`) };
-  T('B1 program hesabı yazdırma ve WhatsApp kuyruğunu okur / günceller / siler, kalp atışı belgesini oluşturur', Object.values(b1).every(x => x === 'ok'), b1);
-  const b2 = { isEkle: await olustur('ajan', `${K}/yazdirma`, 'sahte-is', { durum: 'bekliyor' }), waEkle: await olustur('ajan', `${K}/wa_kuyruk`, 'sahte-mesaj', { tel: '1' }) };
-  T('B2 program hesabı kuyruğa İŞ / MESAJ EKLEYEMEZ (yalnız kalp atışı)', Object.values(b2).every(x => x === 'red'), b2);
+    kalpAtisi: await olustur('ajan', `${K}/yazdirma`, '_ajan_durum', { t: Date.now() }), kalpGuncelle: await yaz('ajan', `${K}/yazdirma/_ajan_durum`, { t: Date.now() + 1 }) };
+  T('B1 program hesabı yazdırma kuyruğunu okur / günceller / siler, kalp atışı belgesini oluşturur', Object.values(b1).every(x => x === 'ok'), b1);
+  const b1w = {}; for (const kim of ['admin', 'ortak', 'magaza', 'ajan']) { b1w[kim + ':oku'] = await okuK(kim, `${K}/wa_kuyruk/m1`); b1w[kim + ':ekle'] = await olustur(kim, `${K}/wa_kuyruk`, 'yeni-' + kim, { tel: '1' }); }
+  T('B1w (v238) WhatsApp kuyruğu kaldırıldı: yönetici dahil kimse okuyamaz / ekleyemez', Object.values(b1w).every(x => x === 'red'), b1w);
+  const b2 = { isEkle: await olustur('ajan', `${K}/yazdirma`, 'sahte-is', { durum: 'bekliyor' }) };
+  T('B2 program hesabı kuyruğa İŞ EKLEYEMEZ (yalnız kalp atışı)', Object.values(b2).every(x => x === 'red'), b2);
   const b3 = { kayit: await okuK('ajan', `${K}/k_urunler/u1`), ozet: await okuK('ajan', `${K}/ozet/u-1`), ayar: await okuK('ajan', `${K}/ayar/kurUSD`), islem: await okuK('ajan', `${K}/islemler/opX`),
     kok: await okuK('ajan', K), baskaKul: await okuK('ajan', `kullanicilar/${KUL.admin.uid}`), kayitYaz: await yaz('ajan', `${K}/k_urunler/u9`, { j: '{}' }) };
   T('B3 program hesabı işletme verisini OKUYAMAZ / YAZAMAZ (kayıt, bakiye/stok özeti, ayar, işlem, kök belge, başka kullanıcı)', Object.values(b3).every(x => x === 'red'), b3);
   await sunucuYaz(`${K}/yazdirma/is3`, { durum: 'bekliyor' }); await sunucuYaz(`${K}/wa_kuyruk/m2`, { durum: 'bekliyor' });
-  const b4 = { oku: await okuK('ajanOnaysiz', `${K}/yazdirma/is3`), guncelle: await yaz('ajanOnaysiz', `${K}/yazdirma/is3`, { durum: 'x' }), wa: await okuK('ajanOnaysiz', `${K}/wa_kuyruk/m2`),
+  const b4 = { oku: await okuK('ajanOnaysiz', `${K}/yazdirma/is3`), guncelle: await yaz('ajanOnaysiz', `${K}/yazdirma/is3`, { durum: 'x' }),
     kalp: await olustur('ajanOnaysiz', `${K}/yazdirma`, '_ajan_durum2', { t: 1 }) };
   T('B4 onaysız (erişimi kapatılmış) program hesabı kuyruklara erişemez', Object.values(b4).every(x => x === 'red'), b4);
   const b5 = { magazaIs: await olustur('magaza', `${K}/yazdirma`, 'is-m', { durum: 'bekliyor' }), magazaOku: await okuK('magaza', `${K}/yazdirma/is3`),
-    musteriOku: await okuK('musteri', `${K}/yazdirma/is3`), musteriWa: await okuK('musteri', `${K}/wa_kuyruk/m2`), adminOku: await okuK('admin', `${K}/yazdirma/is3`), ortakWa: await okuK('ortak', `${K}/wa_kuyruk/m2`) };
+    musteriOku: await okuK('musteri', `${K}/yazdirma/is3`), adminOku: await okuK('admin', `${K}/yazdirma/is3`), ortakOku: await okuK('ortak', `${K}/yazdirma/is3`) };
   T('B5 değişmeyenler: mağaza iş ekler ama kuyruğu okuyamaz; müşteri okuyamaz; yönetici ve ortak okur',
-    b5.magazaIs === 'ok' && b5.magazaOku === 'red' && b5.musteriOku === 'red' && b5.musteriWa === 'red' && b5.adminOku === 'ok' && b5.ortakWa === 'ok', b5);
+    b5.magazaIs === 'ok' && b5.magazaOku === 'red' && b5.musteriOku === 'red' && b5.adminOku === 'ok' && b5.ortakOku === 'ok', b5);
   const b6 = { kendiRol: await yaz('ajan', `kullanicilar/${KUL.ajan.uid}`, { rol: 'admin', onay: true, ad: 'x' }), musteriRol: await yaz('musteri', `kullanicilar/${KUL.musteri.uid}`, { rol: 'ajan', onay: true, ad: 'x' }) };
   T('B6 kimse kendini program / yönetici yapamaz (rolü yalnız yönetici verir)', Object.values(b6).every(x => x === 'red'), b6);
 } catch (e) { await acilKapanis(e); }

@@ -26,9 +26,9 @@ ile ya da penceresiz/otomatik — aşağıdaki "GİZLİ başlasın" bölümü �
 - ZIP'i aç, içinden **`yazici-agent`** klasörünü masaüstüne çıkar.
 
 > 🔐 **Önemli (v233):** Ajana patron şifreni YAZMA. Uygulamada **Ayarlar → Bulut Kullanıcıları →
-> "🖨️ Yazıcı / WhatsApp programı için hesap aç"** düğmesine bas; çıkan **email** ve **sifre**'yi aşağıdaki
-> dosyaya yaz. Bu hesap yalnız fiş ve WhatsApp kuyruğunu görür — bilgisayara erişen biri satış, cari, kasa
-> ya da kâr bilgisine ulaşamaz. (Aynı hesap WhatsApp programında da kullanılabilir.)
+> "🖨️ Yazıcı programı için hesap aç"** düğmesine bas; çıkan **email** ve **sifre**'yi aşağıdaki
+> dosyaya yaz. Bu hesap yalnız fiş kuyruğunu görür — bilgisayara erişen biri satış, cari, kasa
+> ya da kâr bilgisine ulaşamaz.
 
 ### 3) Ayar dosyasını doldur
 - Klasördeki **`config.example.json`** dosyasını kopyala, adını **`config.json`** yap.
@@ -44,7 +44,7 @@ ile ya da penceresiz/otomatik — aşağıdaki "GİZLİ başlasın" bölümü �
 }
 ```
 
-- **email / sifre**: "Yazıcı / WhatsApp programı için hesap aç" düğmesinin verdiği bilgiler (patron hesabı DEĞİL).
+- **email / sifre**: "Yazıcı programı için hesap aç" düğmesinin verdiği bilgiler (patron hesabı DEĞİL).
 - **yaziciAdi**: **TERMAL FİŞ** yazıcının Windows'taki **tam adı**.
 - **etiketYaziciAdi**: **BARKOD ETİKET** yazıcının adı (ör. `"XP-490B"`).
   - İki yazıcın da varsa ikisini de yaz → ajan **her işi doğru yazıcıya** basar
@@ -100,7 +100,7 @@ Durdurmak / geri almak:
 | "Bulut girişi başarısız" | e-posta/şifre yanlış. Program hesabının bilgilerini harfi harfine yaz (gerekirse yeni program hesabı aç). |
 | Test fişi kuyruğa gitti ama çıkmadı | `yaziciAdi` yanlış olabilir. Windows'taki yazıcı adını birebir yaz. Ya da yazıcıyı **varsayılan** yapıp `yaziciAdi`'nı boş bırak. |
 | "yazıcıya erişim ayarları geçerli değil" / InvalidPrinterException | Yazıcı adı Windows'takiyle uyuşmuyor. **`yazicilari-listele.bat`**'a çift tıkla → çıkan tam adı `config.json`'a birebir yaz, ajanı kapatıp `baslat.bat` ile tekrar aç. (Yeni sürüm adı otomatik eşlemeye çalışır.) |
-| İzin/permission hatası | Bulut Kullanıcıları'nda program hesabının rolü **Program (yazıcı / WhatsApp)** ve onaylı olmalı; `firestore.v2.rules`'un v233 hâli Console'da yayınlanmış olmalı. |
+| İzin/permission hatası | Bulut Kullanıcıları'nda program hesabının rolü **Program (yazıcı)** ve onaylı olmalı; `firestore.v2.rules`'un v233 hâli Console'da yayınlanmış olmalı. |
 | Fiş çıkıyor ama soluk | Yazıcının **koyuluk/density** ayarını yükselt (yazıcı sürücüsü → Tercihler). |
 | Fiş çok geniş/dar | Yazıcı sürücüsünde kağıt genişliğini (58/80 mm) doğru seç. |
 

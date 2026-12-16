@@ -15,7 +15,7 @@ ve birkaç Cloud Functions işlevi. Proje **Blaze** (kullandıkça öde) planın
 | **Fason takipçi** | Üretim / iş emirleri, fasoncular | Satış, kasa, müşteri carileri |
 | **Müşteri** (portal) | Katalog, kendi bakiyesi, kendi siparişleri | Başka müşteri, maliyet, kasa |
 | **Fason** (dış atölye, portal) | Kendisine atanan iş emirleri, onay bekleyen siparişlerin arındırılmış kopyası | Fiyat, cari, kâr |
-| **Program** (yazıcı / WhatsApp) | Yalnız fiş ve WhatsApp kuyruğu | İşletme verisinin tamamı |
+| **Program** (yazıcı) | Yalnız fiş kuyruğu | İşletme verisinin tamamı |
 
 Kayıt olan hesap yönetici olamaz: kayıtta rol yalnız müşteri / fason olabilir ve onaysız başlar. Rolleri ve onayı
 **Ayarlar → 👥 Bulut Kullanıcıları**'ndan yönetici verir. Sahip e-postası kurallarda kalıcı yöneticidir.
@@ -56,9 +56,13 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
 1. **Kayıt Ol → Fason** → sen onayla, **cari bağla** (iş emirleri bu cariyle eşleşir).
 2. Fason girer → iş emirlerini görür, durum bildirir. Teslim alma / stok / ödeme yine Üretim ekranından yapılır.
 
-### Yazıcı ve WhatsApp programı (Windows bilgisayar)
-- **👥 Bulut Kullanıcıları → "🖨️ Yazıcı / WhatsApp programı için hesap aç"** → çıkan e-posta + şifreyi programın
-  `config.json` dosyasına yaz (yönetici şifreni YAZMA). Kurulum: `yazici-agent/BASLA-TR.md`, `wa-agent/OKU.md`.
+### Yazıcı programı (Windows bilgisayar)
+- **👥 Bulut Kullanıcıları → "🖨️ Yazıcı programı için hesap aç"** → çıkan e-posta + şifreyi programın
+  `config.json` dosyasına yaz (yönetici şifreni YAZMA). Kurulum: `yazici-agent/BASLA-TR.md`.
+
+### WhatsApp
+- Mesajlar (sipariş aşaması, makbuz, ekstre, hatırlatma) uygulamada hazırlanır ve WhatsApp'ta açılır; **gönder'e siz basarsınız**.
+  Otomatik gönderim (bilgisayardaki WhatsApp programı) v238'de kaldırıldı.
 
 ### Uygulamayı telefona kurma
 - Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.
@@ -69,5 +73,5 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
 1. Console → proje → **Firestore Database** (Production, bölge ör. `eur3`) + **Authentication → Email/Password** + **Storage**.
 2. Kurallar: `firestore.v2.rules`, `storage.rules` (yukarıdaki gibi); dizinler: `firestore.v2.indexes.json`.
 3. İşlevler: `functions/` (Node 22, europe-west1) — `npm run hazirla` sonra `firebase deploy --only functions`.
-4. Proje bilgileri `index.html` başındaki `FB_ORTAMLAR.canli` içinde (gizli değildir; başka projede değiştir).
+4. Proje bilgileri `index.html` başındaki `FB_CANLI` / `CANLI_PROJE` / `CANLI_ALANLAR` içinde (gizli değildir; başka projede değiştir).
 5. Kurallardaki sahip e-postasıyla kayıt ol → otomatik yönetici.

@@ -419,40 +419,17 @@
 <div id="printarea"></div>
 
 <script>
-/* =================== ORTAM: CANLI / STAGING (v193) ===================
-   Canlı adres (GitHub Pages) HER ZAMAN canlı projeyi kullanır. Staging yalnız AÇIK işaretle seçilir: staging paketi (staging/paketle.mjs ORTAM_ZORLA'yı
-   'staging' yapar), STAGING_ALANLAR'daki barındırma adresi ya da yerelde ?ortam=staging (cihazda hatırlanır; ?ortam=canli ile geri alınır).
-   Staging ASLA canlı proje kimliğiyle başlamaz; staging paketi canlı adrese yüklenirse bulut tamamen KAPALI kalır. Ayrıntı: docs/STAGING.md.
-   load() bunları kullandığı için yalnız var / function (TDZ yok). */
-var ORTAM_ZORLA = null;
+/* =================== BULUT PROJESİ (canlı) ===================
+   v237: deneme ortamı (staging) kalıcı olarak kaldırıldı — uygulama yalnız canlı projeyi (iq-basics) bilir.
+   Koruma: canlı adreste (GitHub Pages) yalnız canlı projeye bağlanılır. load() bunları kullandığı için yalnız var / function (TDZ yok). */
 var CANLI_PROJE = 'iq-basics', CANLI_ALANLAR = ['kucaribrl.github.io'];
-var STAGING_ALANLAR = [];   /* staging projesinin barındırma adresleri ('<proje>.web.app', '<proje>.firebaseapp.com') — staging/paketle.mjs yazar */
-var FB_ORTAMLAR = {
-  canli: { apiKey: "AIzaSyCQWOyx02CEhuvzeo068pKucYwjxl6gS-k", authDomain: "iq-basics.firebaseapp.com", projectId: "iq-basics",
-    storageBucket: "iq-basics.firebasestorage.app", messagingSenderId: "432547902086", appId: "1:432547902086:web:0ad08ac8e04df637951707" },
-  /* STAGING: Firebase Console → staging projesi → Proje ayarları → Web uygulaması bilgileri (gizli değildir). Boşken staging'de bulut KAPALI. */
-  staging: { apiKey: "", authDomain: "", projectId: "", storageBucket: "", messagingSenderId: "", appId: "" } };
-function _ortamBul(){var h=String((location&&location.hostname)||'');
-  if(CANLI_ALANLAR.indexOf(h)>=0)return ORTAM_ZORLA==='staging'?'hatali':'canli';   /* staging paketi canlı adrese yüklenmiş → 'hatali' (bulut kapalı) */
-  if(ORTAM_ZORLA==='staging'||STAGING_ALANLAR.indexOf(h)>=0)return 'staging';
-  var q='';try{q=new URLSearchParams(location.search).get('ortam')||''}catch(e){}
-  try{if(q==='staging'||q==='canli')localStorage.setItem('iq_ortam',q);if(localStorage.getItem('iq_ortam')==='staging')return 'staging'}catch(e){}
-  return 'canli';}
-var ORTAM=_ortamBul();
-/* Bulut başlamadan ÖNCE her yerde denetlenir: boş dönerse bağlanılabilir */
+var FB_CANLI = { apiKey: "AIzaSyCQWOyx02CEhuvzeo068pKucYwjxl6gS-k", authDomain: "iq-basics.firebaseapp.com", projectId: "iq-basics",
+    storageBucket: "iq-basics.firebasestorage.app", messagingSenderId: "432547902086", appId: "1:432547902086:web:0ad08ac8e04df637951707" };   /* Firebase web uygulaması bilgileri (gizli değildir) */
 function _ortamHatasi(cfg){cfg=cfg||{};
-  if(ORTAM==='hatali')return 'Bu sayfa STAGING paketi ama CANLI adreste açıldı — bulut KAPALI (yanlış yükleme; canlı veri korunuyor).';
-  if(ORTAM==='staging'){if(!cfg.projectId||!cfg.apiKey)return 'Staging Firebase ayarları henüz girilmedi — bulut kapalı (bkz. docs/STAGING.md).';
-    if(cfg.projectId===CANLI_PROJE||String(cfg.authDomain||'').indexOf(CANLI_PROJE+'.')===0)return 'Staging CANLI projeye bağlanamaz — bulut KAPALI.';}
-  if(ORTAM==='canli'&&CANLI_ALANLAR.indexOf(String(location.hostname||''))>=0&&cfg.projectId!==CANLI_PROJE)return 'Canlı adres canlı proje dışında bir projeye bağlanamaz.';
+  if(CANLI_ALANLAR.indexOf(String(location.hostname||''))>=0&&cfg.projectId!==CANLI_PROJE)return 'Canlı adres canlı proje dışında bir projeye bağlanamaz.';
   return '';}
-function _ortamSerit(){if(ORTAM==='canli'||document.getElementById('ortam-serit'))return;var hata=_ortamHatasi(FB_ORTAMLAR[ORTAM==='hatali'?'staging':ORTAM]);
-  document.body.insertAdjacentHTML('afterbegin','<div id="ortam-serit" style="position:sticky;top:0;z-index:99999;padding:6px 10px;font:700 12.5px system-ui;text-align:center;color:#fff;background:'+(ORTAM==='hatali'?'#b3261e':'#7a4dbf')+'">'
-    +(ORTAM==='hatali'?'⛔ ':'🧪 STAGING — test ortamı, gerçek işletme verisi YOK · proje: '+((FB_ORTAMLAR.staging.projectId)||'ayarlanmadı'))+(hata?' · '+hata:'')+'</div>');
-  try{document.title='[STAGING] '+document.title.replace(/^\[STAGING\] /,'')}catch(e){}}
-if(ORTAM!=='canli'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',_ortamSerit);else _ortamSerit();}
 /* =================== VERİ KATMANI =================== */
-const KEY=ORTAM==='canli'?'oztekstil_v2':'oztekstil_v2_staging';   /* staging verisi aynı tarayıcıda canlı veriyle KARIŞMAZ */
+const KEY='oztekstil_v2';
 /* R2.2b.4 KURTARMA KAPISI — durum en başta kurulur (TDZ yok): 'bekliyor' (karar verilene kadar hiçbir depoya/buluta yazılmaz),
    'tamam' (normal), 'kilitli' (salt okunur). IndexedDB okuması betiğin en başında başlar; karar _kurtarmaBaslat() içinde verilir. */
 let _idb=null,_idbYazT=null;
@@ -718,7 +695,7 @@ const CANLI_DOMEN={
   satis:['satislar','musSiparis','bekleyenPortal','islenenSiparis','kuponlar','stokBildirim'],
   cek:['cekler'],
   uretim:['isemirleri','maliyetler','uretimPlan'],
-  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','kurDamgaUSD','kurDamgaEUR','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','waOtoMod','durakSablon'],
+  ayar:['bulutMimari','firma','firmaSlogan','firmaAdres','firmaTel','firmaWp','firmaTelegram','firmaLogo','firmaSite','satici','kurUSD','kurEUR','seq','kademe','minSiparis','kampanya','kurTarih','kurDamgaUSD','kurDamgaEUR','lokasyonlar','aktifLok','portalFav','portalTaslak','duzenliGider','durakSablon'],
   yonetim:['rolAyar'] // rol izin matrisi — yalnız admin/ortak yazar (firestore.v2.rules), personel okur
 };
 // Rol → hangi alanları OKUR / YAZAR (veri seviyesinde sınır; arayüz gizlemesiyle birlikte)
@@ -1326,11 +1303,11 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
 /* ============ ☁️ BULUT (Firebase) ============ */
 /* Yayına almak için kendi Firebase projenin bilgilerini buraya yapıştır.
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
-const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
+const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-236'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-238'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
-function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
+function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
   if(bulutHazir)return true;if(!bulutVar())return false;
   if(_ortamHatasi(FB_CONFIG))return false;
@@ -1490,7 +1467,7 @@ async function bulutSiparisleriCek(){if(!bulutBaslat())return toast('☁️ Bulu
 /* ---- Faz 2: Gerçek kullanıcı girişi (Firebase Auth) ---- */
 /* kullanicilar/{uid}: {rol:'admin'|'musteri'|'calisan'|'fason', ad, tel, mail, onay:bool, cariId} */
 let bulutKul=null; // giriş yapan portal kullanıcısının profili
-const ROL_AD={ajan:'Program (yazıcı / WhatsApp)',admin:'Yönetici',ortak:'Ortak',magaza:'Mağaza',depocu:'Depocu',musteri:'Müşteri',calisan:'Çalışan',fason:'Fason',fasontakip:'Fason Takipçi'};
+const ROL_AD={ajan:'Program (yazıcı)',admin:'Yönetici',ortak:'Ortak',magaza:'Mağaza',depocu:'Depocu',musteri:'Müşteri',calisan:'Çalışan',fason:'Fason',fasontakip:'Fason Takipçi'};
 // Portal kullanıcı: kendi hesabını oluşturur (onaysız — admin onaylayana kadar giremez)
 // Giriş kimliği: '@' varsa e-posta; yoksa telefon → sentetik e-posta (Firebase e-posta ister ama kullanıcı telefonla girer)
 /* v215: telefon TEK biçime çevrilir (son 10 hane, başına 0): "0532…", "+90 532…", "532…" aynı hesaba gider. */
@@ -1585,7 +1562,7 @@ async function bulutKullaniciYonet(){
   const bekle=list.filter(u=>!u.onay), aktif=list.filter(u=>u.onay);
   const cOpts=(sel)=>`<option value="0">— cari bağlama —</option>`+db.cariler.filter(c=>c.tip==='musteri'||c.tip==='fason').map(c=>`<option value="${c.id}" ${sel==c.id?'selected':''}>${esc(c.ad)} (${c.tip})</option>`).join('');
   const rOpts=(sel)=>['musteri','calisan','fason','depocu','magaza','fasontakip','ortak','ajan'].map(r=>`<option value="${r}" ${sel===r?'selected':''}>${ROL_AD[r]||r}${['depocu','magaza','ortak','fasontakip'].includes(r)?' (personel · canlı veri)':''}</option>`).join('');
-  let h=`<button class="btn ghost sm" style="margin:0 0 10px" onclick="programHesabiAc()">🖨️ Yazıcı / WhatsApp programı için hesap aç</button><div class="sec" style="margin-top:0">⏳ Onay Bekleyen (${bekle.length})</div>`;
+  let h=`<button class="btn ghost sm" style="margin:0 0 10px" onclick="programHesabiAc()">🖨️ Yazıcı programı için hesap aç</button><div class="sec" style="margin-top:0">⏳ Onay Bekleyen (${bekle.length})</div>`;
   h+=bekle.length?bekle.map(u=>{const ic=u.istenenCari&&cari(u.istenenCari),tn=telNorm(u.tel),te=tn.length>=10?db.cariler.find(c=>c&&(c.tip==='musteri'||c.tip==='fason')&&!c.iptal&&telNorm(c.tel)===tn):null;return `<div class="card" style="padding:12px 13px;margin-bottom:9px"><div style="font-weight:800">${esc(u.ad||'(isimsiz)')} <span class="tag">${ROL_AD[u.rol]||u.rol}</span>${u.istenenRol&&u.istenenRol!==u.rol?` <span class="tag">İstenen: ${esc(ROL_AD[u.istenenRol]||u.istenenRol)}</span>`:''}</div><div class="mini">${esc(u.mail||'')}${u.tel?' · 📞 '+esc(u.tel):''}</div>
     ${te?`<div class="okbox" style="margin:7px 0 2px">📞 Telefonu kayıtlı cariyle aynı: <b>${esc(te.ad)}</b> — numara doğrulanmadı, emin değilseniz müşteriyi arayın</div>`:''}
     ${ic&&(!te||te.id!==ic.id)?`<div class="warnbox" style="margin:7px 0 2px">⚠️ Kayıt bağlantısında istenen cari: <b>${esc(ic.ad)}</b>${te?'':' — telefon bu cariyle eşleşmiyor'}; bağlantı elle değiştirilebilir, bağlamadan önce kontrol edin</div>`:''}
@@ -1602,21 +1579,21 @@ async function bulutKullaniciYonet(){
       <button class="btn danger sm" style="margin-top:8px" onclick="bulutKulSilUI('${u.uid}')">🗑️ Kalıcı Sil</button></details>`:''}</div>`}).join(''):'<div class="mini">Onaylı kullanıcı yok</div>';
   $('mB').innerHTML=h;
 }
-/* v233: yazıcı / WhatsApp programı için AYRI bulut hesabı (rol 'ajan'). Bu hesap YALNIZ yazdırma ve WhatsApp kuyruklarına erişir (firestore.v2.rules);
+/* v233: yazıcı programı için AYRI bulut hesabı (rol 'ajan'). Bu hesap YALNIZ yazdırma kuyruğuna erişir (firestore.v2.rules);
    satış, cari, kasa, kâr göremez. Eskiden programlar yönetici hesabıyla giriyordu → yönetici şifresi dükkân bilgisayarında config.json'da düz metin duruyordu.
    Hesap ikincil uygulama örneğiyle açılır (yöneticinin oturumu kapanmaz); kendi kaydını kurallar gereği "onaysız müşteri" olarak yazar, rolü ve onayı yönetici verir. */
 function _rastgele(n){const A='abcdefghjkmnpqrstuvwxyz23456789',b=new Uint8Array(n);crypto.getRandomValues(b);let r='';for(let i=0;i<n;i++)r+=A[b[i]%A.length];return r;}
 function programHesabiAc(){if(!bulutAdminMi())return toast('⛔ Program hesabını yalnız yönetici açar');if(!bulutBaslat())return toast('Bulut bağlı değil');
-  askConfirm('🖨️ Yazıcı / WhatsApp programı için ayrı bir bulut hesabı açılsın mı?\n\nBu hesap YALNIZ fiş ve WhatsApp kuyruğunu görür; satış, cari, kasa ve kâr bilgilerine erişemez.\nProgramın config.json dosyasına yönetici şifresi yerine bu hesabın bilgileri yazılır.',async()=>{
+  askConfirm('🖨️ Yazıcı programı için ayrı bir bulut hesabı açılsın mı?\n\nBu hesap YALNIZ fiş kuyruğunu görür; satış, cari, kasa ve kâr bilgilerine erişemez.\nProgramın config.json dosyasına yönetici şifresi yerine bu hesabın bilgileri yazılır.',async()=>{
     const mail='program-'+_rastgele(6)+'@iqbasics.app',pw=_rastgele(16),secName='iqb-sec';let sec,uid=null;
     try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return toast('Bulut başlatılamadı: '+(e.code||e.message));}
     try{const cred=await sec.auth().createUserWithEmailAndPassword(mail,pw);uid=cred.user.uid;
-      await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',istenenRol:'ajan',ad:'Yazıcı / WhatsApp programı',tel:'',onay:false,cariId:0,istenenCari:0,girisMail:mail,olusturma:Date.now()});
+      await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',istenenRol:'ajan',ad:'Yazıcı programı',tel:'',onay:false,cariId:0,istenenCari:0,girisMail:mail,olusturma:Date.now()});
     }catch(e){try{await sec.auth().signOut()}catch(_){}return toast('Hesap açılamadı: '+(e.code||e.message));}
     try{await sec.auth().signOut()}catch(_){}
     try{await _fb.collection('kullanicilar').doc(uid).update({rol:'ajan',onay:true});}
     catch(e){toast('Hesap açıldı ama rol verilemedi ('+(e.code||e.message)+') — Bulut Kullanıcıları\'nda rolü "Program" yapıp onaylayın',6000);}
-    open_('🖨️ Program hesabı hazır',`<div class="mini" style="line-height:1.6">Bu bilgileri yazıcı ve WhatsApp programının <b>config.json</b> dosyasında <b>email</b> ve <b>sifre</b> satırlarına yazın, sonra programı yeniden başlatın. Yönetici şifresini o dosyadan silin.<br>Şifre bir daha gösterilmez — şimdi not alın.</div>
+    open_('🖨️ Program hesabı hazır',`<div class="mini" style="line-height:1.6">Bu bilgileri yazıcı programının <b>config.json</b> dosyasında <b>email</b> ve <b>sifre</b> satırlarına yazın, sonra programı yeniden başlatın. Yönetici şifresini o dosyadan silin.<br>Şifre bir daha gösterilmez — şimdi not alın.</div>
       <label style="margin-top:10px">email</label><input readonly value="${esc(mail)}" onclick="this.select()">
       <label>sifre</label><input readonly value="${esc(pw)}" onclick="this.select()">
       <div class="mini" style="margin-top:8px">Hesabı kapatmak için Bulut Kullanıcıları'nda "🚫 Erişimi Kapat".</div>`);
@@ -6135,7 +6112,7 @@ function satisDurum(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
     return askConfirm('⚠️ Mal KONTROL EDİLMEDEN teslim edilemez.\n\nÖnce toplama emrinden tüm kalemleri tek tek kontrol et → "✓ Hazırlandı" de. Kontrol eden (depocu/mağaza/patron) kayıt altına alınır.\n\nToplama emrini açayım mı?',()=>{if(!s.depo){s.depo='bekliyor';try{save()}catch(e){}}closeM();setTimeout(()=>depoEmri(id),150);},'Kontrole Git');
   }
   s.teslimDurum=yeniTeslim?'teslim':'ayrildi';
-  if(s.teslimDurum==='teslim'){if(sipTrackli(s))sipAsamaSet(id,'teslim');} // aşama: teslim → otomatik WhatsApp + "fişi de gönder" uyarısı
+  if(s.teslimDurum==='teslim'){if(sipTrackli(s))sipAsamaSet(id,'teslim');} // aşama: teslim → WhatsApp mesajı açılır + "fişi de gönder" uyarısı
   else if(s.sipDurum==='teslim')s.sipDurum='kargoda'; // teslim geri alındı → bir önceki aşamaya düş
   save();closeM();go('satis');toast(s.teslimDurum==='ayrildi'?'Mal ayrıldı (rezerve) 🔖':'Teslim edildi ✓')}
 /* ===== ⏳ ÖN SİPARİŞ KİLİDİ — stokta olmadan satılan mal STOĞA GİRMEDEN teslim / toplama / kargo yapılamaz =====
@@ -6899,54 +6876,18 @@ function waLink(ph,txt){const u='https://wa.me/'+(ph||'')+'?text='+encodeURIComp
     catch(e){location.href=u;}
   }
 }
-/* 🤖 WHATSAPP OTOMASYONU (G6) — mesajlar buluttaki wa_kuyruk'a yazılır,
-   kullanıcının whatsapp-web.js sistemi kuyruğu dinleyip KENDİSİ gönderir
-   (yazıcı ajanıyla aynı Firestore-kuyruğu deseni; örnek: wa-agent/). */
-let _waSonMesaj='',_waSonTel='';
-function waKuyrukEkle(tel,txt,tip){
-  try{
-    if(!bulutBaslat()||!bulutGirisli())return Promise.reject('bulut girişi yok');
-    const ph=waTel(tel);if(!ph)return Promise.reject('telefon yok');
-    return _fb.collection('isletme').doc(MAGAZA_ID).collection('wa_kuyruk').add({
-      tel:ph,mesaj:''+(txt||''),tip:tip||'genel',durum:'bekliyor',olusturma:Date.now(),
-      kim:(typeof bulutKul!=='undefined'&&bulutKul&&(bulutKul.mail||bulutKul.ad))||''});
-  }catch(e){return Promise.reject((e&&e.message)||e)}
-}
-function waSecim(tel,txt,tip){_waSonMesaj=''+(txt||'');_waSonTel=''+(tel||'');
-  open_('📤 WhatsApp Gönderimi',`
-    <div class="mini" style="line-height:1.5">Otomatik gönderimde mesajı bilgisayardaki WhatsApp sistemin gönderir — telefonda WhatsApp açılmaz, sen beklemezsin.</div>
-    <div class="card" style="padding:10px 12px;margin-top:10px;max-height:170px;overflow:auto;font-size:12px;white-space:pre-wrap">${esc(txt)}</div>
-    <button class="btn g" style="margin-top:12px" onclick="closeM();waKuyrukEkle(_waSonTel,_waSonMesaj,'${tip||'genel'}').then(()=>toast('🤖 Kuyruğa eklendi — WhatsApp sistemin gönderecek ✓')).catch(e=>{toast('⚠️ Kuyruğa eklenemedi ('+e+') — elle açılıyor');waLink(waTel(_waSonTel),_waSonMesaj);})">🤖 Otomatik Gönder</button>
-    <button class="btn ghost" style="margin-top:8px" onclick="closeM();waLink(waTel(_waSonTel),_waSonMesaj)">📱 WhatsApp'ı Elle Aç</button>`);
-}
+/* v238: otomatik WhatsApp gönderimi (buluttaki wa_kuyruk + bilgisayardaki whatsapp-web.js programı) KALDIRILDI — güvenilir değildi, numarayı
+   engellenme riskine sokuyordu. Mesajlar uygulamada hazırlanır, WhatsApp'ta açılır (waAc), gönder'e kullanıcı basar. */
 function waOtoAyar(){
-  const acik=db.waOtoMod==='kuyruk';
-  open_('🤖 WhatsApp Otomasyonu',`
-    <div class="mini" style="line-height:1.6">Fiş, sipariş, makbuz ve hatırlatma mesajları buluttaki <b>wa_kuyruk</b>'a yazılır; bilgisayarındaki <b>whatsapp-web.js</b> sistemi kuyruğu dinleyip mesajı kendisi gönderir. Sistemine eklenecek hazır örnek kod: repodaki <b>wa-agent/</b> klasörü.</div>
-    <div class="card" style="margin-top:10px;padding:11px 13px">Durum: <b style="color:${acik?'var(--good)':'var(--sub)'}">${acik?'AÇIK ✓ — WA butonları önce otomatik gönderimi önerir':'kapalı — WA butonları telefonda WhatsApp açar'}</b></div>
-    <button class="btn ${acik?'danger':'g'}" style="margin-top:12px" onclick="if(!_yonetimYetki())return _ytUyar();db.waOtoMod='${acik?'kapali':'kuyruk'}';save();closeM();waOtoAyar()">${acik?'⏹ Otomasyonu Kapat':'▶️ Otomasyonu Aç'}</button>
-    ${acik?`<button class="btn ghost" style="margin-top:8px" onclick="waTestMesaj()">🧪 Test mesajı kuyruğa ekle</button>
-    <button class="btn ghost" style="margin-top:8px" onclick="waKuyrukDurum()">📋 Kuyruk durumu (son 8)</button>`:''}
-    <div class="sec" style="margin-top:16px">📦 Sipariş Aşama Bildirimi</div>
-    <div class="mini" style="line-height:1.55">Müşteriye sipariş aşamaları (✅ Onaylandı → 📦 Hazırlandı → 🚚 Kargoda → 🎉 Teslim) WhatsApp'tan otomatik bildirilir. Teslimde "fişi de gönder" uyarısı çıkar.</div>
+  open_('💬 WhatsApp Bildirimleri',`
+    <div class="sec" style="margin-top:0">📦 Sipariş Aşama Bildirimi</div>
+    <div class="mini" style="line-height:1.55">Müşteriye sipariş aşamaları (✅ Onaylandı → 📦 Hazırlandı → 🚚 Kargoda → 🎉 Teslim) için WhatsApp mesajı hazırlanır ve WhatsApp açılır; gönder'e siz basarsınız. Teslimde "fişi de gönder" uyarısı çıkar.</div>
     <div class="card" style="margin-top:8px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Yeni siparişte otomatik başlat <span class="mini">(telefonu olan müşteri)</span></span><b style="color:${db.otoSipTakip!==false?'var(--good)':'var(--sub)'}">${db.otoSipTakip!==false?'AÇIK':'kapalı'}</b></div>
     <button class="btn ${db.otoSipTakip!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipTakip=${db.otoSipTakip!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipTakip!==false?'⏹ Otomatik başlatmayı kapat':'▶️ Otomatik başlatmayı aç'}</button>
-    <div class="card" style="margin-top:10px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Aşama değişince otomatik WhatsApp</span><b style="color:${db.otoSipBildir!==false?'var(--good)':'var(--sub)'}">${db.otoSipBildir!==false?'AÇIK':'kapalı'}</b></div>
-    <button class="btn ${db.otoSipBildir!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipBildir=${db.otoSipBildir!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipBildir!==false?'🔕 Otomatik bildirimi kapat':'🔔 Otomatik bildirimi aç'}</button>
-    <div class="mini" style="margin-top:12px;line-height:1.5">⚠️ Bu özellik için Firebase kurallarına <b>wa_kuyruk</b> bölümü eklendi — Console'da <b>firestore.v2.rules</b>'u bir kez daha yayınla.</div>`);
+    <div class="card" style="margin-top:10px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Aşama değişince WhatsApp mesajını aç</span><b style="color:${db.otoSipBildir!==false?'var(--good)':'var(--sub)'}">${db.otoSipBildir!==false?'AÇIK':'kapalı'}</b></div>
+    <button class="btn ${db.otoSipBildir!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipBildir=${db.otoSipBildir!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipBildir!==false?'🔕 Otomatik bildirimi kapat':'🔔 Otomatik bildirimi aç'}</button>`);
 }
-function waTestMesaj(){const tel=db.firmaWp||db.firmaTel||'';
-  if(!waTel(tel))return toast('Önce Ayarlar > Firma bölümüne kendi WhatsApp numaranı yaz');
-  waKuyrukEkle(tel,'🧪 IQ Basics test mesajı — WhatsApp otomasyonu çalışıyor ✓','test')
-    .then(()=>toast('🧪 Test kuyruğa eklendi — sistemin gönderdiğini kontrol et'))
-    .catch(e=>toast('⚠️ Eklenemedi: '+e));}
-async function waKuyrukDurum(){try{
-  const s=await _fb.collection('isletme').doc(MAGAZA_ID).collection('wa_kuyruk').orderBy('olusturma','desc').limit(8).get();
-  const rows=[];s.forEach(d0=>{const x=d0.data();rows.push(`<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln2);font-size:12px"><span style="min-width:0">${esc((x.mesaj||'').slice(0,34))}…<div class="mini">${esc(x.tel||'')} · ${x.olusturma?tstr(x.olusturma):''}</div></span><b style="flex:0 0 auto;color:${x.durum==='gonderildi'?'var(--good)':x.durum==='hata'?'var(--bad)':'var(--warn)'}">${esc(x.durum||'?')}</b></div>`)});
-  open_('📋 WhatsApp Kuyruğu (son 8)',`<div class="card" style="padding:6px 12px">${rows.join('')||'<div class="mini" style="padding:10px">Kuyruk boş</div>'}</div><button class="btn ghost sm" style="margin-top:10px" onclick="waKuyrukDurum()">🔄 Yenile</button>`);
-}catch(e){toast('Kuyruk okunamadı: '+((e&&e.code)||e))}}
 function waAc(tel,txt){const ph=waTel(tel);
-  if(ph&&db.waOtoMod==='kuyruk'&&bulutGirisli())return waSecim(tel,txt);
   if(ph){waLink(ph,txt);return;}
   // numara yok → kullanıcıya SÖYLE, sonra paylaş/kopyala yedeği
   toast('📵 Bu kişinin telefonu kayıtlı değil — kişiyi WhatsApp\'ta kendin seçeceksin (cari kartına numara eklersen direkt açılır)');
@@ -9547,14 +9488,12 @@ function sipStepperHtml(s){const ix=sipAsamaIx(s);return `<div style="display:fl
 function sipIlerlet(sid){const s=db.satislar.find(x=>x.id===sid);if(!s)return;const ix=sipAsamaIx(s);if(ix>=SIP_ASAMA.length-1)return;const nx=SIP_ASAMA[ix+1];
   {const _bk=onSipEksik(s);if(_bk.length)return onSipUyari(s,_bk,{hazirlaniyor:'hazırlanamaz',kargoda:'kargoya verilemez',teslim:'teslim edilemez'}[nx.k]||'ilerletilemez');} // ⏳ ön sipariş kilidi
   s.sipDurum=nx.k;s.sipGecmis=s.sipGecmis||[];s.sipGecmis.push({k:nx.k,t:Date.now()});if(nx.k==='teslim')s.teslimDurum='teslim';save();rPortal();toast(nx.ic+' '+nx.t+' — müşteriye bildiriliyor');
-  if(db.otoSipBildir!==false)setTimeout(()=>{try{sipBildir(sid,true,nx.k)}catch(e){}},250);} // otomatik WhatsApp durum bildirimi
+  if(db.otoSipBildir!==false)setTimeout(()=>{try{sipBildir(sid,true,nx.k)}catch(e){}},250);} // WhatsApp durum mesajı açılır (gönder'e kullanıcı basar)
 function sipBildir(sid,oto,asamaKey){const s=db.satislar.find(x=>x.id===sid);if(!s)return;const m=cari(s.mid);const a=(asamaKey&&SIP_ASAMA.find(x=>x.k===asamaKey))||SIP_ASAMA[sipAsamaIx(s)];
   const durum={onaylandi:'onaylandı, hazırlığa alınıyor ✅',hazirlaniyor:'hazırlandı, kargoya hazırlanıyor 📦',kargoda:'kargoya verildi, yolda 🚚',teslim:'teslim edildi 🎉 teşekkürler'}[a.k]||a.t;
   const kal=(s.kalemler||[]).map(k=>'• '+k.urun+' ×'+k.mik).join('\n');
   const txt=`Merhaba${m?' '+m.ad:''} 👋\n\n*${db.firma||'IQ Basics'}* siparişiniz *${durum}*\n\n🛍️ *Sipariş #${s.id}*\n${kal}\n\n💵 *Toplam: ${TL(s.tutar)}*`;
   const tel=((m&&m.tel)||s.tel||'');
-  if(oto&&waTel(tel)&&db.waOtoMod==='kuyruk'&&(function(){try{return bulutGirisli()}catch(e){return false}})()){ // otomatik aşama → modalsız, sessiz kuyruğa
-    waKuyrukEkle(tel,txt,'sipdurum').then(()=>{try{toast('🤖 '+a.ic+' '+a.t+' — müşteriye WhatsApp gönderildi')}catch(e){}}).catch(()=>{try{waAc(tel,txt)}catch(e){}});return;}
   waAc(tel,txt);}
 // ---- Aşama takibi TÜM siparişlerde (portal + elle) ----
 function sipTrackli(s){return !!(s&&s.sipDurum&&!s.iptal);}
@@ -9565,7 +9504,7 @@ function sipTakipBaslat(sid,opt){opt=opt||{};const s=db.satislar.find(x=>x.id===
   if(!opt.sessiz){try{render()}catch(e){}try{toast('🚚 Sipariş takibi başladı — müşteriye bildiriliyor')}catch(e){}}
   if(db.otoSipBildir!==false&&!opt.bildirme&&((m&&m.tel)||s.tel))setTimeout(()=>{try{sipBildir(sid,true,'onaylandi')}catch(e){}},250);
 }
-// Aşamayı İLERİ al (geri gitmez) + otomatik WhatsApp + teslimde "fişi de gönder" uyarısı
+// Aşamayı İLERİ al (geri gitmez) + WhatsApp mesajı + teslimde "fişi de gönder" uyarısı
 function sipAsamaSet(sid,key,opt){opt=opt||{};const s=db.satislar.find(x=>x.id===sid);if(!s||s.iptal||!s.sipDurum)return;
   const cur=sipAsamaIx(s),tgt=SIP_ASAMA.findIndex(a=>a.k===key);if(tgt<0||tgt<=cur)return;
   if(tgt>0&&!opt.zorla){const _bk=onSipEksik(s);if(_bk.length){onSipUyari(s,_bk,{hazirlaniyor:'hazırlanamaz',kargoda:'kargoya verilemez',teslim:'teslim edilemez'}[key]||'ilerletilemez');return;}} // ⏳ ön sipariş kilidi (opt.zorla: kilidi zaten denetlemiş iç çağrı)
@@ -11375,7 +11314,7 @@ function rAyarlar(){
 
     <div class="row" onclick="formKur()"><div class="av o">💱</div><div class="mid"><div class="t">Kur</div><div class="s">$ ${db.kurUSD.toFixed(2)} · € ${db.kurEUR.toFixed(2)}</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="yaziciAyar()"><div class="av" style="background:${db.otoYazdir?'var(--good)':'var(--ind2)'}">🖨️</div><div class="mid"><div class="t">Otomatik Yazıcı ${db.otoYazdir?'<span class="pill ok">açık</span>':''}</div><div class="s">bilgisayara bağlı termal yazıcıdan otomatik fiş</div></div><span style="color:var(--sub)">›</span></div>
-    <div class="row" onclick="waOtoAyar()"><div class="av" style="background:${db.waOtoMod==='kuyruk'?'var(--good)':'var(--ind2)'}">🤖</div><div class="mid"><div class="t">WhatsApp Otomasyonu ${db.waOtoMod==='kuyruk'?'<span class="pill ok">açık</span>':''}</div><div class="s">fiş/makbuz/hatırlatma mesajlarını sistem göndersin</div></div><span style="color:var(--sub)">›</span></div>
+    <div class="row" onclick="waOtoAyar()"><div class="av" style="background:var(--ind2)">💬</div><div class="mid"><div class="t">WhatsApp Bildirimleri</div><div class="s">sipariş aşamasında müşteriye mesaj hazırla</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="fotoDepoAyar()"><div class="av" style="background:${fotoDepoTur()==='storage'?'var(--good)':'var(--ind2)'}">🖼️</div><div class="mid"><div class="t">Fotoğraf Depolama</div><div class="s">${fotoDepoTur()==='storage'?'Firebase Storage (bulut)':'cihazda — bulut girişi yapılmadı'}</div></div><span style="color:var(--sub)">›</span></div></div>`;
   if(!kisitli)html+=`<div class="sec">Kullanıcılar & Roller</div><div class="card">
     <div class="row" onclick="rolIzinAyar()"><div class="av" style="background:var(--pur)">🔐</div><div class="mid"><div class="t">Rol İzinleri${Object.keys(db.rolAyar||{}).length?' <span class="pill ok">özelleştirildi</span>':''}</div><div class="s">her rolün görebileceği ekranlar ve yetkiler — sen belirle</div></div><span style="color:var(--sub)">›</span></div>`+Object.keys(ROLLER).map(k=>{const y=rolYetki(k);return `<div class="row" onclick="setRol('${k}')"><div class="av" style="background:${rolRenk(k)}">${ROLLER[k].ic}</div><div class="mid"><div class="t">${ROLLER[k].ad}${(db.rolAyar||{})[k]?' <span class="tag" style="background:var(--thr-s);color:var(--thr)">özel</span>':''}</div><div class="s">${y.kar?'kâr görür':'kâr gizli'}</div></div>${db.rol===k?'<span class="pill ok">aktif</span>':''}</div>`}).join('')+`</div>`;
@@ -11542,7 +11481,7 @@ if(bulutVar()){bulutBaslat();bulutAuthBekle().then(()=>{if(!bulutGirisli()||bulu
    bağlantı gelince gider). Müşteri cihazı (portal): katalog gezilir; sipariş ve sepet kaydı giriş ister (portalGonder / portalTaslakKaydet).
    Yerel adreste (geliştirme / testler) kapalı; testte localStorage iq_senkronZorunlu = '1' ile açılır. */
 var _skT0=Date.now();
-function senkronZorunlu(){try{if(localStorage.getItem('iq_senkronZorunlu')==='1')return true}catch(e){}return ORTAM==='canli'&&CANLI_ALANLAR.indexOf(String(location.hostname))>=0;}
+function senkronZorunlu(){try{if(localStorage.getItem('iq_senkronZorunlu')==='1')return true}catch(e){}return CANLI_ALANLAR.indexOf(String(location.hostname))>=0;}
 function senkronHazir(){return !!_b2;}
 function _skMusteriCihazi(){const h=location.hash||'';return bulutMusteriMod||_musBulutBekliyor||((h.indexOf('#siparis')===0||h.indexOf('#kayit')===0)&&bulutVar()&&!gercekVeriVar());}
 function senkronKilitli(){return senkronZorunlu()&&!senkronHazir()&&!_skMusteriCihazi();}
