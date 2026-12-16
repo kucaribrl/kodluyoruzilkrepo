@@ -288,11 +288,11 @@ await senaryo({ kod: 'K6', ad: 'kur takipli çek tahsilinde kur farkı (3240 TL,
   adimlar: (A, c) => islem.cekTahsil(A, c.id), beklenen: cariB(9002, 200, ACIKLANAN) });
 await senaryo({ kod: 'K7', ad: 'fason durak ücreti 10 → 12 (10 adet teslim): borç +120',
   adimlar: (A) => A.page.evaluate(() => { durakGuncelle(9401, 0); $('d-uc').value = '12'; durakKaydet(9401, 0); }), beklenen: cariB(9004, 120, ACIKLANAN) });
-await senaryo({ kod: 'K8', ad: 'ürün kartından tedarikçiye borç (5 × 50 = 250), hareket yazılmaz',
+await senaryo({ kod: 'K8', ad: 'ürün kartından tedarikçiye borç (5 × 50 = 250) — v235: alım hareketi yazılır, değişiklik açıklanır',
   adimlar: async (A) => { await A.page.evaluate(() => { formUrun(9201); setKaynak('alim'); $('u-ted').value = '9003'; fRenk[0].stok = (+fRenk[0].stok || 0) + 5; kaydetUrun(9201); }); await sayfa.onayEvet(A); },
-  beklenen: cariB(9003, 250, ACIKLANAMAYAN) });
-await senaryo({ kod: 'K9', ad: 'ödenmiş taksiti olan planın kaldırılması (ödenmiş 100)', hazirla: async (A, c) => { c.sid = await sayfa.satisTutar(A, 9001, 300); await sayfa.planKur(A, c.sid, 3); await sayfa.taksitTahsil(A, c.sid, 0); },
-  adimlar: (A, c) => A.page.evaluate((sid) => { odemePlaniAc(sid); [...document.querySelectorAll('#ov button')].find(b => b.textContent.includes('Planı Kaldır')).click(); }, c.sid), beklenen: cariB(9001, 100, ACIKLANAN) });
+  beklenen: {} });
+await senaryo({ kod: 'K9', ad: 'ödenmiş taksiti olan planın kaldırılması (ödenmiş 100) — v235: ödenmiş taksit kaydı korunur, cari değişmez', hazirla: async (A, c) => { c.sid = await sayfa.satisTutar(A, 9001, 300); await sayfa.planKur(A, c.sid, 3); await sayfa.taksitTahsil(A, c.sid, 0); },
+  adimlar: async (A, c) => { await A.page.evaluate((sid) => { odemePlaniAc(sid); [...document.querySelectorAll('#ov button')].find(b => b.textContent.includes('Planı Kaldır')).click(); }, c.sid); await sayfa.onayEvet(A); }, beklenen: {} });
 await senaryo({ kod: 'K10', ad: 'kur 32.40 → 34.40, kur bilgisi olmayan eski 10 USD satış', hazirla: async (A, c) => { c.sid = await sayfa.satisTutar(A, 9002, 324, { pb: 'USD', tutar: 10, araToplam: 10, satisKur: null }); },
   adimlar: (A) => sayfa.kur(A, 34.4), beklenen: cariB(9002, -20, ACIKLANAN) });
 await senaryo({ kod: 'K11', ad: 'USD tedarikçiden 2 × 50 USD alım ve 500 TL ödeme', adimlar: async (A) => {
@@ -366,9 +366,11 @@ await senaryo({ kod: 'I2', ad: 'NAKİT iade 250 ve geri alınması (iki kasa har
 
 // ===================================================================== ÖZET =====================================================================
 const uyariVar = (k) => uyarilar(SONUC[k] || []);
-for (const k of ['K2', 'K3a', 'K3b', 'K4a', 'K5a', 'K5b', 'K6', 'K7', 'K9', 'K10', 'K12', 'I1', 'I2'])   /* v190: K4b artık kayıtlı ters işlem (kayıt dışı değil) */
+T('ÖZET K9 (v235): plan kaldırılınca ödenmiş taksit kaydı kalır → uyarı yok', uyariVar('K9').length === 0, uyariVar('K9'));
+for (const k of ['K2', 'K3a', 'K3b', 'K4a', 'K5a', 'K5b', 'K6', 'K7', 'K10', 'K12', 'I1', 'I2'])   /* v190: K4b artık kayıtlı ters işlem (kayıt dışı değil) */
   T(`ÖZET ${k}: bilinen kayıt dışı değişiklik ACIKLANAN, uyarı yok`, uyariVar(k).length === 0 && (SONUC[k] || []).some(r => r.sinif === ACIKLANAN), uyariVar(k));
-for (const k of ['K1', 'K8']) T(`ÖZET ${k}: kanıtsız değişiklik ACIKLANAMAYAN (tek uyarı, "kayıp" denmez)`, uyariVar(k).length === 1 && uyariVar(k)[0].sinif === ACIKLANAMAYAN, uyariVar(k));
+T('ÖZET K8 (v235): ürün kartından alım borcu hareketle yazılır → uyarı yok', uyariVar('K8').length === 0, uyariVar('K8'));
+for (const k of ['K1']) T(`ÖZET ${k}: kanıtsız değişiklik ACIKLANAMAYAN (tek uyarı, "kayıp" denmez)`, uyariVar(k).length === 1 && uyariVar(k)[0].sinif === ACIKLANAMAYAN, uyariVar(k));
 T('ÖZET K11: USD cari IZLENMIYOR, hiçbir uyarı yok', uyariVar('K11').length === 0 && bul(SONUC.K11 || [], 'cari', 9005).sinif === IZLENMIYOR);
 for (const k of ['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9']) T(`ÖZET ${k}: normal işlemler → bütün cari ve kasalar KAYMA_YOK (USD hariç)`, (SONUC[k] || []).length > 0 && (SONUC[k] || []).every(r => r.sinif === KAYMA_YOK || (r.id === 9005 && r.sinif === IZLENMIYOR)), (SONUC[k] || []).filter(r => r.sinif !== KAYMA_YOK));
 T('ÖZET yanlış alarm = 0 ve kaçırılan beklenen uyarı = 0 (B bölümü)', yanlisAlarm === 0 && kacan === 0, { yanlisAlarm, kacan });

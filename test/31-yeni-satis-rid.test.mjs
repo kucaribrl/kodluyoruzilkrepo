@@ -208,7 +208,7 @@ const TABAN = {
   _isEmriStoklaCommit: '2364325f3e178922', /* v216: iş emri → ürün stok birimi çevrimi (test 78) */
   portalOnay: 'dc97b71706380cc7' /* v230: onaylanan portal siparişi depoya toplama emri olur (depo: bekliyor) */,
   kasaHareket: 'a1cd577175e87b48',
-  kaydetUrun: '970639b7a1738d9d',
+  kaydetUrun: 'cee75bd9cffdd591',   /* v235: ürün kartından alım borcu seri adedi × parça alışı + _alimBorc + alım hareketi (bilerek değişti; davranış test 94 A1–A2) */
   renkGuncel: '1852c9b19ee5375e',
   yeniRid: 'bd2e9ed3c4bb6c48',
   renkSilEngel: '13c800bc0d9395f5',
