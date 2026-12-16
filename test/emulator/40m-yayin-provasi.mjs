@@ -1,6 +1,6 @@
 // Test 40m — v192 YAYIN PROVASI + GÜVENLİ GERİ DÖNÜŞ (yalnız YEREL emülatör: Firestore + Auth, firestore.v2.rules; CI'ya GİRMEZ; gerçek Firebase'e DOKUNMAZ).
 // Çalıştırma: IQ_EMU_DIR=<firebase-tools + firebase@10.12.0 klasörü> node test/emulator/40m-yayin-provasi.mjs
-// Sıra canlı yayın adımlarının aynısıdır (docs/YAYIN-ONCESI-KONTROL.md 6i–6j, docs/GECIS-PLANI-bulut2.md): P0 yedek (uygulamanın yedek dosyası) ·
+// Sıra canlı yayın adımlarının aynısıdır (Bulut 2 geçiş provası; güncel yayın adımları YAYINLAMA.md): P0 yedek (uygulamanın yedek dosyası) ·
 // P1 kuralların yüklenmesi + eski kipten Bulut 2'ye geçiş, bakiyeler aynen · P2 eski cihaz engeli (muhasebeModeli 2 + enAzSurum 192): modelsiz (v190 öncesi),
 // sürümsüz (v191) ve eski sürümlü işlem GERÇEK KURALLARCA reddedilir, v192 kabul · P3 GÜVENSİZ geri dönüş kanıtı: bayraklar 0'a indirilince eski cihaz
 // yeniden yazabiliyor (bu yüzden yasak) · P4 GÜVENLİ geri dönüş: hatalı sürüm engelli listesine, muhasebeModeli 2 kalır → hatalı sürüm ve eski cihaz

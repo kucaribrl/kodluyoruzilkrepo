@@ -973,9 +973,6 @@ function idbYaz(){if(!_kurtarmaYazabilir())return;clearTimeout(_idbYazT);_idbYaz
 }catch(e){}},800);}
 function idbSil(){clearTimeout(_idbYazT);return new Promise(async res=>{try{if(!_idb)_idb=await idbAc();if(!_idb)return res(false);
   const rq=_idb.transaction('kv','readwrite').objectStore('kv').delete(KEY);rq.onsuccess=()=>res(true);rq.onerror=()=>res(false);}catch(e){res(false)}});}
-function idbOku(){return new Promise(async res=>{try{if(!_idb)_idb=await idbAc();if(!_idb)return res(null);
-  const rq=_idb.transaction('kv','readonly').objectStore('kv').get(KEY);
-  rq.onsuccess=()=>res(rq.result||null);rq.onerror=()=>res(null);}catch(e){res(null)}});}
 /* ===== ☁️ BULUT 2 — yeni bulut mimarisi (js/bulut2/*.mjs) =====
    Eski senkron 8 büyük belgeyi bütün olarak yazıyordu (ölçülen hatalar: dinleyici geri yazması, çevrimdışı eski belgenin üzerine
    yazması, çakışmada bakiye kaybı). Bulut 2'de her kayıt ayrı belge, bakiye/stok artışla değişen özet, her eylem DEĞİŞMEZ işlem.
@@ -1331,7 +1328,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-235'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-236'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -4729,9 +4726,6 @@ function spKullanilabilir(x,L){const u=urun(x.uid);if(!u)return 0;const t=_spHed
   return Math.max(0,_spLokStok(t,L));}
 /* rezerve edilebilir: bedenli satırda yalnız TEK PARÇA (tam seriyi ayırmak için önce "seriyi boz" — kırık stok ekranı) */
 function spAyrilabilir(x,L){const t=_spHedef(x);if(!t)return 0;return x.beden?Math.max(0,+_spKirik(t,L)[x.beden]||0):spKullanilabilir(x,L);}
-/* beden bazlı dağıtım: istenen {beden: adet}, mevcut {beden: adet} → teslim edilebilir / bekleyen (beden beden, biri yetmese ötekiler kaybolmaz) */
-function bedenDagit(istek,mevcut){const teslim={},bekleyen={};Object.keys(istek||{}).forEach(b=>{const q=Math.max(0,Math.floor(+istek[b]||0)),v=Math.max(0,Math.floor(+(mevcut||{})[b]||0));
-  if(Math.min(q,v))teslim[b]=Math.min(q,v);if(q-Math.min(q,v))bekleyen[b]=q-Math.min(q,v);});return {teslim,bekleyen};}
 /* rezerve kovasına taşı (n>0 ayır, n<0 bırak) — stok izdüşümü (aktif lokasyon) da güncellenir */
 function _spRezTasi(x,L,n){const u=urun(x.uid),t=_spHedef(x);if(!t||!n)return;const yuv=v=>+v.toFixed(3);
   if(x.beden){const kr=_spKirik(t,L,true);kr[x.beden]=yuv((+kr[x.beden]||0)-n);if(!kr[x.beden])delete kr[x.beden];
@@ -5993,12 +5987,13 @@ async function yaziciyaGonder(id,sessiz){
   const s=db.satislar.find(x=>x.id===id);if(!s)return;
   if(!(bulutVar()&&bulutBaslat()&&_fb&&bulutGirisli&&bulutGirisli())){if(!sessiz)toast('☁️ Önce buluta giriş yap (otomatik baskı için gerekli)');return;}
   try{
-    fisResimLogoHazirla();
-    const resim=fisResimData(s,true); // termal yazıcı → 1-bit keskin (yedek/eski ajan için)
+    /* v236: resim (1152 px genişlikte büyük tuval, onlarca MB bellek) YALNIZ gerektiğinde çizilir — metin modunda (varsayılan) her otomatik baskıda çizilip
+       gönderilmeden atılıyordu. Metin üretilemezse resme düşülür (eski davranışla aynı). */
+    let resim='';const resimAl=()=>{if(!resim){fisResimLogoHazirla();resim=fisResimData(s,true);}return resim;}; // termal yazıcı → 1-bit keskin
     let escpos='';
-    try{escpos=(db.yaziciMetin!==false)?fisEscPosText(s):await fisEscPos(resim);}catch(e){try{escpos=await fisEscPos(resim);}catch(_){}}
+    try{escpos=(db.yaziciMetin!==false)?fisEscPosText(s):await fisEscPos(resimAl());}catch(e){try{escpos=await fisEscPos(resimAl());}catch(_){}}
     // Firestore belge sınırı 1 MiB: metin modunda ESC/POS yeterli → resim gönderilmez (ajan escpos'u basar); resim modunda sığmazsa hata ver
-    const resimGonder=(db.yaziciMetin===false||!(escpos&&escpos.length>32))?resim:'';
+    const resimGonder=(db.yaziciMetin===false||!(escpos&&escpos.length>32))?resimAl():'';
     if((resimGonder.length+escpos.length)>950000){toast('⚠️ Fiş verisi bulut sınırını aşıyor (>1 MB) — Ayarlar → Yazıcı → "Metin modu"nu açın');return;}
     await _fb.collection('isletme').doc(MAGAZA_ID).collection('yazdirma').add({
       tur:'fis',satisId:s.id,mus:s.mus||'',tutar:s.tutar||0,pb:s.pb||'TL',

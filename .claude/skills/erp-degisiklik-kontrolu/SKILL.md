@@ -25,7 +25,7 @@ Depo kökündeki CLAUDE.md'yi oku ve yalnızca isteğe uyan kuralları listele, 
 - Kayıt fiziksel silinmez (`iptal:true`), `_m`/`_tomb` damgaları.
 - Para: `kalem.fiyat` TL; satış alanları `s.pb`; çeviri `satisDiv(s)`.
 - Stok gerçek kaynağı `loklar[lokId]`; `.stok` yalnızca yansıma.
-- Yeni liste → `CANLI_DOMEN` ve gerekirse `MERGE_LISTELER` / `KUMULATIF`.
+- Yeni liste → `CANLI_DOMEN` ve gerekirse `MERGE_LISTELER`; toplanan sayaç alanları `js/bulut2/cekirdek.mjs` `OZET_ALAN` / `STOK_LISTE`.
 - `load()` içinde TDZ, `esc()/jsq()/guvenliSrc()`, `askConfirm`/`askKritik` kuralları.
 - Sürüm: `APP_SURUM` ve `CACHE` aynı N, bir artırılır.
 - Onay gerektiren işlemler (push, yayın, rules, üretim verisi).
@@ -51,8 +51,8 @@ Etki alanına göre incelenecek başlıklar:
 - **Stok:** doğru lokasyon mu? renkli/seri/kırık ürün? eksiye düşme? `.stok` projeksiyonu ve `save()` sırası?
 - **Kasa/hesap:** hareket kaydı yazılıyor mu? para birimi ve kur? geri alma (iptal) simetrik mi?
 - **Cari:** bakiye yönü doğru mu? taksit, kesik, çek bağlantısı?
-- **Çoklu cihaz:** iki cihaz aynı işlemi yaparsa çift sayım olur mu? (`_recMerge` LWW + `_kumulatifBirlestir` delta toplama); onay penceresi sonrası durum yeniden kontrol ediliyor mu?
-- **Firestore:** hangi domen belgesi yazılıyor (`canliYazHemen`)? 1 MB sınırı? `firestore.rules` / `storage.rules` değişikliği gerekiyor mu?
+- **Çoklu cihaz (Bulut 2, `js/bulut2/*`):** iki cihaz aynı işlemi yaparsa çift sayım olur mu? (bakiye/stok özetleri artışla, kayıtlar son yazan kazanır; sabit işlem kimliği var mı?); onay penceresi sonrası durum yeniden kontrol ediliyor mu?
+- **Firestore:** hangi kayıt / özet / ayar belgesi yazılıyor (`_b2Yakala`)? 1 MB sınırı? `firestore.v2.rules` / `storage.rules` değişikliği gerekiyor mu?
 - **Yetki:** `rolYetki/canSee/paraGoster` etkileniyor mu?
 
 ## 5. Test senaryoları öner
@@ -75,6 +75,6 @@ Raporu şu düzende sun (en fazla ~400 kelime):
 Ardından onayları AYRI AYRI ele al:
 - Şimdi yalnızca şunu sor: "Bu plana göre kod değişikliğine başlayayım mı?"
 - Kod değişikliği onayı yalnızca yerel kod düzenlemesini ve CLAUDE.md'nin gerektirdiği yerel testleri kapsar.
-- Commit, push, merge, PR, yayın, `firestore.rules`/`storage.rules` yayınlama ve gerçek (üretim) veri işlemlerinin HER BİRİ için ileride ayrı ve açık onay gerekir. Bunları bu aşamada isteme ve önceden onaylanmış sayma.
+- `main`'e PR / birleştirme, `firestore.v2.rules`/`storage.rules` yayınlama ve gerçek (üretim) veri işlemleri ayrı ve açık onay gerektirir (CLAUDE.md "Kendiliğinden yapma"). Çalışma dalına commit/push CLAUDE.md'ye göre testler geçince serbesttir.
 
 Açık "evet" gelmeden kod değişikliğine BAŞLAMA; kullanıcının yanıtını bekle.

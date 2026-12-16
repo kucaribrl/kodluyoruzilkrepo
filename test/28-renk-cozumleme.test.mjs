@@ -196,7 +196,7 @@ T('T39 index.html motoru yükler (tarayıcıda hazır), ikinci kopya içermez; m
 const govde = (ad) => { const i = indexHtml.indexOf('function ' + ad + '('); return i < 0 ? '' : indexHtml.slice(i, indexHtml.indexOf('\nfunction ', i + 10)); };
 const stokFn = ['stokUygula', 'kirikStokUygula', 'transferStokUygula', '_isEmriStoklaCommit', 'portalOnay'];
 T('T40 üretim stok fonksiyonları yerinde ve çözümleme modülüne bağlanmamış (otomatik renk açma davranışı henüz değişmedi)', stokFn.every(f => govde(f).length > 50 && !/renkCoz|renk-cozumleme|mutabakat/.test(govde(f))) && /u\.renkler\.push\(ro\)/.test(govde('stokUygula')), stokFn.map(f => govde(f).length));
-T('T38 önceki testlerin yerinde olduğu (tam regresyon ayrıca 01–28 çalıştırmasıyla)', ['20', '21', '22', '23', '24', '25', '26', '27'].every(n => fs.readdirSync(path.join(ROOT, 'test')).some(f => f.startsWith(n + '-'))), null);
+T('T38 önceki testlerin yerinde olduğu (tam regresyon ayrıca 01–28 çalıştırmasıyla; 27 v236\'da kaldırıldı)', ['20', '21', '22', '23', '24', '25', '26'].every(n => fs.readdirSync(path.join(ROOT, 'test')).some(f => f.startsWith(n + '-'))), null);
 
 console.log(`\n${ok} PASS, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);

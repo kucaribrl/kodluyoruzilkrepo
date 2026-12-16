@@ -285,7 +285,7 @@ T('T36 portal fonksiyonu yerinde ve değişmedi', t36 && f36.length === 0, f36);
 T('T37 gerçek veri / Firebase erişimi yok (localhost dışı her istek engellendi; Firebase SDK yüklenmedi)', await ev(() => typeof firebase === 'undefined') && disari.every(h => !/^(localhost|127\.0\.0\.1)$/.test(h)), [...new Set(disari)]);
 const hepsi = [t3, t4, t5, t6, t12, t13, t15, t15b, t16, t16b, t19, t20, t21, t22, t23];
 T('T38 kaynak veri (bellek + kalıcı depo) hata durumlarında değişmez', hepsi.every(x => x.ayni && x.depoAyni), hepsi.map(x => [x.ayni, x.depoAyni]));
-T('T39 test 01–28 dosyaları yerinde (tam regresyon ayrıca çalıştırılır)', Array.from({ length: 28 }, (_, i) => String(i + 1).padStart(2, '0')).every(n => fs.readdirSync(path.join(ROOT, 'test')).some(f => f.startsWith(n + '-') && f.endsWith('.test.mjs'))), null);
+T('T39 test 01–28 dosyaları yerinde (tam regresyon ayrıca çalıştırılır; 27 rid simülasyonu v236\'da üretimde karşılığı olmadığı için kaldırıldı)', Array.from({ length: 28 }, (_, i) => String(i + 1).padStart(2, '0')).filter(n => n !== '27').every(n => fs.readdirSync(path.join(ROOT, 'test')).some(f => f.startsWith(n + '-') && f.endsWith('.test.mjs'))), null);
 T('T-ek sayfa hatası yok', errs.length === 0, errs);
 
 await br.close(); srv.close();

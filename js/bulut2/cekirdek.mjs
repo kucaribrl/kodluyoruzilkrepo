@@ -101,7 +101,6 @@ export function anahtarCoz(k) {
   if (p[0] === 'c' || p[0] === 'h') return p.length === 3 ? { L, tur: 'para', id: coz(p[1]), alan: p[2] } : null;
   return p.length === 4 ? { L, tur: 'miktar', id: coz(p[1]), varyant: p[2] === '-' ? null : coz(p[2]), lok: p[3] === '-' ? null : coz(p[3]) } : null;
 }
-export const olcekAl = (k) => (String(k)[0] === 'c' || String(k)[0] === 'h') ? OLCEK.para : OLCEK.miktar;
 
 // ---------- uygulama verisinden ÖZET çıkar (sıfırlar yazılmaz) ----------
 export function ozetCikar(db) {
@@ -264,7 +263,6 @@ export function islemDogrula(op) {
   const yazim = 1 + Object.keys(op.etki || {}).length + (op.kayitlar || []).length + (op.skalerler || []).length; if (yazim > 500) h.push('toplu yazım sınırı aşıldı');
   return h;
 }
-export const tersEtki = (etki) => Object.fromEntries(Object.entries(etki).map(([k, d]) => [k, -d]));
 
 // ---------- DOĞRULAMA: hareketlerden (işlemlerden) özet yeniden hesaplanır ----------
 // islemler: [{id, etki}] (tam liste) · ozet: {k: deger} (sunucu) → uyuşmayan anahtarlar

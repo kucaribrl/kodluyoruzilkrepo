@@ -348,7 +348,7 @@ export function izlemeGuncelle(onceki, kontrol) {
 // ===================================================================== Ders 50.3c-2: PAKETLEME, YETKİ, SENKRON KANITI (saf) =====================================================================
 // Başlangıç görüntüsü KAYIPSIZ paketlenir: olaylar sütunlu biçime çevrilir (tabanAc(tabanPaketle(g)) === g, alan alan).
 // Özet (hash) ile EŞLEŞTİRME YAPILMAZ: olay kimliği/imzası olduğu gibi saklanır → çakışma ile bir olayın "eski" sanılması imkânsız.
-// Sıkıştırma (gzip) ve bütünlük özeti (SHA-256, yalnız bozulmayı yakalamak için) depo katmanında (js/defter-depo.mjs) yapılır.
+// (v236: ayrı izleme deposu modülü uygulamada hiç kullanılmadığı için kaldırıldı.)
 export const PAKET_BICIM = 'iqbasics-defter-taban';
 export const PAKET_SURUM = 1;
 const OLAY_ALAN = ['c', 'borc', 'alacak', 'h', 'yon', 'tutar']; // + n, tur, anahtar (her olayda); alan sırası goruntu() ile aynı

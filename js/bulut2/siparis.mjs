@@ -12,7 +12,7 @@ const KUCUK = 0.0005;
 export function spDurum(o) { if (o.iptal) return 'iptal'; const s = o.satirlar || []; if (!s.length || s.every(x => x.teslim >= x.istenen)) return 'tamamlandi';
   if (s.some(x => x.teslim > 0)) return 'kismen_teslim'; const kal = s.filter(x => x.teslim < x.istenen);
   if (kal.every(x => (+x.rezerve || 0) >= x.istenen - x.teslim)) return 'hazir'; if (kal.some(x => (+x.rezerve || 0) > 0)) return 'kismen_hazir'; return 'bekliyor'; }
-// beden bazlı dağıtım (uygulamadaki bedenDagit ile aynı): beden beden min(istenen, mevcut); biri yetmese ötekiler kaybolmaz
+// beden bazlı dağıtım: beden beden min(istenen, mevcut); biri yetmese ötekiler kaybolmaz
 export function bedenDagit(istek, mevcut) { const teslim = {}, bekleyen = {};
   for (const b of Object.keys(istek || {})) { const q = Math.max(0, Math.floor(+istek[b] || 0)), v = Math.max(0, Math.floor(+(mevcut || {})[b] || 0)), t = Math.min(q, v);
     if (t) teslim[b] = t; if (q - t) bekleyen[b] = q - t; } return { teslim, bekleyen }; }

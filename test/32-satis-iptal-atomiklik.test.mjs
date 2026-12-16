@@ -235,7 +235,7 @@ const kf = await ev(async ([COK, ODE]) => { Y.kur(); Y.satis('s-32', COK, { odem
   const bellek = gor(db), damgaGeri = damga();
   const snapTabani = ['satislar', 'urunler', 'cariler', 'hesaplar', 'cekler', 'hareketler'].every(L => db[L].every(r => _mSnap[L][r.id] === JSON.stringify(r, _mReplacer)) && Object.keys(_mSnap[L]).length === db[L].filter(r => r && r.id != null).length);
   await new Promise(r => setTimeout(r, 1600));
-  const ls = gor(JSON.parse(localStorage.getItem(KEY))), idb = gor(JSON.parse(await idbOku()));
+  const ls = gor(JSON.parse(localStorage.getItem(KEY))), idb = gor(JSON.parse((await _kIdbAl(KEY)).ham));
   /* başka bir NORMAL kayıt (yer açıldı): iptal edilmiş satış yanlışlıkla yazılmamalı; yanlış damga / mezar taşı oluşmamalı */
   const normalOk = save(); const lsNormal = gor(JSON.parse(localStorage.getItem(KEY))), damgaNormal = damga();
   const hrOnce = db.hareketler.length; const r2 = await Y.iptal('s-32'); const r3 = await Y.iptal('s-32');
