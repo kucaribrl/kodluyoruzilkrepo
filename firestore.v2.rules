@@ -92,6 +92,15 @@ service cloud.firestore {
       allow update, delete: if siparisYonetir() && !portalSunucu();
     }
 
+    // v232 DIŞ FASON ATÖLYESİ: onay bekleyen müşteri siparişlerinin ARINDIRILMIŞ kopyası — yalnız ürün / renk / adet / tarih
+    // (müşteri adı, telefon, adres, fiyat YOK; alan listesi kuralla sınırlı). Onaylı fason okur; kopyayı yönetici + ortak cihazı yazar / siler.
+    match /fason_siparis/{id} {
+      allow read: if siparisYonetir() || (girisli() && onayliMi() && rolu() == 'fason');
+      allow create, update: if siparisYonetir() && request.resource.data.keys().hasOnly(['magaza', 'tarih', 'kalemler'])
+        && request.resource.data.kalemler is list && request.resource.data.kalemler.size() <= 200;
+      allow delete: if siparisYonetir();
+    }
+
     // PAZAR ANALİTİĞİ — müşteri KENDİ oturum belgesini yazar (kim neye baktı,
     // sepete ekledi); yalnız yönetici okur. Oturum id'si belge id'sidir.
     match /pazarOlay/{sid} {

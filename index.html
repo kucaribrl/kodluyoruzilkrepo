@@ -1331,7 +1331,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-231'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-232'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1526,7 +1526,7 @@ async function bulutGirisPortal(mail,pw){
 async function bulutRolVerisiYukle(){
   if(!bulutKul||!bulutKul.onay)return;
   if(bulutMusteriMod)await bulutKatalogYukle(); /* v229: ürün/fiyat yalnız onaylı girişten sonra */
-  if(bulutKul.rol==='fason')await bulutFasonIsleriYukle();
+  if(bulutKul.rol==='fason'){await bulutFasonIsleriYukle();fasonSiparisDinle();}
   else if(bulutKul.rol==='musteri'){if(bulutKul.ad)portalMusAd=bulutKul.ad;await bulutMusteriYukleHepsi();}
 }
 // Sayfa yüklenince Firebase oturumu asenkron geri gelir — ilk auth durumunu bekle
@@ -1707,6 +1707,7 @@ function siparisDinle(){
   try{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(e){}
   try{
     _sipUnsub=_fb.collection('siparisler').where('magaza','==',MAGAZA_ID).where('durum','==','yeni').onSnapshot(snap=>{
+      try{_fasonSipEsitle(snap)}catch(e){} /* v232: dış fason atölyesinin gördüğü arındırılmış kopya */
       let n=0,ni=0;snap.forEach(doc=>{const o=siparisNormalize(doc.data());if(siparisIslendiMi(doc.id))return;
         if(o.tip==='istek'){db.stokBildirim=db.stokBildirim||[];if(!db.stokBildirim.some(x=>x.bulutId===doc.id))db.stokBildirim.push({id:_bpId(doc.id),uid:o.istekUid||0,mus:o.mus||'',tel:o.tel||'',tarih:o.tarih||Date.now(),bulutId:doc.id});ni++;return;}
         const _bp={id:_bpId(doc.id),bulutId:doc.id,mus:o.mus,mid:0,uid:o.uid||'',tarih:o.tarih||o.olusturma||Date.now(),kalemler:o.kalemler||[],tutar:o.tutar||0,not:o.not||'',tel:o.tel||'',adres:o.adres||'',sehir:o.sehir||'',kupon:o.kupon||null,calisan:o.calisan||''};
@@ -1722,7 +1723,24 @@ function siparisDinle(){
 /* portal sunucu kipinde, sunucunun 10 dakikadır almadığı portal siparişi var mı (işlev yayınlanmamış / hata) — yöneticiye uyarı; sipariş kaybolmaz, siparisler'de bekler */
 async function portalSunucuDenetle(){if(!portalSunucuAcik()||!bulutBaslat()||!bulutGirisli())return 0;try{const q=await _fb.collection('siparisler').where('magaza','==',MAGAZA_ID).where('durum','==','yeni').get();
   let n=0;q.forEach(d=>{const x=d.data()||{};if(!x.alindi&&Date.now()-(+x.olusturma||0)>600000)n++;});if(n)toast('⛔ '+n+' portal siparişi sunucuda işlenmedi (portal işlevi yayınlanmamış olabilir). Siparişler kaybolmadı — yöneticiye haber verin.');return n;}catch(e){return 0}}
-function siparisDinlemeDur(){if(_sipUnsub){try{_sipUnsub()}catch(e){}_sipUnsub=null;}if(_sipGorUnsub){try{_sipGorUnsub()}catch(e){}_sipGorUnsub=null;}_sipGorList=[];}
+function siparisDinlemeDur(){if(_sipUnsub){try{_sipUnsub()}catch(e){}_sipUnsub=null;}if(_sipGorUnsub){try{_sipGorUnsub()}catch(e){}_sipGorUnsub=null;}_sipGorList=[];
+  if(_fsUnsub){try{_fsUnsub()}catch(e){}_fsUnsub=null;}fasonSiparisler=[];}
+/* v232 DIŞ FASON ATÖLYESİ: onay bekleyen müşteri siparişlerini görür — ayrı, ARINDIRILMIŞ kopya (fason_siparis): yalnız ürün / renk / adet / tarih.
+   Müşteri adı, telefon, adres, fiyat, not, kupon YAZILMAZ (atölye müşteriye ulaşamasın). Kopyayı yönetici / ortak cihazı tutar: sipariş onaylanınca ya da
+   reddedilince "yeni" listesinden düşer → kopya da silinir. */
+function _fasonSipBelge(o){return {magaza:MAGAZA_ID,tarih:+(o.olusturma||o.tarih)||Date.now(),kalemler:(o.kalemler||[]).slice(0,200).map(k=>({urun:String(k.urun||'').slice(0,120),birim:String(k.birim||'').slice(0,20),mik:Math.max(0,+k.mik||0),
+  renkler:(k.renkler||[]).filter(x=>+x.mik>0).slice(0,60).map(x=>({ad:String(x.ad||'').slice(0,60),mik:+x.mik||0}))}))};}
+async function _fasonSipEsitle(snap){if(!bulutBaslat()||!_fb)return;const yeni={};snap.forEach(d=>{const o=siparisNormalize(d.data());if(o.tip!=='istek')yeni[d.id]=o;});
+  const col=_fb.collection('fason_siparis'),var_={};try{const q=await col.where('magaza','==',MAGAZA_ID).get();q.forEach(d=>{var_[d.id]=1;});}catch(e){return;}
+  for(const id of Object.keys(var_))if(!yeni[id]){try{await col.doc(id).delete()}catch(e){}}
+  for(const id of Object.keys(yeni))if(!var_[id]){try{await col.doc(id).set(_fasonSipBelge(yeni[id]))}catch(e){}}}
+var _fsUnsub=null,fasonSiparisler=[],_fsIlk=true;
+function fasonSiparisDinle(){if(_fsUnsub)return;if(!bulutBaslat()||!bulutGirisli())return;_fsIlk=true;
+  try{_fsUnsub=_fb.collection('fason_siparis').where('magaza','==',MAGAZA_ID).onSnapshot(q=>{const once=new Set(fasonSiparisler.map(x=>x.id)),L=[];q.forEach(d=>L.push({...d.data(),id:d.id}));
+      L.sort((a,b)=>(b.tarih||0)-(a.tarih||0));const yeni=_fsIlk?[]:L.filter(x=>!once.has(x.id));_fsIlk=false;fasonSiparisler=L;
+      if(yeni.length)_yeniIsBildir('🔔 '+(yeni.length>1?yeni.length+' yeni müşteri siparişi':'Yeni müşteri siparişi')+' geldi','Onay bekliyor');
+      try{if(bulutMusteriMod&&portalView==='fason')portalCiz()}catch(e){}
+    },err=>{console.warn('fsip',err&&err.code);_fsUnsub=null;});}catch(e){console.warn('fsip',e);}}
 /* v230: mağaza elemanı + fason takipçi — onay bekleyen müşteri siparişlerini GÖRÜR (onay yöneticide/ortakta). Liste bellekte tutulur, kaydedilmez. */
 var _sipGorUnsub=null,_sipGorList=[],_sipGorIlk=true;
 function siparisGorDinle(){if(_sipGorUnsub)return;if(!bulutBaslat()||!bulutGirisli())return;_sipGorIlk=true;
@@ -10591,6 +10609,9 @@ function portalCiz(){
     pov.innerHTML=`<div style="max-width:520px;margin:0 auto;min-height:100%">
       <div class="pvhd"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-size:17px;font-weight:800">🧵 İş Emirlerim</div><div style="font-size:12px;color:var(--sub)">${esc(bulutKul&&bulutKul.ad||'')} · ${esc(db.firma||'IQ Basics')}</div></div><div style="display:flex;gap:6px;flex:0 0 auto"><button class="pvib" aria-label="Yenile" onclick="portalFasonYenile()">🔄</button><button class="pvib" aria-label="Çıkış" onclick="portalBulutCikis()">${pvIk('cikis')}</button>${povKapat}</div></div></div>
       <div style="padding:14px">${aktif.length?`<div class="sec" style="margin-top:0">Aktif İşler · ${aktif.length}</div>`+aktif.map(j=>kart(j,false)).join(''):`<div style="padding:40px 20px;text-align:center"><div style="font-size:50px">🧵</div><div style="font-weight:800;margin-top:10px">Şu an aktif iş yok</div><div class="mini" style="margin-top:6px">${esc(db.firma||'Firma')} size iş atadığında burada görünecek. 🔄 ile yenileyin.</div></div>`}
+        ${(fasonSiparisler||[]).length?`<div class="sec">🛍️ Müşteri Siparişleri (onay bekleyen) · ${fasonSiparisler.length}</div>`+fasonSiparisler.map(o=>`<div class="card" style="padding:12px 14px;margin-bottom:10px">
+          <div class="mini">📅 ${tstr(o.tarih||Date.now())} · ${(o.kalemler||[]).reduce((a,k)=>a+(+k.mik||0),0)} birim</div>
+          ${(o.kalemler||[]).map(k=>`<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(k.urun)}</b><b>${+k.mik||0} ${esc(k.birim||'')}</b></div>${(k.renkler||[]).length?`<div class="mini">🎨 ${k.renkler.map(x=>esc(x.ad)+' '+(+x.mik||0)).join(' · ')}</div>`:''}</div>`).join('')}</div>`).join(''):''}
         ${gecmis.length?`<div class="sec">📋 Geçmiş İşlerim · ${gecmis.length}</div>`+gecmis.slice(0,30).map(j=>kart(j,true)).join(''):''}</div></div>`;
     if(_geriT){clearInterval(_geriT);_geriT=null}
     return;

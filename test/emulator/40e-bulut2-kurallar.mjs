@@ -472,6 +472,18 @@ if (secili('S4')) { await temizle();
   const mv = async (h) => kod(await istek(P.firestore, `${DOK}/musteri_veri/${MO.uid}`, 'PATCH', JSON.stringify({ fields: enc({ bakiye: 1, gecmis: [] }).mapValue.fields }), h.tok));
   const m4 = { ortak: await mv(OR), magaza: await mv(MG), depocu: await mv(DP) };
   T('S4 onaylanan siparişi müşterinin geçmişine ortak da yansıtır; mağaza / depocu yazamaz', m4.ortak === 'izin' && m4.magaza === 'red' && m4.depocu === 'red', m4);
+  /* v232 DIŞ FASON ATÖLYESİ: siparişin arındırılmış kopyasını (fason_siparis) okur; asıl siparişi (müşteri, telefon, fiyat) okuyamaz */
+  const FA = await hesap('s4atolye', { rol: 'fason', onay: true }), FK = await hesap('s4atolyeKapali', { rol: 'fason', onay: false });
+  const kopya = { magaza: 'iqbasics', tarih: 1790000000000, kalemler: [{ urun: 'Ürün', birim: 'seri', mik: 2, renkler: [{ ad: 'Siyah', mik: 2 }] }] };
+  const kyaz = async (h, d, id = 'k1') => kod(await istek(P.firestore, `${DOK}/fason_siparis/${id}`, 'PATCH', JSON.stringify({ fields: enc(d).mapValue.fields }), h.tok));
+  const ky = { admin: await kyaz(AD, kopya), ortak: await kyaz(OR, kopya, 'k2'), telefonlu: await kyaz(AD, { ...kopya, tel: '05320000000' }, 'k3'), magaza: await kyaz(MG, kopya, 'k4'), atolye: await kyaz(FA, kopya, 'k5') };
+  T('S5 atölye kopyasını yalnız yönetici + ortak yazar; telefon / müşteri gibi fazladan alan REDDEDİLİR; mağaza ve atölye yazamaz',
+    ky.admin === 'izin' && ky.ortak === 'izin' && ky.telefonlu === 'red' && ky.magaza === 'red' && ky.atolye === 'red', ky);
+  const kliste = async (h) => kod(await istek(P.firestore, `${DOK}:runQuery`, 'POST', JSON.stringify({ structuredQuery: { from: [{ collectionId: 'fason_siparis' }],
+    where: { fieldFilter: { field: { fieldPath: 'magaza' }, op: 'EQUAL', value: { stringValue: 'iqbasics' } } } } }), h.tok));
+  const ko = { atolye: await kliste(FA), atolyeKapali: await kliste(FK), musteri: await kliste(MO), depocu: await kliste(DP), atolyeAsil: await liste(FA) };
+  T('S5 onaylı atölye kopyayı LİSTELER; asıl siparişleri (müşteri / fiyat) listeleyemez; erişimi kapatılan atölye, müşteri, depocu kopyayı okuyamaz',
+    ko.atolye === 'izin' && ko.atolyeAsil === 'red' && ko.atolyeKapali === 'red' && ko.musteri === 'red' && ko.depocu === 'red', ko);
 }
 
 // ---------- yalıtım kanıtı, kapanış ----------
