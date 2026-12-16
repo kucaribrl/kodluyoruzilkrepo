@@ -25,10 +25,10 @@ ile ya da penceresiz/otomatik — aşağıdaki "GİZLİ başlasın" bölümü �
 - GitHub'da depoya gir → yeşil **Code** düğmesi → **Download ZIP**.
 - ZIP'i aç, içinden **`yazici-agent`** klasörünü masaüstüne çıkar.
 
-> 🔐 **Güvenlik önerisi:** Ajana patron hesabını yazmak yerine, Firebase'de
-> yalnız yazdırma için ayrı bir personel hesabı (ör. `yazici@...`) açıp onu
-> yönetici onayıyla `ortak` yapman daha güvenlidir — bilgisayara erişen biri
-> patron şifreni görememiş olur.
+> 🔐 **Önemli (v233):** Ajana patron şifreni YAZMA. Uygulamada **Ayarlar → Bulut Kullanıcıları →
+> "🖨️ Yazıcı / WhatsApp programı için hesap aç"** düğmesine bas; çıkan **email** ve **sifre**'yi aşağıdaki
+> dosyaya yaz. Bu hesap yalnız fiş ve WhatsApp kuyruğunu görür — bilgisayara erişen biri satış, cari, kasa
+> ya da kâr bilgisine ulaşamaz. (Aynı hesap WhatsApp programında da kullanılabilir.)
 
 ### 3) Ayar dosyasını doldur
 - Klasördeki **`config.example.json`** dosyasını kopyala, adını **`config.json`** yap.
@@ -44,7 +44,7 @@ ile ya da penceresiz/otomatik — aşağıdaki "GİZLİ başlasın" bölümü �
 }
 ```
 
-- **email / sifre**: uygulamada buluta girdiğin **patron hesabı** (aynısı).
+- **email / sifre**: "Yazıcı / WhatsApp programı için hesap aç" düğmesinin verdiği bilgiler (patron hesabı DEĞİL).
 - **yaziciAdi**: **TERMAL FİŞ** yazıcının Windows'taki **tam adı**.
 - **etiketYaziciAdi**: **BARKOD ETİKET** yazıcının adı (ör. `"XP-490B"`).
   - İki yazıcın da varsa ikisini de yaz → ajan **her işi doğru yazıcıya** basar
@@ -97,10 +97,10 @@ Durdurmak / geri almak:
 |------|-------|
 | Bilgisayar açılışında **"Çalıştır?" güvenlik kutusu** çıkıyor (onaylamayınca fiş basmıyor) | Dosyalar internetten indiği için Windows engel işareti koyuyor. `otomatik-baslat-kur.bat`'a **bir kez daha** çift tıkla — yeni sürüm engeli kaldırır, kutu bir daha çıkmaz ve ajan sessizce başlar. |
 | "config.json bulunamadı" | 3. adımı yap: `config.example.json` → `config.json` kopyala, doldur. |
-| "Bulut girişi başarısız" | e-posta/şifre yanlış. Uygulamada girdiğin hesabın aynısı olmalı. |
+| "Bulut girişi başarısız" | e-posta/şifre yanlış. Program hesabının bilgilerini harfi harfine yaz (gerekirse yeni program hesabı aç). |
 | Test fişi kuyruğa gitti ama çıkmadı | `yaziciAdi` yanlış olabilir. Windows'taki yazıcı adını birebir yaz. Ya da yazıcıyı **varsayılan** yapıp `yaziciAdi`'nı boş bırak. |
 | "yazıcıya erişim ayarları geçerli değil" / InvalidPrinterException | Yazıcı adı Windows'takiyle uyuşmuyor. **`yazicilari-listele.bat`**'a çift tıkla → çıkan tam adı `config.json`'a birebir yaz, ajanı kapatıp `baslat.bat` ile tekrar aç. (Yeni sürüm adı otomatik eşlemeye çalışır.) |
-| İzin/permission hatası | Uygulamada **Ayarlar → Senkron Teşhis → Bu Hesabı Yönetici Yap** ve `firestore.rules`'u Firebase Console'da yayınla. |
+| İzin/permission hatası | Bulut Kullanıcıları'nda program hesabının rolü **Program (yazıcı / WhatsApp)** ve onaylı olmalı; `firestore.v2.rules`'un v233 hâli Console'da yayınlanmış olmalı. |
 | Fiş çıkıyor ama soluk | Yazıcının **koyuluk/density** ayarını yükselt (yazıcı sürücüsü → Tercihler). |
 | Fiş çok geniş/dar | Yazıcı sürücüsünde kağıt genişliğini (58/80 mm) doğru seç. |
 

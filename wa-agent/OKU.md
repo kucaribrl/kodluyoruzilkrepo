@@ -19,7 +19,7 @@ kuyruğu dinleyip mesajı senin WhatsApp numaran üzerinden gönderir.
 
 ### 2) Ayar dosyasını doldur
 - Klasördeki **`config.example.json`**'u kopyala, adını **`config.json`** yap.
-- Not defteriyle aç; buluta girdiğin **e-posta ve şifreyi** yaz
+- Not defteriyle aç; uygulamada **Ayarlar → Bulut Kullanıcıları → "🖨️ Yazıcı / WhatsApp programı için hesap aç"** düğmesinin verdiği **email ve sifre**'yi yaz (patron şifresini YAZMA; bu hesap yalnız WhatsApp ve fiş kuyruğunu görür)
   (yazıcı ajanındaki config ile aynı bilgiler):
 ```json
 { "email": "senin@epostan.com", "sifre": "BULUT_SIFREN" }
