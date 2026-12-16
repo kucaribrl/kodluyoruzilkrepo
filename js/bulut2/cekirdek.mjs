@@ -290,7 +290,7 @@ export const yoneticiRol = (rol) => rol === 'admin' || rol === 'ortak';
 // v233: yönetimsel ayarlar yalnız yönetici / ortak yazar (firestore.v2.rules yoneticiAyar ile AYNI liste). Personel cihazında bu ayarlarda yerel bir
 // değişiklik olsa bile buluta gönderilmez (işlem reddedilip satış gibi birlikte gönderilen değişiklikler geri alınmasın diye süzülür).
 export const YONETICI_AYAR = ['firma', 'firmaSlogan', 'firmaAdres', 'firmaTel', 'firmaWp', 'firmaTelegram', 'firmaLogo', 'firmaSite', 'satici',
-  'kademe', 'minSiparis', 'kampanya', 'lokasyonlar', 'waOtoMod'];
+  'kademe', 'minSiparis', 'kampanya', 'lokasyonlar'];
 export const ayarYazar = (rol, ad) => yoneticiRol(rol) || (ad !== 'rolAyar' && !YONETICI_AYAR.includes(ad) && rolYazar(rol, 'ayar'));
 export const rolOkur = (rol, d) => yoneticiRol(rol) || (OKU[rol] || []).includes(d);
 export const rolYazar = (rol, d) => yoneticiRol(rol) || (YAZ[rol] || []).includes(d);

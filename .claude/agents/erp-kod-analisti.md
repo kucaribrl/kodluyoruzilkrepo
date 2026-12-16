@@ -1,6 +1,6 @@
 ---
 name: erp-kod-analisti
-description: IQ Basics ERP kodunu (index.html, js/bulut2/*, sw.js, firestore.v2.rules, storage.rules, functions, yazici-agent, wa-agent) SALT OKUNUR analiz eder. Veri akışı, stok/para/senkron riskleri, fonksiyon ve satır numarası tespiti için kullan. Kod yazmaz, düzeltmez, test/Git/yayın işlemi yapmaz.
+description: IQ Basics ERP kodunu (index.html, js/bulut2/*, sw.js, firestore.v2.rules, storage.rules, functions, yazici-agent) SALT OKUNUR analiz eder. Veri akışı, stok/para/senkron riskleri, fonksiyon ve satır numarası tespiti için kullan. Kod yazmaz, düzeltmez, test/Git/yayın işlemi yapmaz.
 tools: Read, Grep, Glob
 model: inherit
 color: cyan

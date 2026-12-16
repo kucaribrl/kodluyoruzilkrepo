@@ -17,7 +17,6 @@ portalı, raporlar, termal fiş, WhatsApp ve yazıcı otomasyonu. Çok cihazda F
 | `functions/` | Cloud Functions (sunucu denetimi, mutabakat) |
 | `sw.js`, `manifest.webmanifest` | PWA: çevrimdışı önbellek, kurulum |
 | `yazici-agent/` | Bilgisayardaki termal yazıcıdan otomatik fiş basan ajan (Windows) — `BASLA-TR.md` |
-| `wa-agent/` | WhatsApp mesajlarını otomatik gönderen ajan (Windows) — `OKU.md` |
 | `sessiz-yazici/` | Tarayıcıdan sessiz yazdırma kısayolu |
 | `test/` | Playwright uçtan uca testler — `test/OKU.md` |
 

@@ -21,7 +21,8 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Tek sayfa PWA: tüm kod `index.html` içinde (HTML+CSS+JS, framework/derleme yok).
   `sw.js` önbellek/çevrimdışı, `qrcode.js` yerel kütüphane, `js/*.mjs` modüller, Firebase SDK CDN'den.
 - Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.v2.rules` / `storage.rules` (+ `functions/`).
-- `yazici-agent/`, `wa-agent/` (Node.js, Windows): buluttaki `yazdirma` ve `wa_kuyruk` kuyruklarını dinler. `sessiz-yazici/`: sessiz baskı betiği.
+- `yazici-agent/` (Node.js, Windows): buluttaki `yazdirma` kuyruğunu dinler (program hesabıyla, rol `ajan`). `sessiz-yazici/`: sessiz baskı betiği.
+  WhatsApp v238'den beri yalnız elle: mesaj uygulamada hazırlanır, WhatsApp'ta açılır (`waAc`); otomatik gönderim / `wa_kuyruk` / `wa-agent` yok.
 - Yayın: GitHub Pages, `main` dalından. Çalışma dalına push yalnız GitHub testlerini çalıştırır.
 
 ## Dal düzeni (09.12.2026'dan beri TEK DAL)
@@ -67,7 +68,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Firestore kuralı değişirse emülatör testi (CI dışı, araçlar kuruluysa): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs`.
 
 ## Yapma
-- `wa-agent/config.json`, `yazici-agent/config.json`, `wa-oturum/` commit etme.
+- `yazici-agent/config.json` commit etme.
 - `.bat/.vbs/.ps1` dosyalarının CRLF satır sonunu bozma.
 - Parola / erişim anahtarını hiçbir belgeye yazma. Kullanıcının e-posta/telefon bilgisini dış servislere gönderme.
 
