@@ -278,7 +278,7 @@ const r28k = calis('28-renk-cozumleme.test.mjs');
 T('T35 Ders 44 testleri (28) geçiyor', r28k.kod === 0 && /0 FAIL/.test(r28k.son), r28k);
 const t29Hash = createHash('sha256').update(oku('test/29-satis-iptal-guvenligi.test.mjs') || '').digest('hex').slice(0, 16);
 const r29k = calis('29-satis-iptal-guvenligi.test.mjs');
-T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === '5ca3529e1fc1699f' /* v230: portalOnay parmak izi güncellendi (onayda toplama emri; imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
+T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === '00aeb183a28e4c48' /* v236: T39 silinen test 27'yi saymaz (imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
 T('T37 bu çalıştırma commit/push yapmadı (HEAD aynı) ve motor/test git veya yayın komutu içermiyor', gitHead() === headBasta && !/git (commit|push)|gh-pages|deploy/i.test((motorKaynak || '') + (yardimci || '')), null);
 T('T38 Firebase / gerçek veri erişimi yok (localhost dışı istekler engellendi; normal ve SW\'li bağlamda Firebase SDK yüklenmedi)', fb1 === 'undefined' && fb2 === 'undefined' && disari.length > 0, { fb1, fb2, disari: [...new Set(disari)] });
 T('T39 testler gerçek davranışı çalıştırıyor (Node + tarayıcı + SW davranış kontrolü ≥ 25), parmak izi yalnız ek kanıt', davranis >= 25, davranis);

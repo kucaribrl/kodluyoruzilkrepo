@@ -36,7 +36,7 @@ Otomatik karşılıklar: `test/52` (aynı gün, bağımsız defter), `test/62` (
 | K22 | Eski sürüm cihaz | Güncellenmemiş bir cihazla işlem dene (bayraklar açıkken) | Reddedilir, cihazda geri alınır, içerik saklanır; yönetici "♻️ Eski işlemler"den inceler | 58, 60, 40m |
 
 ## Onay
-- Her satır **geçti / geçmedi** olarak işaretlenir. Bir satır bile geçmediyse canlıya geçilmez (bkz. `docs/YAYIN-ONCESI-KONTROL.md` GO / NO-GO).
+- Her satır **geçti / geçmedi** olarak işaretlenir. Bir satır bile geçmediyse canlıya geçilmez.
 - Deneme kayıtları iptal edilir; gün sonu mutabakatı yeniden çalıştırılır ve "tutarlı" olmalıdır.
 
 ## Staging'de çalıştırma (v193)

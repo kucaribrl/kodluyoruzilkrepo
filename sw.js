@@ -1,10 +1,9 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v235';
+const CACHE = 'iqbasics-v236';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
-  './',
-  './index.html',
+  './index.html',   /* v236: './' (aynı sayfanın ikinci kopyası) çıktı — çevrimdışı açılış './index.html' kopyasını kullanır */
   './qrcode.js',
   './manifest.webmanifest',
   './favicon-32.png',
@@ -77,7 +76,7 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
         }
         return res;
-      }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
+      }).catch(() => caches.match('./index.html'))
     );
     return;
   }
@@ -85,7 +84,7 @@ self.addEventListener('fetch', (e) => {
   // Diğer statik dosyalar (ikon, CDN scriptleri) → önce önbellek, yoksa ağdan çek + sakla
   e.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res && res.status === 200 && (url.origin === location.origin || /gstatic\.com/.test(url.host) || /jsdelivr\.net/.test(url.host))) {
+      if (res && res.status === 200 && (url.origin === location.origin || /gstatic\.com/.test(url.host))) {   /* v236: jsdelivr saklanmaz — kur yedeği her seferinde taze alınır (saklanınca eski kur "güncel" görünüyordu) */
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
       }

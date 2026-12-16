@@ -1,88 +1,73 @@
 # ☁️ IQ Basics — Yayınlama & Kullanıcı Rehberi
 
-Bu uygulama tek dosyalık bir web uygulamasıdır (`index.html`). Bulut olmadan da
-kendi cihazında tam çalışır. Aşağıdakiler, **müşteri / çalışan / fasonun kendi
-telefonundan** girip kendi işini görmesi için bulutu (Firebase) devreye alır.
-
-> Güvenlik ilkesi: Katalog-yayın yolunda cari/çek/kasa buluta gitmez. Ancak
-> **Canlı Senkron açıkken** stok/cari/kasa/çek/satış/üretim verileri de
-> `isletme/iqbasics/veri/*` altına yazılır ve YALNIZ **onaylı + rol yetkili**
-> personel hesapları erişebilir (Firestore kuralları sunucu tarafında zorlar;
-> kurallar dosyasındaki onay şartını yayınlamayı unutma). Müşteriler yalnız
-> katalog, kendi siparişleri ve kendi bakiye/geçmişini görür.
+Uygulama tek sayfalık bir web uygulamasıdır (`index.html`, GitHub Pages'te `main` dalından yayında).
+Bulut = Firebase (iq-basics projesi): Firestore (her kayıt ayrı belge, "Bulut 2"), Authentication, Storage (fotoğraflar)
+ve birkaç Cloud Functions işlevi. Proje **Blaze** (kullandıkça öde) planındadır.
 
 ---
 
 ## Roller
-| Rol | Görür | Görmez |
-|-----|-------|--------|
-| **Patron / Ortak (sen)** | Her şey (kendi cihazında) | — |
-| **Müşteri** | Katalog, kendi fiyatı, kendi bakiyesi, kendi sipariş geçmişi | Başka müşteri, cari/çek/kâr |
-| **Çalışan** | Stok/katalog, müşteri adına sipariş girer | Cari/çek/kâr/kasa |
-| **Fason** | Kendine atanan iş emirleri, durum bildirir | Fiyat/cari/kâr, başka fason |
+| Rol | Görür / yapar | Görmez |
+|-----|---------------|--------|
+| **Yönetici (sahip) / Ortak** | Her şey; kur, kampanya, kupon, lokasyon, firma ayarları | — |
+| **Mağaza** | Kendi mağazasının stok, satış, müşteri, tahsilat işleri | Kâr / maliyet ekranları (izin verilmedikçe), yönetim ayarları |
+| **Depocu** | Stok, sayım, toplama emirleri | Para, cari, kasa |
+| **Fason takipçi** | Üretim / iş emirleri, fasoncular | Satış, kasa, müşteri carileri |
+| **Müşteri** (portal) | Katalog, kendi bakiyesi, kendi siparişleri | Başka müşteri, maliyet, kasa |
+| **Fason** (dış atölye, portal) | Kendisine atanan iş emirleri, onay bekleyen siparişlerin arındırılmış kopyası | Fiyat, cari, kâr |
+| **Program** (yazıcı / WhatsApp) | Yalnız fiş ve WhatsApp kuyruğu | İşletme verisinin tamamı |
+
+Kayıt olan hesap yönetici olamaz: kayıtta rol yalnız müşteri / fason olabilir ve onaysız başlar. Rolleri ve onayı
+**Ayarlar → 👥 Bulut Kullanıcıları**'ndan yönetici verir. Sahip e-postası kurallarda kalıcı yöneticidir.
 
 ---
 
-## Kurulum (tek seferlik)
+## Güncelleme nasıl yayına çıkar
+1. Değişiklik bir çalışma dalında yapılır, testler geçer, **`main`'e PR** açılır.
+2. GitHub'da testler (yeşil tik) geçince sahip **Merge pull request → Confirm merge** der.
+3. GitHub Pages birkaç dakikada yayınlar; cihazlarda "yeni sürüm var" uyarısı çıkar → **Yenile**.
+4. Değişiklik kural da içeriyorsa sahip, birleştirmeden SONRA ilgili dosyayı Console'da yayınlar:
+   - `firestore.v2.rules` → Firebase Console → **Firestore Database → Rules** → yapıştır → **Publish**
+   - `storage.rules` → Firebase Console → **Storage → Rules** → yapıştır → **Publish**
 
-### 1) Firebase projesi
-1. https://console.firebase.google.com → proje (ör. **iq-basics**)
-2. **Build → Firestore Database → Create database** → *Production* → bölge (ör. `eur3`)
-3. **Build → Authentication → Sign-in method → Email/Password → Enable**
+Kural yayınlamadan önce Console'daki mevcut kuralın tamamını kopyalayıp bilgisayara kaydet: sorun çıkarsa onu
+geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden de önceki sürüm seçilebilir).
 
-### 2) Güvenlik kuralları
-- **Firestore → Rules** → bu depodaki **`firestore.rules`** içeriğini yapıştır → **Publish**
-
-### 3) Proje anahtarı
-- v193: bağlantı bilgileri `index.html` başındaki `FB_ORTAMLAR` içinde (canlı `iq-basics` + staging). Canlı adres her zaman canlı projeyi kullanır;
-  staging (test) ortamı için `docs/STAGING.md`. Zaten `FB_ORTAMLAR.canli` dolu (iq-basics). Başka projede kullanacaksan
-  ⚙️ **Project settings → Your apps → Web** bilgileriyle değiştir. (Bu bilgiler gizli değildir.)
-
-### 4) Kendini yönetici yap (tek seferlik)
-1. Uygulamada portala gir (`.../#siparis`) → **Kayıt Ol** → kendi e-posta/şifrenle kayıt ol
-2. Firebase **Firestore → Data → `kullanicilar`** → oluşan kaydını aç →
-   `rol` = **`admin`**, `onay` = **`true`** yap
-3. Artık **☁️ Buluta Yayınla / 👥 Bulut Kullanıcıları** bu hesapla çalışır
-
-### 5) Uygulamayı yayınla
-- Bu depo **GitHub Pages** ile yayında: `https://<kullanıcı>.github.io/<repo>/`
-- Alternatif: Netlify Drop (index.html'i sürükle) / Firebase Hosting / Vercel — hepsi ücretsiz
+## Güvence (bir kez kur, ara sıra kontrol et)
+- **Yedek:** Ayarlar → **Yedek Al (indir)** dosyasını düzenli olarak bilgisayarda sakla.
+- **Firestore zamana geri dönüş (PITR):** Google Cloud Console → Firestore → açık olduğunu kontrol et (son 7 günün
+  herhangi bir dakikasına dönülebilir). İstenirse `gcloud firestore export gs://<kova>/iq-yedek-<tarih>` ile tam dışa aktarma.
+- **Bütçe uyarısı:** Google Cloud Console → Faturalandırma → **Bütçe ve uyarılar**: aylık üst sınır ve %50 / %90 / %100
+  e-posta uyarısı. Ücretsiz deneme kredisi bitmeden ödeme hesabı yükseltilmeli (yoksa Storage durur; tarih `docs/DURUM.md`).
+- **GitHub dal koruması (önerilir):** GitHub → Settings → Branches → `main` için "Require a pull request" +
+  "Require status checks (Testler)". Böylece canlı kod yalnız testten geçmiş PR ile değişir.
 
 ---
 
 ## Günlük kullanım
 
-### Yayınlama
-- **Portal → ☁️ Buluta Yayınla**: katalogu + onaylı müşterilerin bakiye/geçmişini günceller.
-  Stok/fiyat değişince tekrar bas.
-
 ### Müşteri kabulü
-1. Müşteri `.../#siparis` → **Kayıt Ol → Müşteri**
-2. Sen: **Portal → 👥 Bulut Kullanıcıları** → onayla, cari bağla
-3. Müşteri girer → katalog + kendi bakiyesi/geçmişi; sipariş verir
-4. Sen: **Portal → 📥 Bulut Siparişlerini Çek** → onayla (satışa döner, stok düşer)
+1. Müşteri `.../#siparis` → **Kayıt Ol** (kayıtlı telefonuyla).
+2. Sen: **👥 Bulut Kullanıcıları** → onay bekleyen kartta telefon kayıtlı cariyle eşleşiyorsa önerilir;
+   müşteriyi gerekirse arayıp teyit et → cari bağla → **Onayla**.
+3. Müşteri girer → katalog, kendi bakiyesi ve siparişleri; sipariş verir → yönetici onayına düşer.
 
-### Çalışan
-- **Kayıt Ol → Çalışan** → sen onayla → stok görür, **müşteri adına** sipariş girer
-  (siparişte "çalışan" etiketi görünür)
+### Fason (dış atölye)
+1. **Kayıt Ol → Fason** → sen onayla, **cari bağla** (iş emirleri bu cariyle eşleşir).
+2. Fason girer → iş emirlerini görür, durum bildirir. Teslim alma / stok / ödeme yine Üretim ekranından yapılır.
 
-### Fason
-1. **Kayıt Ol → Fason** → sen onayla, **cari bağla** (fason kaydını seç — iş emirleri buradan eşleşir)
-2. Üretimde ona durak atadıysan: **Portal → 🧵 Fasona İş Gönder**
-3. Fason girer → iş emirlerini görür → "Başladım / Bitirdim / Teslim Ettim (adet)"
-4. Sen: **Portal → 📥 Fason Durumları** → durumu görürsün
-   > Gerçek teslim alma / stok / ödeme yine Üretim ekranından **elle** yapılır (bulut yalnız haberleşme).
+### Yazıcı ve WhatsApp programı (Windows bilgisayar)
+- **👥 Bulut Kullanıcıları → "🖨️ Yazıcı / WhatsApp programı için hesap aç"** → çıkan e-posta + şifreyi programın
+  `config.json` dosyasına yaz (yönetici şifreni YAZMA). Kurulum: `yazici-agent/BASLA-TR.md`, `wa-agent/OKU.md`.
 
-### Uygulamayı telefona kurma (PWA)
-- Android/Chrome: site açılınca **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle*
-- iPhone/Safari: Paylaş → *Ana Ekrana Ekle*
+### Uygulamayı telefona kurma
+- Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.
 
 ---
 
-## Sık sorulanlar
-- **Ücret?** Firebase Spark (ücretsiz) + GitHub Pages = 0₺.
-- **Kayıt olan admin olur mu?** Hayır. Kayıtta rol yalnız müşteri/fason olabilir (personel
-  isteği `istenenRol` olarak bekler), onaysız başlar. Yönetici: `firestore.rules` içindeki
-  sahip e-postası otomatik yöneticidir; uygulamada Senkron Teşhis → "Bu Hesabı Yönetici Yap"
-  ile `kullanicilar` belgen de admin olarak yazılır. Diğer rolleri onay ekranından sen verirsin.
-- **Müşteri başka müşteriyi görür mü?** Hayır — Firestore kuralları kendi verisine hapseder.
+## Yeni bir Firebase projesine kurulum (yalnız sıfırdan kurarken)
+1. Console → proje → **Firestore Database** (Production, bölge ör. `eur3`) + **Authentication → Email/Password** + **Storage**.
+2. Kurallar: `firestore.v2.rules`, `storage.rules` (yukarıdaki gibi); dizinler: `firestore.v2.indexes.json`.
+3. İşlevler: `functions/` (Node 22, europe-west1) — `npm run hazirla` sonra `firebase deploy --only functions`.
+4. Proje bilgileri `index.html` başındaki `FB_ORTAMLAR.canli` içinde (gizli değildir; başka projede değiştir).
+5. Kurallardaki sahip e-postasıyla kayıt ol → otomatik yönetici.

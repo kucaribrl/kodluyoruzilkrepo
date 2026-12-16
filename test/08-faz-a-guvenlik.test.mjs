@@ -48,7 +48,7 @@ await ev(() => { db.urunler.push({ id: 777001, ad: 'Gerçek Ürün', kod: 'GR1',
 T('otoSenkron: bulut girişi yokken bağlanmaz', await ev(async () => (await otoSenkron()) === false));
 
 // ---- K2: IndexedDB silme ----
-T('idbSil: yazılan kopya silinir', await ev(async () => { db._t = Date.now(); await new Promise(r => { idbYaz(); setTimeout(r, 1000); }); const once = await idbOku(); const s = await idbSil(); const sonra = await idbOku(); return !!once && s === true && sonra === null; }));
+T('idbSil: yazılan kopya silinir', await ev(async () => { db._t = Date.now(); await new Promise(r => { idbYaz(); setTimeout(r, 1000); }); const once = (await _kIdbAl(KEY)).ham; const s = await idbSil(); const sonra = (await _kIdbAl(KEY)).ham; return !!once && s === true && sonra === null; }));
 
 // ---- Y5/Y23/K6: portal belge şeması + kupon ----
 const norm = await ev(() => siparisNormalize({ mus: { x: 1 }, mid: 5, uid: 'u1', tutar: -50000, kalemler: 'bozuk', kupon: { kod: 'x', indirim: 9999999 }, istekUid: '1);alert(1);(' }));

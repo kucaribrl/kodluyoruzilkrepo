@@ -5,7 +5,6 @@ import { anahtarCoz, domenBul, rolYazar, yoneticiRol, satisAyna, ayarYazar } fro
 
 const TURLER = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'siparis', 'seriDonusum', 'kirikAktar', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim',
   'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
-export const YETKI_TURLERI = TURLER;
 const lokIzin = (k, lok) => yoneticiRol(k.rol) || !Array.isArray(k.lokler) || k.lokler.includes(lok);
 
 // k: { uid, rol, onay, lokler? } · bilgi: { hesapLok(id) → lokId, cariTip(id) → tip, kayitVar(L, id) → bool (işlemden ÖNCE), kayitAl(L, id) → önceki kayıt (v194) }

@@ -127,7 +127,7 @@ K14 her sema 2 hareketin kurunu / yönünü / mahsubunu doğrular.
   `firestore.v2.rules` (doğrudan yazım), `functions/islemUygula` (güvenilir sunucu kipi), bellek sunucusu (testler). İşlem dönüştürülmez,
   bakiyeye uygulanmaz, işlem kaydı oluşmaz.
 - Bayrak KAPALIYKEN (varsayılan) eski cihazlar çalışmaya devam eder: geçiş dönemi işletmeyi durdurmaz.
-- Bayrağı yalnız sahip açar (Firebase Console ya da sunucu; istemci işletme belgesini yazamaz) — bkz. `docs/YAYIN-ONCESI-KONTROL.md` 6i.
+- Bayrağı yalnız sahip açar (Firebase Console ya da sunucu; istemci işletme belgesini yazamaz)
 - v192: işlemler uygulama sürümünü de taşır (`uyg`). `enAzSurum` / `engelliSurumler` ile eski ya da hatalı sürüm engellenir (`surumEski`).
   **`muhasebeModeli` geri dönüşte DÜŞÜRÜLMEZ** — 0 yapmak v190 öncesi cihazların TL'ye çevrilmiş kayıt yazmasını yeniden açar (40m P3).
 - v192: reddedilen işlemler "♻️ Eski işlemler" ekranında incelenir; yalnız TL olanlar kontrollü aktarılır (sabit kimlik → iki kez işlenmez), dövizli olanlar elle girilir.

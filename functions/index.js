@@ -1,4 +1,4 @@
-// IQ Basics — BULUT 2 · GÜVENİLİR SUNUCU KATMANI (Cloud Functions). YAYINLANMADI — yalnız emülatörde sınandı (test/emulator/40g).
+// IQ Basics — BULUT 2 · GÜVENİLİR SUNUCU KATMANI (Cloud Functions). Yayında (europe-west1, 07–08.12.2026); sunucu kipi kapalıyken islemUygula çağrılmaz. Emülatör testi: test/emulator/40g.
 // Kural dili döngü kuramadığı için istemcinin bildirdiği etkinin İÇERİKLE tutarlılığı (satış toplamı ↔ cari, satış kalemleri ↔ stok,
 // kasa ↔ kasa hareketleri, tür sınırları) burada denetlenir. İstemci kodundan bağımsızdır: aynı saf mantık (js/bulut2/denetim.mjs)
 // sunucu tarafında, sunucudaki kayıtlarla çalışır. Sonuç isletme/{iid}/denetim/{işlem} belgesine yazılır (yalnız yönetici okur;
