@@ -25,6 +25,12 @@ const ev = (fn, a) => page.evaluate(fn, a);
 const wait = ms => page.waitForTimeout(ms);
 const evet = async () => { await wait(150); await ev(() => document.getElementById('cYes').click()); await wait(250); };
 
+{ /* v233: bulut açıkken "Test verilerini temizle" kapalı (onay penceresi açılmaz, veri silinmez, Ayarlar'da satır yok) */
+  const r = await ev(() => { localStorage.setItem('iq_bulutMimari', '2'); const n = db.urunler.length + db.cariler.length; bosBaslat();
+    const acik = document.getElementById('cov').classList.contains('show'); go('ayarlar'); const satir = document.getElementById('app').innerHTML.includes('Test verilerini temizle');
+    localStorage.removeItem('iq_bulutMimari'); go('ayarlar'); const satir2 = document.getElementById('app').innerHTML.includes('Test verilerini temizle');
+    return { n, n2: db.urunler.length + db.cariler.length, acik, satir, satir2 }; });
+  T('G0 bulut açıkken temizleme kapalı: onay yok, veri aynı, Ayarlar satırı gizli (bulut kapalıyken görünür)', r.n > 0 && r.n2 === r.n && !r.acik && !r.satir && r.satir2, r); }
 await ev(() => bosBaslat()); await evet();
 await ev(() => {
   db.kurUSD = 40; db.kurEUR = 50;

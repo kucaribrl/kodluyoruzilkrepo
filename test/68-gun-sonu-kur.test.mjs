@@ -154,6 +154,19 @@ await ev(() => { formKur(); $('k-usd').value = '41,5'.replace(',', '.'); $('k-eu
 T('K8 elle yalnız dolar girildi → dolar 41,5 + yeni zaman (ortak kurTarih de); euro ve zamanı değişmedi', k5.u === 41.5 && k5.tU > k4.tU && k5.t === k5.tU && k5.e === 47 && k5.tE === k4.tE, { k4, k5 });
 await ev(() => { formKur(); $('k-usd').value = ''; $('k-eur').value = ''; kaydetKur(); }); await bekle(150);
 T('K9 iki kutu boş → kayıt yapılmaz, hiçbir zaman güncellenmiş sayılmaz', JSON.stringify(await kurDurum()) === JSON.stringify(k5));
+{ /* v233: eski kurun yarısından az / iki katından fazla → açık onay; vazgeçilirse kur değişmez, onaylanırsa yazılır */
+  await ev(() => { formKur(); $('k-usd').value = '4.15'; $('k-eur').value = ''; kaydetKur(); }); await bekle(150);
+  const s1 = await ev(() => ({ acik: document.getElementById('cov').classList.contains('show'), m: (document.getElementById('cMsg') || document.getElementById('cov')).textContent, u: db.kurUSD }));
+  await ev(() => { const b = document.getElementById('cNo') || [...document.querySelectorAll('#cov button')].find(x => x.id !== 'cYes'); b && b.click(); }); await bekle(150);
+  const s2 = await kurDurum();
+  T('K9b 41,5 yerine 4,15 → "çok farklı" onayı açıldı; vazgeçilince kur ve zaman DEĞİŞMEDİ', s1.acik && /çok farklı/.test(s1.m) && s1.u === 41.5 && JSON.stringify(s2) === JSON.stringify(k5), { s1, s2 });
+  await ev(() => { formKur(); $('k-usd').value = '4.15'; $('k-eur').value = ''; kaydetKur(); }); await bekle(150); await ev(() => document.getElementById('cYes').click()); await bekle(200);
+  const s3 = await kurDurum();
+  T('K9c onaylanınca 4,15 yazıldı (bilerek düzeltme mümkün)', s3.u === 4.15, s3);
+  await ev(() => { formKur(); $('k-usd').value = '41.5'; kaydetKur(); }); await bekle(150); await ev(() => document.getElementById('cYes').click()); await bekle(200);
+  const s4 = await ev(() => { const r = db.rol, pm = db.personelMod; db.personelMod = true; formKur(); $('k-usd').value = '42'; kaydetKur(); const u = db.kurUSD; db.personelMod = pm; db.rol = r; return u; });
+  T('K9d kur geri 41,5; personel (yönetici değil) elle kur değiştiremez', s4 === 41.5, s4);
+  await ev(() => { try { closeM(); } catch (e) {} }); }
 await ev(() => { try { closeM(); } catch (e) {} });
 T('K10 kur damgaları bulutla eşitlenir (ayar alanları: kurDamgaUSD, kurDamgaEUR); v200 ara alanları (kurTarihUSD / EUR) artık yok', await ev(() => CANLI_DOMEN.ayar.includes('kurDamgaUSD') && CANLI_DOMEN.ayar.includes('kurDamgaEUR') && _b2Alanlar().skalerler.includes('kurDamgaEUR')
   && !CANLI_DOMEN.ayar.includes('kurTarihUSD') && !CANLI_DOMEN.ayar.includes('kurTarihEUR')));

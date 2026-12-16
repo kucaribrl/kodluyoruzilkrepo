@@ -257,7 +257,7 @@ let sonucMetin = '';
 const izinSunucu = async () => { const r = await istek(P.firestore, `${DOK}/magaza_vitrin/iqbasics`); /* v229: izin listesi herkese açık VİTRİN belgesinde */ if (r.s !== 200) return null; const f = JSON.parse(r.b).fields || {};
   return f.telIzin ? Object.keys((f.telIzin.mapValue || {}).fields || {}).sort() : null; };
 const izinBekle = async (kosul, ms = 20000) => { const t0 = Date.now(); let v; while (Date.now() - t0 < ms) { v = await izinSunucu(); if (kosul(v)) return v; await bekle(400); } return v; };
-const ozetA = (tel) => A.p.evaluate(async (t) => (await sifreOzet('tel|' + telNorm(t))).slice(0, 16), tel);
+const ozetA = (tel) => A.p.evaluate(async (t) => (await sifreOzet('tel|' + telNorm(t))).slice(0, 6), tel);
 async function kayitSayfasi(hash) { const c = await baglam(); await c.addInitScript(SARMALAYICI, [PROJE, P.firestore, P.auth, P.storage]);
   const h = await c.newPage(); await h.goto(U + '/bos'); await h.evaluate(() => localStorage.clear()); await h.close();
   const p = await c.newPage(); p.on('pageerror', e => SAYFA_HATA.push('kayit: ' + e.message)); const M = { kim: 'kayit', ctx: c, p };
@@ -275,7 +275,7 @@ const Meski = await kayitSayfasi('#siparis'); /* bu müşteri sayfası 9041 ekle
   const h = await ozetA('05551110041'), v = await izinBekle(x => x && x.includes(h));
   T('R1 yeni müşteri eklenince izin listesi birkaç saniyede kendiliğinden güncellendi (katalog yayını yok)', !!v && v.includes(h), { h, v }); }
 { const r = await kayitOl(Meski, '05551110041', 'Yeni Müşteri'); const k = r.uid && await belge('kullanicilar/' + r.uid);
-  T('R2 listesi ESKİ açılmış müşteri sayfası buluttan taze listeyi okudu; yeni müşteri KAYIT OLDU (onay bekliyor, istenen cari 9041)', /Kaydınız alındı/.test(r.t) && k && k.onay === false && k.rol === 'musteri' && k.istenenCari === 9041, { r, k });
+  T('R2 listesi ESKİ açılmış müşteri sayfası buluttan taze listeyi okudu; yeni müşteri KAYIT OLDU (onay bekliyor; v233: liste cari numarası taşımaz → istenen cari yok, yönetici onayda telefondan eşleştirir)', /Kaydınız alındı/.test(r.t) && k && k.onay === false && k.rol === 'musteri' && !k.istenenCari, { r, k });
   const ok = await dene(Meski, () => firebase.firestore().collection('magaza').doc('iqbasics').get());
   const ur = await Meski.p.evaluate(() => db.urunler.filter(u => !u.iptal).map(u => u.ad));
   T('R8 kayıt olmuş ama ONAY BEKLEYEN hesap katalog belgesini (ürün / fiyat) okuyamaz (kurallar)', ok === 'red', { ok, ur }); await kapat(Meski); }

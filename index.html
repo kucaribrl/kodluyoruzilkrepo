@@ -1331,7 +1331,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-232'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-233'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1383,7 +1383,7 @@ function _magazaDoc(){
    güncelleniyordu → son yayından sonra eklenen müşteri kendi telefonundan kayıt olurken "kayıtlı müşterimiz değil" görüyordu.
    Yalnız yönetici cihazı yazar (kurallar: magaza belgesi adminMi); telefonlar açık değil, yalnız özet. save() içinden çağrılır → TDZ'ye karşı
    bütün gövde try içinde; durum window / localStorage'da (let değişkeni yok). */
-function _telIzinImza(){return (db.cariler||[]).filter(c=>c&&c.tip==='musteri'&&!c.iptal).map(c=>c.id+':'+telNorm(c.tel)).sort().join(',');}
+function _telIzinImza(){return 'v233|'+(db.cariler||[]).filter(c=>c&&c.tip==='musteri'&&!c.iptal).map(c=>c.id+':'+telNorm(c.tel)).sort().join(',');}
 function telIzinTetik(){try{if(bulutMusteriMod||typeof bulutVar!=='function'||!bulutVar())return;if(!bulutKul||bulutKul.rol!=='admin')return;
   if(_telIzinImza()===(localStorage.getItem('iq_telIzinImza2')||''))return;if(window._telIzinT)clearTimeout(window._telIzinT);window._telIzinT=setTimeout(telIzinYayinla,4000);}catch(e){}}
 async function telIzinYayinla(){window._telIzinT=null;try{if(!bulutBaslat()||!bulutGirisli()||!bulutAdminMi())return;const im=_telIzinImza();
@@ -1393,7 +1393,13 @@ async function telIzinYayinla(){window._telIzinT=null;try{if(!bulutBaslat()||!bu
 function _vitrinRef(){return _fb.collection('magaza_vitrin').doc(MAGAZA_ID);}
 function _vitrinDoc(telIzin){return {firma:db.firma||'',firmaLogo:db.firmaLogo||'',firmaWp:db.firmaWp||'',firmaTel:db.firmaTel||'',telIzin:telIzin||{},guncelleme:Date.now()};}
 async function _vitrinYaz(telIzin,im){try{await _vitrinRef().set(_vitrinDoc(telIzin));localStorage.setItem('iq_telIzinImza2',im);}catch(e){console.warn('vitrin',e&&e.code);}}
-async function telIzinMapYap(){const map={};try{for(const c of (db.cariler||[])){if(c&&c.tip==='musteri'&&!c.iptal){const n=telNorm(c.tel);if(n.length>=10){const h=(await sifreOzet('tel|'+n)).slice(0,16);map[h]=c.id;}}}}catch(e){}return map;}
+/* v233: liste GİRİŞSİZ okunur (magaza_vitrin) → yalnız telefon özetinin ilk 6 hanesi (24 bit) ve CARİ NUMARASI YOK. Eskiden 16 hane + cari no vardı:
+   10 haneli numaraların hepsi dakikalar içinde denenip bütün müşteri listesi telefonla çıkarılabiliyordu. 6 hanede her iz ~60 farklı cep numarasına
+   uyar (geri çözülemez); yanlış eşleşme olasılığı binde birin altında ve kayıt zaten yönetici onayından geçer. Cariyi yönetici cihazı onayda kendi
+   kayıtlarından eşleştirir (bulutKullanicilarUI). */
+const TEL_IZ_HANE=6;
+async function telIzinMapYap(){const map={};try{for(const c of (db.cariler||[])){if(c&&c.tip==='musteri'&&!c.iptal){const n=telNorm(c.tel);if(n.length>=10){const h=(await sifreOzet('tel|'+n)).slice(0,TEL_IZ_HANE);map[h]=1;}}}}catch(e){}return map;}
+function telIzinVar(izin,h){if(!izin||!h)return false;const k=h.slice(0,TEL_IZ_HANE);return !!izin[k]||Object.keys(izin).some(x=>x.slice(0,TEL_IZ_HANE)===k);} /* eski (16 hane) liste de tanınır */
 // OTOMATİK yayın: ürün/fiyat/stok/kupon değişince arka planda sessizce katalogu güncelle
 let _otoYayinT=null,_otoYayinBusy=false;
 function otoYayinTetik(){
@@ -1583,8 +1589,9 @@ async function bulutKullaniciYonet(){
   const cOpts=(sel)=>`<option value="0">— cari bağlama —</option>`+db.cariler.filter(c=>c.tip==='musteri'||c.tip==='fason').map(c=>`<option value="${c.id}" ${sel==c.id?'selected':''}>${esc(c.ad)} (${c.tip})</option>`).join('');
   const rOpts=(sel)=>['musteri','calisan','fason','depocu','magaza','fasontakip','ortak'].map(r=>`<option value="${r}" ${sel===r?'selected':''}>${ROL_AD[r]||r}${['depocu','magaza','ortak','fasontakip'].includes(r)?' (personel · canlı veri)':''}</option>`).join('');
   let h=`<div class="sec" style="margin-top:0">⏳ Onay Bekleyen (${bekle.length})</div>`;
-  h+=bekle.length?bekle.map(u=>{const ic=u.istenenCari&&cari(u.istenenCari);return `<div class="card" style="padding:12px 13px;margin-bottom:9px"><div style="font-weight:800">${esc(u.ad||'(isimsiz)')} <span class="tag">${ROL_AD[u.rol]||u.rol}</span>${u.istenenRol&&u.istenenRol!==u.rol?` <span class="tag">İstenen: ${esc(ROL_AD[u.istenenRol]||u.istenenRol)}</span>`:''}</div><div class="mini">${esc(u.mail||'')}${u.tel?' · 📞 '+esc(u.tel):''}</div>
-    ${ic?`<div class="okbox" style="margin:7px 0 2px">✉️ Davetle geldi — önerilen cari: <b>${esc(ic.ad)}</b></div>`:''}
+  h+=bekle.length?bekle.map(u=>{const ic=u.istenenCari&&cari(u.istenenCari),tn=telNorm(u.tel),te=tn.length>=10?db.cariler.find(c=>c&&(c.tip==='musteri'||c.tip==='fason')&&!c.iptal&&telNorm(c.tel)===tn):null;return `<div class="card" style="padding:12px 13px;margin-bottom:9px"><div style="font-weight:800">${esc(u.ad||'(isimsiz)')} <span class="tag">${ROL_AD[u.rol]||u.rol}</span>${u.istenenRol&&u.istenenRol!==u.rol?` <span class="tag">İstenen: ${esc(ROL_AD[u.istenenRol]||u.istenenRol)}</span>`:''}</div><div class="mini">${esc(u.mail||'')}${u.tel?' · 📞 '+esc(u.tel):''}</div>
+    ${te?`<div class="okbox" style="margin:7px 0 2px">📞 Telefonu kayıtlı cariyle aynı: <b>${esc(te.ad)}</b> — numara doğrulanmadı, emin değilseniz müşteriyi arayın</div>`:''}
+    ${ic&&(!te||te.id!==ic.id)?`<div class="warnbox" style="margin:7px 0 2px">⚠️ Kayıt bağlantısında istenen cari: <b>${esc(ic.ad)}</b>${te?'':' — telefon bu cariyle eşleşmiyor'}; bağlantı elle değiştirilebilir, bağlamadan önce kontrol edin</div>`:''}
     <label style="margin-top:8px">Rol</label><select id="ku-rol-${u.uid}">${rOpts(u.rol)}</select>
     <label>Cari bağla (isteğe bağlı)</label><select id="ku-cari-${u.uid}">${cOpts(u.cariId)}</select>
     <div class="g2" style="margin-top:10px"><button class="btn danger sm" onclick="bulutKulSilUI('${u.uid}')">Sil</button><button class="btn g sm" onclick="bulutKulOnayUI('${u.uid}')">✓ Onayla</button></div></div>`}).join(''):'<div class="mini" style="margin-bottom:6px">Bekleyen kullanıcı yok</div>';
@@ -1776,8 +1783,9 @@ function siparisMusDur(){if(_sipMusUnsub){try{_sipMusUnsub()}catch(e){}_sipMusUn
 // 🧹 Test/örnek verileri temizle — sıfırdan boş başla (firma bilgisi + kur + roller + PIN korunur)
 function bosBaslat(){
   if(!adminMi())return toast('Yetkiniz yok');
-  const canli=!!_b2;
-  askConfirm('🧹 Sıfırdan başla?\n\nTÜM örnek/test verileri silinecek: ürünler, cariler, satışlar, kasa hareketleri, çekler, iş emirleri, bekleyen siparişler.\n\nKORUNUR: firma bilgilerin, döviz kuru, indirim kademeleri, roller, PIN.\n'+(canli?'\n⚠️ Bulut senkronu AÇIK — bu temizlik BULUTA ve tüm cihazlara da yansır.\n':'')+'\nÖnce otomatik yedek alınır (geri dönebilirsin). Devam?',()=>{
+  /* v233: bulut açıkken KAPALI — silme mezar taşıyla bütün cihazlara geçer, bulutta yedekten dönüş yok (canlı veriyi tek onayla silerdi) */
+  if(bulut2Aktif()||_b2)return toast('⛔ Bulut açıkken "Test verilerini temizle" kapalı — silme bütün cihazlara geçer ve geri alınamaz');
+  askConfirm('🧹 Sıfırdan başla?\n\nTÜM örnek/test verileri silinecek: ürünler, cariler, satışlar, kasa hareketleri, çekler, iş emirleri, bekleyen siparişler.\n\nKORUNUR: firma bilgilerin, döviz kuru, indirim kademeleri, roller, PIN.\n\nÖnce otomatik yedek alınır (geri dönebilirsin). Devam?',()=>{
     autoYedek('sıfırdan başlamadan önce');
     db.urunler=[];db.cariler=[];db.satislar=[];db.cekler=[];db.isemirleri=[];db.bekleyenPortal=[];db.hareketler=[];db.portalTaslak=[];db.stokBildirim=[];db.duzenliGider=[];db.hammadde=[];db.malSiparis=[];db.malKat=[];db.ortakHarcama=[];db.kuponlar=[];db.kampanya=null;
     db.hesaplar=[{id:nid('oh'),ad:'Nakit Kasa',tur:'nakit',bakiye:0}]; // seq sıfırlanmaz (maliyet/kart id'leri çakışmasın); hesap kendi sayacını kullanır
@@ -1886,6 +1894,7 @@ function kurMakul(c,kur){if(!c)return true;if(!(kur>0)||!isFinite(kur))return fa
 function kurOtomatik(c){if(!c)return 1;if(!(db.kurTarih&&(Date.now()-db.kurTarih)<7*864e5))return null;const u=+db.kurUSD,e=+db.kurEUR;
   if(c.A==='TL')return c.B==='USD'?(u>0?u:null):(e>0?e:null);return (u>0&&e>0)?Math.round(e/u*1e6)/1e6:null;}
 /* geçmiş finansal kaydı (tahsilat / çek) iptal yetkisi: bulutta yönetici / ortak; yerel tek kullanıcıda personel kipi dışında */
+function _yonetimYetki(){return adminMi()||_finansYonetici();} /* v233: kur elle girişi + lokasyon düzenleme yalnız yönetici / ortak (bulutta mağaza / fason takipçi değiştirebiliyordu) */
 function _finansYonetici(){try{if(typeof bulutKul!=='undefined'&&bulutKul&&bulutKul.rol)return ['admin','ortak'].includes(bulutKul.rol);}catch(e){}return !db.personelMod;}
 function _kulAdi(){try{if(typeof bulutKul!=='undefined'&&bulutKul)return bulutKul.ad||bulutKul.email||'';}catch(e){}return db.rol||'';}
 function _bakiyeOzet(c){const p=['TL','USD','EUR'].filter(pb=>Math.abs(cariBak(c,pb))>=0.005);if(!p.length)return 'Kapalı';
@@ -1988,7 +1997,7 @@ function lokYonet(){const ls=lokHepsi();
       <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="lokForm('${l.id}')">✏️ Düzenle</button><button class="btn ghost sm" style="color:${l.pasif?'var(--good)':'var(--bad)'}" onclick="lokPasifToggle('${l.id}')">${l.pasif?'✅ Aktif Et':'🗄️ Pasife Al'}</button></div></div>`).join('')
     +`<button class="btn g" style="margin-top:12px" onclick="lokForm(0)">＋ Yeni Lokasyon</button>`);
 }
-function lokForm(id){const l=id?lok(id):null;window._lkTip=l?l.tip:'magaza';
+function lokForm(id){if(!_yonetimYetki())return toast('⛔ Lokasyonları yalnız yönetici / ortak düzenler');const l=id?lok(id):null;window._lkTip=l?l.tip:'magaza';
   open_(id?'Lokasyon Düzenle':'Yeni Lokasyon',
     `<label>Ad</label><input id="lk-ad" value="${l?esc(l.ad):''}" placeholder="ör. Merter Mağaza" autocomplete="off">
      <label style="margin-top:10px">Tür</label>
@@ -1996,14 +2005,14 @@ function lokForm(id){const l=id?lok(id):null;window._lkTip=l?l.tip:'magaza';
      <button class="btn g" style="margin-top:14px" onclick="lokKaydet(${id?`'${id}'`:0})">Kaydet</button>`);
 }
 function lkTipSet(t){window._lkTip=t;const seg=$('lk-tip');if(seg)[...seg.children].forEach((c,i)=>c.classList.toggle('on',(i===0)===(t!=='depo')));}
-function lokKaydet(id){const ad=($('lk-ad')?.value||'').trim();if(!ad)return toast('Ad gir');const tip=window._lkTip==='depo'?'depo':'magaza';
+function lokKaydet(id){if(!_yonetimYetki())return toast('⛔ Lokasyonları yalnız yönetici / ortak düzenler');const ad=($('lk-ad')?.value||'').trim();if(!ad)return toast('Ad gir');const tip=window._lkTip==='depo'?'depo':'magaza';
   db.lokasyonlar=db.lokasyonlar||[];
   if(id){const l=lok(id);if(l){l.ad=ad;l.tip=tip;}}else{db.lokasyonlar.push({id:'L'+Date.now().toString(36)+Math.floor(Math.random()*90+10),ad,tip});}
   (db._ayarM=db._ayarM||{}).lokasyonlar=Date.now();
   save();
   closeM();lokYonet();render();toast('Lokasyon kaydedildi ✓');
 }
-function lokPasifToggle(id){const l=lok(id);if(!l)return;
+function lokPasifToggle(id){if(!_yonetimYetki())return toast('⛔ Lokasyonları yalnız yönetici / ortak düzenler');const l=lok(id);if(!l)return;
   if(!l.pasif&&lokListe().length<=1)return toast('En az bir aktif lokasyon olmalı');
   if(!l.pasif&&id===aktifLok)return toast('Aktif lokasyonu pasife alamazsın — önce başka lokasyona geç');
   l.pasif=!l.pasif;(db._ayarM=db._ayarM||{}).lokasyonlar=Date.now();save();lokYonet();render();toast(l.pasif?'Pasife alındı 🗄️':'Aktif edildi ✅');
@@ -7089,7 +7098,7 @@ function hareketIptal(id){const h0=(db.hareketler||[]).find(x=>x.id===id);if(!h0
   if(isMus&&hs&&!hesapYeter(hs.id,mh.kasa))return toast('⛔ '+hs.ad+' bakiyesi yetersiz — tahsilat iptal edilemez (kasa eksiye düşmez)');
   askKritik('Bu '+(isMus?'tahsilat':'ödeme')+' iptal edilsin mi?\n'+money(mh.kasa,mh.kasaPB)+(mh.pb!==mh.kasaPB?' → '+money(mh.tutar,mh.pb)+' mahsup':'')+'\n\nKayıt SİLİNMEZ — iptal işaretlenir, ters kayıt eklenir; cari ve kasa birlikte geri döner.',()=>{
     if(h0.iptal)return toast('Bu hareket zaten iptal edilmiş');
-    const yon=isMus?1:-1;cariBakEkle(c,mh.pb,yon*(mh.tutar+(isMus?mh.kesik:0)));if(isMus&&mh.kesik>0&&mh.pb==='TL')c.kesikToplam=yuv2((c.kesikToplam||0)-mh.kesik);
+    const yon=isMus?1:-1;cariBakEkle(c,mh.pb,mh.tutar+(isMus?mh.kesik:0)); /* v233: tahsilat da ödeme de cari bakiyeyi düşürmüştü → iptal ikisinde de geri ekler (ödeme iptali borcu ikinci kez düşürüyordu); yon yalnız kasa yönü */if(isMus&&mh.kesik>0&&mh.pb==='TL')c.kesikToplam=yuv2((c.kesikToplam||0)-mh.kesik);
     if(hs)hs.bakiye=yuv2((+hs.bakiye||0)-yon*mh.kasa);
     if(ck&&ck.durum==='portfoyde'){const i=db.cekler.indexOf(ck);db.cekler[i]={..._cekIptalKopya(ck,'Tahsilat iptali (hareket #'+id+')'),iptalEden:_kulAdi()};}
     h0.iptal=true;h0.iptalTarih=Date.now();h0.iptalEden=_kulAdi();
@@ -10086,10 +10095,10 @@ async function portalBulutKayit(){
   if(pw.length<6)return toast('En az 6 haneli şifre girin');
   // 📞 Telefon eşleştirme: izin listesi yayınlandıysa yalnız kayıtlı müşterilerimiz kayıt olabilir; carisi otomatik bağlanır
   if(rol==='musteri'&&!davetRol){const izin=db.telIzin||{};if(izin&&Object.keys(izin).length){
-    const h=(await sifreOzet('tel|'+telNorm(tel))).slice(0,16);let esCari=izin[h];
-    if(!esCari&&bulutBaslat()){try{await bulutVitrinYukle();esCari=(db.telIzin||{})[h];}catch(e){}} /* sayfa açıldıktan sonra güncellenmiş olabilir */
+    const h=await sifreOzet('tel|'+telNorm(tel));let esCari=telIzinVar(izin,h);
+    if(!esCari&&bulutBaslat()){try{await bulutVitrinYukle();esCari=telIzinVar(db.telIzin||{},h);}catch(e){}} /* sayfa açıldıktan sonra güncellenmiş olabilir */
     if(!esCari)return toast('Bu numara müşteri listemizde bulunamadı — bizde kayıtlı telefonunuzu girin. Yeni eklendiyseniz birkaç dakika sonra tekrar deneyin ya da bizi arayın.',5200);
-    davetCari=davetCari||esCari;}}
+    /* v233: liste cari numarası taşımaz — cariyi yönetici onayda telefondan eşleştirir */}}
   toast('Hesap oluşturuluyor…');
   // Kimlik = telefon (e-posta opsiyonel); girişte telefonla girecek
   const r=await bulutKayit(mail||tel,pw,ad,tel,rol,davetCari);
@@ -11348,7 +11357,7 @@ function rAyarlar(){
     <div class="row" onclick="renkGecisHazirlikEkrani()"><div class="av" style="background:var(--ind2)">🧭</div><div class="mid"><div class="t">Renk Geçiş Hazırlığı</div><div class="s">eski renkler: aday / elle mutabakat / engelli · kimlik atamaz</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="yedekAl()"><div class="av g">💾</div><div class="mid"><div class="t">Yedek Al (indir)</div><div class="s">tüm verini dosya olarak kaydet</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="$('yedekFile').click()"><div class="av" style="background:var(--ind2)">📂</div><div class="mid"><div class="t">Yedekten Yükle</div><div class="s">${bulut2Aktif()?'bulut açıkken kapalı · veriler bulutta':'daha önce aldığın yedeği geri yükle'}</div></div><span style="color:var(--sub)">›</span></div>
-    <div class="row" onclick="bosBaslat()"><div class="av" style="background:var(--warn)">🧹</div><div class="mid"><div class="t">Test verilerini temizle (sıfırdan başla)</div><div class="s">örnek ürün/cari/satışları siler · firma+roller kalır</div></div><span style="color:var(--sub)">›</span></div>
+    ${bulut2Aktif()?'':`<div class="row" onclick="bosBaslat()"><div class="av" style="background:var(--warn)">🧹</div><div class="mid"><div class="t">Test verilerini temizle (sıfırdan başla)</div><div class="s">örnek ürün/cari/satışları siler · firma+roller kalır</div></div><span style="color:var(--sub)">›</span></div>`}
   </div><input type="file" id="yedekFile" accept="application/json" style="display:none" onchange="yedekYukle(this)">
   <div class="mini" style="margin:8px 3px">💡 Veriler telefonunun tarayıcısında saklanır. Önemli verini ara sıra <b>yedek al</b> — tarayıcı geçmişini silsen bile kaybolmaz.</div>`;
   html+=`<div style="text-align:center;margin-top:18px"><button class="btn ghost sm" style="width:auto;display:inline-block" onclick="uygulamayiGuncelle()">🔄 Uygulamayı Güncelle (son sürüm)</button></div>`;
@@ -11380,7 +11389,11 @@ function kurZamani(pb){const d=db['kurDamga'+pb],k=+db['kur'+pb];return d&&typeo
 function kurEski(t,simdi){return !t||(simdi||Date.now())-t>3*3600000;}
 /* açılışta otomatik güncelleme kararı: para birimi zamanı bilinmiyorsa eski davranış (ortak db.kurTarih) — yalnız bu KARAR için, gösterim için değil */
 function kurOtoGuncellensinMi(){return ['USD','EUR'].some(pb=>kurEski(kurZamani(pb)||+db.kurTarih||0));}
-function kaydetKur(){const t=Date.now(),u=+$('k-usd').value,e=+$('k-eur').value;if(!(u>0)&&!(e>0))return toast('Geçerli bir kur gir');
+function kaydetKur(onayli){if(!_yonetimYetki())return toast('⛔ Kuru elle yalnız yönetici / ortak değiştirir — "Otomatik Güncel Kuru Al"ı kullanın');
+  const t=Date.now(),u=+$('k-usd').value,e=+$('k-eur').value;if(!(u>0)&&!(e>0))return toast('Geçerli bir kur gir');
+  /* v233: eski kurun yarısından az / iki katından fazla → yazım hatası olabilir (42 yerine 4,2): bütün cihazlarda fiyatları değiştireceği için açık onay */
+  const sap=[['USD',u,+db.kurUSD],['EUR',e,+db.kurEUR]].filter(([,y,o])=>y>0&&o>0&&(y<o/2||y>o*2));
+  if(sap.length&&onayli!==true)return askConfirm('⚠️ Girilen kur eskisinden çok farklı:\n'+sap.map(([pb,y,o])=>pb+': '+o+' → '+y).join('\n')+'\n\nYazım hatası olabilir (ör. 42 yerine 4,2). Bu kur bütün cihazlarda dövizli fiyatları ve çevirileri değiştirir. Yine de kaydedilsin mi?',()=>kaydetKur(true),'Evet, kaydet');
   if(u>0){db.kurUSD=u;kurDamgala('USD',u,t);db.kurTarih=t;}if(e>0){db.kurEUR=e;kurDamgala('EUR',e,t);}save();closeM();render();toast('Kur güncellendi ✓')}
 /* sonuç: false (hiçbiri alınamadı) ya da {USD, EUR} (hangisi alındı). Bir kaynak yalnız doları verirse euro için sonraki kaynak denenir. */
 async function kurCek(){const t=Date.now(),al={USD:false,EUR:false};

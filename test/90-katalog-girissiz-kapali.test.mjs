@@ -90,6 +90,12 @@ T('V10 yönetici yayını katalogu ve vitrini birlikte yazdı', !!v10.v && v10.m
 T('V11 vitrinde yalnız firma / iletişim / izin listesi var — ürün, fiyat, kupon, kampanya, açık telefon YOK',
   !!v10.v && JSON.stringify(Object.keys(v10.v).sort()) === JSON.stringify(['firma', 'firmaLogo', 'firmaTel', 'firmaWp', 'guncelleme', 'telIzin']) && Object.keys(v10.v.telIzin).length === 1
   && !JSON.stringify(v10.v).includes('5551234567'), v10.v);
+// V11b (v233) izin listesinde CARİ NUMARASI yok ve iz kısa (6 hane: geri çözülemez); kayıt kapısı yeni ve eski (16 hane) listeyi tanır
+{ const r = await page.evaluate(async () => { const h = await sifreOzet('tel|' + telNorm('0555 123 45 67'));
+    return { yeni: telIzinVar({ [h.slice(0, 6)]: 1 }, h), eski: telIzinVar({ [h.slice(0, 16)]: 7 }, h), yok: telIzinVar({ abcdef: 1 }, h), h6: h.slice(0, 6) }; });
+  const iz = v10.v && v10.v.telIzin || {}, k = Object.keys(iz);
+  T('V11b vitrin izin listesi: anahtar 6 hane, değer cari numarası değil (1); kayıt kapısı yeni + eski listeyi tanır, yabancı numarayı tanımaz',
+    k.length === 1 && k[0] === r.h6 && iz[k[0]] === 1 && r.yeni && r.eski && !r.yok, { iz, r }); }
 
 // V12 izin listesi kendiliğinden yayınlanınca vitrin de güncellenir
 const v12 = await page.evaluate(async () => { __yaz = []; await telIzinYayinla(); return __yaz.map(x => x.y); });
