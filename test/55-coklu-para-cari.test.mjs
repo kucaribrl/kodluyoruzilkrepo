@@ -179,6 +179,16 @@ await odeme(TU, { tur: 'Nakit', hesap: HU, borcPB: 'USD', tutar: 500 }); bk(`c|$
 await odeme(TU, { tur: 'Havale', hesap: HB, borcPB: 'USD', tutar: 8400, kur: 42 }); bk(`c|${TU}|USD`, -MH('TL', 'USD', 8400, 42)); bk(`h|${HB}`, -K(8400));
 await odeme(FE, { tur: 'Nakit', hesap: HE, borcPB: 'EUR', tutar: 40 }); bk(`c|${FE}|EUR`, -K(40)); bk(`h|${HE}`, -K(40));
 await defterAyni('S22 tedarikçiye 500 USD (USD kasa) + 8 400 TL havale (1 USD = 42 → 200 USD); fasoncuya 40 EUR: borçlar kendi para biriminde, TL fason borcu (300) aynı');
+// ================= S22b ödeme iptali (v233): borç GERİ gelir, kasa geri döner =================
+{ const hrN = await p.evaluate((cid) => (db.hareketler || []).filter(h => h.cariId === cid && h.tip === 'odeme' && h.tutar === 500).slice(-1)[0].id, TU);
+  await p.evaluate((id) => hareketIptal(id), hrN); await onayla(); bk(`c|${TU}|USD`, K(500)); bk(`h|${HU}`, K(500));
+  await defterAyni('S22b tedarikçiye 500 USD nakit ödemenin iptali: USD borç +500 geri geldi (ikinci kez düşmedi), USD kasa +500');
+  await odeme(FE, { tur: 'Çek', cekPB: 'EUR', borcPB: 'EUR', tutar: 25 }); bk(`c|${FE}|EUR`, -K(25));
+  await defterAyni('S22c fasoncuya 25 EUR verilen çek: EUR borç −25, kasa değişmez');
+  const vc = await p.evaluate((cid) => db.cekler.filter(c => c.cariId === cid && c.tip === 'verilen').slice(-1)[0].id, FE);
+  await p.evaluate((id) => cekSil(id), vc); await onayla(); bk(`c|${FE}|EUR`, K(25));
+  const vcs = await p.evaluate((id) => db.cekler.find(c => c.id === id), vc);
+  await defterAyni('S22d verilen çekin silinmesi (iptal): EUR borç +25 geri geldi, çek "iptal" olarak duruyor', !!vcs && vcs.durum === 'iptal'); }
 // ================= S24 yuvarlama / kuruş hassasiyeti =================
 await odeme(CB, { tur: 'Nakit', hesap: HT, borcPB: 'USD', tutar: 100.01, kur: 33.333333 }); bk(`c|${CB}|USD`, -MH('TL', 'USD', 100.01, 33.333333)); bk(`h|${HT}`, K(100.01));
 for (let i = 0; i < 3; i++) { await odeme(CB, { tur: 'Nakit', hesap: HU, borcPB: 'USD', tutar: 0.1 }); bk(`c|${CB}|USD`, -K(0.1)); bk(`h|${HU}`, K(0.1)); }
