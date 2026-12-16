@@ -161,6 +161,19 @@ const bz = boz(oOp, o => { o.etki['h|9101|bakiye'] = -100; });
 T('G2 ortak harcama kaydı 20 TL iken kasadan 1 TL düşülürse → uyusmaz (K6/K1)', bz.sonuc === 'uyusmaz', bz);
 const gs = den({ id: 'g', tur: 'gunSonu', etki: { 'h|9101|bakiye': 500 }, kayitlar: [] });
 T('G3 gün sonu işlemi kasaya dokunursa → uyusmaz (gün sonu yalnız sayım kaydıdır)', gs.sonuc === 'uyusmaz', gs);
+// N (v239) — fason takipçi NUMUNE (kayıtlı ürünü olmayan) iş emrini stoğa alır → yeni ürün kartı BULUTA gider ve yönetici cihazına gelir
+// (eskiden gönderim süzgeci takipçinin ürün kaydını hiç göndermiyordu: yönetici kartı olmayan bir stok görüyordu). Üretim dışı bir işlemde gönderilmez.
+await A.p.evaluate(() => { db.isemirleri.push({ id: 7109, urun: 'Sentetik Numune', kod: 'NMN1', urunId: null, birim: 'adet', seriAdet: 1, hedef: 4, renkDagilim: [{ ad: 'Siyah', adet: 4 }],
+  duraklar: [{ ad: 'Dikim', gonderilen: 4, gelen: 4, defolu: 0, durum: 'tamam', borclandi: false }], malzeme: [], durum: 'devam', tarih: Date.now() }); save(); });
+await sakin(A, F); await bekle(300);
+await stokla(F, 7109, 'L-dep', 4); await sakin(A, F); await bekle(400);
+const nm = await F.p.evaluate(() => { const i = db.isemirleri.find(x => x.id === 7109); return { uid: i && i.urunId, durum: i && i.durum }; });
+const nmA = await A.p.evaluate((uid) => { const u = db.urunler.find(x => String(x.id) === String(uid)); return u ? { ad: u.ad, dep: (((u.renkler || [])[0] || {}).loklar || {})['L-dep'] } : null; }, nm.uid);
+const nmS = !!(nm.uid && sunucu.kayit.get('urunler\u0000' + String(nm.uid)));
+T('N1 fason takipçinin numune stoklamasıyla açılan yeni ürün kartı buluta gitti ve yönetici cihazına geldi (depo 4)', !!nm.uid && nm.durum === 'tamam' && nmS && !!nmA && nmA.ad === 'Sentetik Numune' && nmA.dep === 4, { nm, nmS, nmA });
+{ const r = await F.p.evaluate(async () => { const C = await import('./js/bulut2/cekirdek.mjs'); const iz = C.rolIzinli('fasontakip', () => 'stok'), iz2 = C.rolIzinli('fasontakip', () => 'uretim'), iz3 = C.rolIzinli('fasontakip');
+    return { stok: iz('kayit', 'urunler'), uretim: iz2('kayit', 'urunler'), hm: iz2('kayit', 'hammadde'), tursuz: iz3('kayit', 'urunler'), satis: iz2('kayit', 'satislar') }; });
+  T('N2 süzgeç kuralla aynı: takipçinin ürün / malzeme kaydı YALNIZ üretim işleminde gider (stok işleminde, türsüz ya da satış kaydında gitmez)', !r.stok && r.uretim && r.hm && !r.tursuz && !r.satis, r); }
 T('Z sayfa hatası yok', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 await kapat(A, F); await br.close(); srv.close();
 console.log(`${ok} PASS, ${fail} FAIL`);
