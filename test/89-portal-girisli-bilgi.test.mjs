@@ -43,6 +43,10 @@ const R = await page.evaluate(async () => {
   let giden = null; const orj = bulutSiparisGonder; bulutSiparisGonder = async o => { giden = o; return true; };
   portalGonder(); await new Promise(res => setTimeout(res, 50)); bulutSiparisGonder = orj;
   r.gonder = !!giden && giden.mus === 'Aksoy Konfeksiyon' && giden.tel === '0532 111 22 33' && portalView === 'tesekkur' && portalBilgiAc === false;
+  // 2b) v235: yavaş ağda iki dokunuş → TEK sipariş (gönderim sürerken ikinci basış reddedilir; bitince kilit açılır)
+  { let n = 0; bulutSiparisGonder = o => { n++; return new Promise(res => setTimeout(() => res(true), 150)); };
+    portalView = 'katalog'; portalCiz(); ekle(); portalGonder(); portalGonder(); await new Promise(res => setTimeout(res, 250));
+    const sonra = window._portalGonderiliyor; bulutSiparisGonder = orj; r.cift = { n, sonra }; }
   // 3) telefonu olmayan hesap → alanlar açık (sipariş için telefon gerekir)
   portalTel = ''; bulutKul = { uid: 'm2', rol: 'musteri', onay: true, ad: 'Telsiz Firma' }; portalMusAd = ''; portalView = 'katalog'; portalCiz(); ekle();
   r.telYok = !!document.getElementById('p-tel');
@@ -59,6 +63,7 @@ T('A1 girişsiz ziyaretçi kataloğu görmez, giriş ekranına yönlenir', R.ziy
 T('A2 giriş yapmış müşteride ad / telefon / adres alanı YOK; "Sipariş veren" kartında hesap bilgileri yazar', R.alanYok && R.bilgiVar, R);
 T('A3 sipariş notu alanı yine var; "Değiştir" alanları dolu olarak açar', R.notVar && R.degistir, R);
 T('A4 sipariş hesaptaki ad ve telefonla gider', R.gonder, R);
+T('A4b (v235) çift dokunuş: gönderim sürerken ikinci basış ikinci sipariş AÇMAZ (1 gönderim), bitince kilit açılır', R.cift && R.cift.n === 1 && R.cift.sonra === false, R.cift);
 T('A5 hesapta telefon yoksa, çalışan girişinde ve yönetici önizlemesinde alanlar görünür', R.telYok && R.calisan && R.oniz, R);
 
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;

@@ -100,6 +100,18 @@ await p.evaluate((id) => isEmriIptal(id), IE2.id); await onayla();
   const k = await kart(K3), ie = await p.evaluate((id) => { const i = db.isemirleri.find(x => x.id === id); return i && { durum: i.durum, dus: i.kumasDusenRenk, tire: i.kumasTireRenk || null, kes: (i.duraklar[0] || {}).renkGelen }; }, id);
   T('C2 karışık kartta açıkça seçilen "—": açılışta Siyah 5 → 4, "—" 50 → 48; tam kesimde mutabaka iki kez DÜŞMEDİ (Siyah 4, "—" 48)', k0.renk.Siyah === 4 && k0.renk['—'] === 48 && ie && ie.durum === 'tamam' && !ie.tire && k.renk.Siyah === 4 && k.renk['—'] === 48, { k0, k, ie }); }
 
+// D (v235) — stokta OLMAYAN renk için iş emri açılır → kumaş alım siparişi otomatik açılır; kumaş gelince iş emrine DÜŞÜLÜR (eskiden stokta kalıyordu); iptal geri verir
+{ const K9 = 7309; await p.evaluate((K9) => { db.hammadde.push({ id: K9, ad: 'Deneme Lacivert Kumaş', kat: 'Kumaş', birim: 'kg', stok: 0, renkler: [{ ad: 'Lacivert', stok: 0, top: 0 }], kritik: 0, alis: 100, pb: 'TL', foto: '', ted: '' }); save(); }, K9);
+  const ie = await isEmri(K9, 'Lacivert', 2); await onayla();
+  const ms = await p.evaluate((id) => { const s = db.malSiparis.find(x => x.ieId === id && x.kumasAlim); return s && { id: s.id, satir: s.satirlar.map(l => [l.renk, l.miktar]) }; }, ie && ie.id);
+  T('D1 stokta olmayan Lacivert için iş emri: 2 seri × 4 × 0,25 = 2 kg kumaş alım siparişi açıldı, stoktan düşülen yok', !!ie && !!ms && ms.satir.length === 1 && ms.satir[0][0] === 'Lacivert' && Math.abs(ms.satir[0][1] - 2) < 1e-9 && !ie.dusen, { ie, ms });
+  await p.evaluate((id) => { malSipTeslim(id); mtSatir.forEach(g => g.rows.forEach(r => { r.mik = 2; })); kaydetMalSipTeslim(id); try { closeM(); } catch (e) {} }, ms.id); await onayla();
+  const k1 = await kart(K9), i1 = await p.evaluate((id) => { const i = db.isemirleri.find(x => x.id === id); return { kid: i.kumasId, dus: i.kumasDusenRenk, top: i.kumasDusenToplam }; }, ie.id);
+  T('D2 2 kg kumaş geldi → iş emrine düşüldü: Lacivert stok 0 (eskiden 2 kg stokta kalıyordu), iş emrinde Lacivert 2 kg düşülmüş', k1.renk.Lacivert === 0 && i1.kid === K9 && i1.dus && i1.dus.Lacivert === 2 && i1.top === 2, { k1, i1 });
+  await p.evaluate((id) => isEmriIptal(id), ie.id); await onayla();
+  const k2 = await kart(K9);
+  T('D3 iş emri iptal edilince düşülen 2 kg kumaş stoğa geri döndü', k2.renk.Lacivert === 2, k2); }
+
 T('Z sayfa hatası yok', HATA.length === 0, HATA.slice(0, 5));
 await br.close(); srv.close();
 console.log(`${ok} PASS, ${fail} FAIL`);
