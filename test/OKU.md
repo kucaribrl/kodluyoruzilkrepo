@@ -158,6 +158,7 @@ IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40m-yayin-provasi.mjs  # v192:
 IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40n-musteri-bulut-hesabi.mjs  # v195: müşteri giriş bilgisi → bulut hesabı, toplu hesap açma (grup / seçim), sonuç listesi, yabancı hesap bağlanmaz, kayıt izin listesi güncel kalır
 IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40o-k17-portal-cari.mjs  # v198 K17: portal siparişi yalnız siparişi veren hesabın KENDİ carisine; onaysız / bağsız hesap onaylanamaz; katalog stoğu = şirket toplamı; v199 P7: hesap okuması yankıdan önce dönse de onay öncesi eşleme yerelde ve bulutta kalıcı
 IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs  # v202: gün sonu güncel kayıt + yalnız eklenebilir geçmiş, GERÇEK firestore.rules VE firestore.v2.rules: R doğrudan yazım (kurcalanmış istemci) + S gerçek index.html iki / üç cihaz (≈2 dk)
+IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40r-ayar-program-hesabi.mjs  # v233/v234: yönetimsel ayarlar (firma, kademe, kampanya, lokasyon, WhatsApp kipi) yalnız yönetici; personelin günlük ayarları açık; uygulama süzgeci = kural listesi; program hesabı (rol 'ajan') yalnız yazdırma / WhatsApp kuyruğu (≈1 dk)
 ```
 İlk iki komut kurulum aşamasıdır (paketler ve emülatörün Java dosyası internetten indirilir). Test çalışırken emülatörü kendisi 127.0.0.1
 üzerinde, geçici `firebase.json` ve basit test kurallarıyla başlatır; emülatör sürecine boş bir ana klasör verilir (gerçek oturum / kimlik

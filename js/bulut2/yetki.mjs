@@ -1,7 +1,7 @@
 // IQ Basics — BULUT 2 · YETKİ (saf mantık): firestore.v2.rules'un işlem yazma kurallarının JavaScript karşılığı.
 // Güvenilir sunucu katmanı (functions/ → islemUygula) istemcinin işlemini UYGULAMADAN önce bununla denetler; kurallar ile bu dosya AYNI
 // kararı vermeli (test/emulator/40g her ikisini de aynı ihlallerle sınar). Bir kural değişirse burası da değişmeli.
-import { anahtarCoz, domenBul, rolYazar, yoneticiRol, satisAyna } from './cekirdek.mjs';
+import { anahtarCoz, domenBul, rolYazar, yoneticiRol, satisAyna, ayarYazar } from './cekirdek.mjs';
 
 const TURLER = ['genel', 'tahsilat', 'tahsilatCek', 'satis', 'satisDuzelt', 'satisIptal', 'satisGeriAl', 'siparis', 'seriDonusum', 'kirikAktar', 'iade', 'iadeIptal', 'transfer', 'stok', 'uretim', 'cekTahsil', 'posTahsil', 'cekOdeme', 'cekCiro', 'cekKarsiliksiz', 'alim', 'kumasAlim',
   'hesapAc', 'virman', 'gunSonu', 'gider', 'gelir', 'ortakHarcama', 'fasonOdeme', 'fasonIade'];
@@ -60,6 +60,6 @@ export function islemYetkisi(op, k, bilgi = {}) {
     let yeni = null; try { yeni = x.j == null ? null : JSON.parse(x.j); } catch (e) { yeni = null; }
     const a = satisAyna(eski), b = yeni ? satisAyna(yeni) : null;
     if (!b || a.tutar !== b.tutar || a.kalem !== b.kalem) h.push('satış tutarı / kalemleri yalnız yönetici değiştirir (düzeltme talebi): satislar/' + x.id); }
-  for (const x of op.skalerler || []) if (!(x.ad === 'rolAyar' ? yon : rolYazar(k.rol, 'ayar'))) h.push('ayar yazma yetkisi yok: ' + x.ad);
+  for (const x of op.skalerler || []) if (!ayarYazar(k.rol, x.ad)) h.push('ayar yazma yetkisi yok: ' + x.ad);   /* v233: yönetimsel ayarlar yalnız yönetici */
   return h;
 }

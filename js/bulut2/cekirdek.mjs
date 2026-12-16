@@ -289,6 +289,11 @@ export function domenBul(L) { for (const [d, l] of Object.entries(DOMEN_TABLO)) 
 const OKU = { magaza: ['stok', 'cari', 'satis', 'ayar', 'yonetim'], depocu: ['stok', 'ayar', 'yonetim'], fasontakip: ['stok', 'uretim', 'ayar', 'yonetim'] };
 const YAZ = { magaza: ['stok', 'cari', 'satis', 'ayar'], depocu: ['stok'], fasontakip: ['uretim', 'ayar'] };
 export const yoneticiRol = (rol) => rol === 'admin' || rol === 'ortak';
+// v233: yönetimsel ayarlar yalnız yönetici / ortak yazar (firestore.v2.rules yoneticiAyar ile AYNI liste). Personel cihazında bu ayarlarda yerel bir
+// değişiklik olsa bile buluta gönderilmez (işlem reddedilip satış gibi birlikte gönderilen değişiklikler geri alınmasın diye süzülür).
+export const YONETICI_AYAR = ['firma', 'firmaSlogan', 'firmaAdres', 'firmaTel', 'firmaWp', 'firmaTelegram', 'firmaLogo', 'firmaSite', 'satici',
+  'kademe', 'minSiparis', 'kampanya', 'lokasyonlar', 'waOtoMod'];
+export const ayarYazar = (rol, ad) => yoneticiRol(rol) || (ad !== 'rolAyar' && !YONETICI_AYAR.includes(ad) && rolYazar(rol, 'ayar'));
 export const rolOkur = (rol, d) => yoneticiRol(rol) || (OKU[rol] || []).includes(d);
 export const rolYazar = (rol, d) => yoneticiRol(rol) || (YAZ[rol] || []).includes(d);
 const OZET_DOMEN = { c: 'cari', h: 'kasa', u: 'stok', m: 'stok' };
@@ -299,7 +304,7 @@ export function rolIzinli(rol) {
   return (tur, ad) => {
     if (yoneticiRol(rol)) return true;
     if (tur === 'kayit') return rolYazar(rol, domenBul(ad)) || (rol === 'magaza' && (ad === 'hareketler' || ad === 'cekler')) || (rol === 'depocu' && ad === 'satislar');   /* v230: depocu toplama emrini (satış) günceller */
-    if (tur === 'skaler') return ad !== 'rolAyar' && rolYazar(rol, 'ayar');
+    if (tur === 'skaler') return ayarYazar(rol, ad);
     /* fason takipçi: üretim işleminde hammadde düşümü ve (stoklamada) yeni mamul kaydı — kurallar işlem türünü 'uretim' ile sınırlar */
     if (tur === 'kayit' && rol === 'fasontakip' && (ad === 'hammadde' || ad === 'urunler')) return true;
     if (tur === 'ozet') { const t = String(ad)[0]; return (t === 'c' && (rol === 'magaza' || rol === 'fasontakip')) || (t === 'h' && rol === 'magaza') || (t === 'u' && (rol === 'magaza' || rol === 'depocu' || rol === 'fasontakip')) || (t === 'm' && (rol === 'depocu' || rol === 'fasontakip')); }

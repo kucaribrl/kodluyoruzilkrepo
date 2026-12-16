@@ -1331,7 +1331,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_ORTAMLAR[ORTAM==='canli'?'canli':'staging'];   /* v193: ortama göre (bkz. dosya başı ORTAM) */
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-233'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-234'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* v193: ortam denetimi — staging canlıya bağlanamaz */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1493,7 +1493,7 @@ async function bulutSiparisleriCek(){if(!bulutBaslat())return toast('☁️ Bulu
 /* ---- Faz 2: Gerçek kullanıcı girişi (Firebase Auth) ---- */
 /* kullanicilar/{uid}: {rol:'admin'|'musteri'|'calisan'|'fason', ad, tel, mail, onay:bool, cariId} */
 let bulutKul=null; // giriş yapan portal kullanıcısının profili
-const ROL_AD={admin:'Yönetici',ortak:'Ortak',magaza:'Mağaza',depocu:'Depocu',musteri:'Müşteri',calisan:'Çalışan',fason:'Fason',fasontakip:'Fason Takipçi'};
+const ROL_AD={ajan:'Program (yazıcı / WhatsApp)',admin:'Yönetici',ortak:'Ortak',magaza:'Mağaza',depocu:'Depocu',musteri:'Müşteri',calisan:'Çalışan',fason:'Fason',fasontakip:'Fason Takipçi'};
 // Portal kullanıcı: kendi hesabını oluşturur (onaysız — admin onaylayana kadar giremez)
 // Giriş kimliği: '@' varsa e-posta; yoksa telefon → sentetik e-posta (Firebase e-posta ister ama kullanıcı telefonla girer)
 /* v215: telefon TEK biçime çevrilir (son 10 hane, başına 0): "0532…", "+90 532…", "532…" aynı hesaba gider. */
@@ -1587,8 +1587,8 @@ async function bulutKullaniciYonet(){
   const list=await bulutTumKullanicilar();
   const bekle=list.filter(u=>!u.onay), aktif=list.filter(u=>u.onay);
   const cOpts=(sel)=>`<option value="0">— cari bağlama —</option>`+db.cariler.filter(c=>c.tip==='musteri'||c.tip==='fason').map(c=>`<option value="${c.id}" ${sel==c.id?'selected':''}>${esc(c.ad)} (${c.tip})</option>`).join('');
-  const rOpts=(sel)=>['musteri','calisan','fason','depocu','magaza','fasontakip','ortak'].map(r=>`<option value="${r}" ${sel===r?'selected':''}>${ROL_AD[r]||r}${['depocu','magaza','ortak','fasontakip'].includes(r)?' (personel · canlı veri)':''}</option>`).join('');
-  let h=`<div class="sec" style="margin-top:0">⏳ Onay Bekleyen (${bekle.length})</div>`;
+  const rOpts=(sel)=>['musteri','calisan','fason','depocu','magaza','fasontakip','ortak','ajan'].map(r=>`<option value="${r}" ${sel===r?'selected':''}>${ROL_AD[r]||r}${['depocu','magaza','ortak','fasontakip'].includes(r)?' (personel · canlı veri)':''}</option>`).join('');
+  let h=`<button class="btn ghost sm" style="margin:0 0 10px" onclick="programHesabiAc()">🖨️ Yazıcı / WhatsApp programı için hesap aç</button><div class="sec" style="margin-top:0">⏳ Onay Bekleyen (${bekle.length})</div>`;
   h+=bekle.length?bekle.map(u=>{const ic=u.istenenCari&&cari(u.istenenCari),tn=telNorm(u.tel),te=tn.length>=10?db.cariler.find(c=>c&&(c.tip==='musteri'||c.tip==='fason')&&!c.iptal&&telNorm(c.tel)===tn):null;return `<div class="card" style="padding:12px 13px;margin-bottom:9px"><div style="font-weight:800">${esc(u.ad||'(isimsiz)')} <span class="tag">${ROL_AD[u.rol]||u.rol}</span>${u.istenenRol&&u.istenenRol!==u.rol?` <span class="tag">İstenen: ${esc(ROL_AD[u.istenenRol]||u.istenenRol)}</span>`:''}</div><div class="mini">${esc(u.mail||'')}${u.tel?' · 📞 '+esc(u.tel):''}</div>
     ${te?`<div class="okbox" style="margin:7px 0 2px">📞 Telefonu kayıtlı cariyle aynı: <b>${esc(te.ad)}</b> — numara doğrulanmadı, emin değilseniz müşteriyi arayın</div>`:''}
     ${ic&&(!te||te.id!==ic.id)?`<div class="warnbox" style="margin:7px 0 2px">⚠️ Kayıt bağlantısında istenen cari: <b>${esc(ic.ad)}</b>${te?'':' — telefon bu cariyle eşleşmiyor'}; bağlantı elle değiştirilebilir, bağlamadan önce kontrol edin</div>`:''}
@@ -1605,6 +1605,25 @@ async function bulutKullaniciYonet(){
       <button class="btn danger sm" style="margin-top:8px" onclick="bulutKulSilUI('${u.uid}')">🗑️ Kalıcı Sil</button></details>`:''}</div>`}).join(''):'<div class="mini">Onaylı kullanıcı yok</div>';
   $('mB').innerHTML=h;
 }
+/* v233: yazıcı / WhatsApp programı için AYRI bulut hesabı (rol 'ajan'). Bu hesap YALNIZ yazdırma ve WhatsApp kuyruklarına erişir (firestore.v2.rules);
+   satış, cari, kasa, kâr göremez. Eskiden programlar yönetici hesabıyla giriyordu → yönetici şifresi dükkân bilgisayarında config.json'da düz metin duruyordu.
+   Hesap ikincil uygulama örneğiyle açılır (yöneticinin oturumu kapanmaz); kendi kaydını kurallar gereği "onaysız müşteri" olarak yazar, rolü ve onayı yönetici verir. */
+function _rastgele(n){const A='abcdefghjkmnpqrstuvwxyz23456789',b=new Uint8Array(n);crypto.getRandomValues(b);let r='';for(let i=0;i<n;i++)r+=A[b[i]%A.length];return r;}
+function programHesabiAc(){if(!bulutAdminMi())return toast('⛔ Program hesabını yalnız yönetici açar');if(!bulutBaslat())return toast('Bulut bağlı değil');
+  askConfirm('🖨️ Yazıcı / WhatsApp programı için ayrı bir bulut hesabı açılsın mı?\n\nBu hesap YALNIZ fiş ve WhatsApp kuyruğunu görür; satış, cari, kasa ve kâr bilgilerine erişemez.\nProgramın config.json dosyasına yönetici şifresi yerine bu hesabın bilgileri yazılır.',async()=>{
+    const mail='program-'+_rastgele(6)+'@iqbasics.app',pw=_rastgele(16),secName='iqb-sec';let sec,uid=null;
+    try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return toast('Bulut başlatılamadı: '+(e.code||e.message));}
+    try{const cred=await sec.auth().createUserWithEmailAndPassword(mail,pw);uid=cred.user.uid;
+      await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',istenenRol:'ajan',ad:'Yazıcı / WhatsApp programı',tel:'',onay:false,cariId:0,istenenCari:0,girisMail:mail,olusturma:Date.now()});
+    }catch(e){try{await sec.auth().signOut()}catch(_){}return toast('Hesap açılamadı: '+(e.code||e.message));}
+    try{await sec.auth().signOut()}catch(_){}
+    try{await _fb.collection('kullanicilar').doc(uid).update({rol:'ajan',onay:true});}
+    catch(e){toast('Hesap açıldı ama rol verilemedi ('+(e.code||e.message)+') — Bulut Kullanıcıları\'nda rolü "Program" yapıp onaylayın',6000);}
+    open_('🖨️ Program hesabı hazır',`<div class="mini" style="line-height:1.6">Bu bilgileri yazıcı ve WhatsApp programının <b>config.json</b> dosyasında <b>email</b> ve <b>sifre</b> satırlarına yazın, sonra programı yeniden başlatın. Yönetici şifresini o dosyadan silin.<br>Şifre bir daha gösterilmez — şimdi not alın.</div>
+      <label style="margin-top:10px">email</label><input readonly value="${esc(mail)}" onclick="this.select()">
+      <label>sifre</label><input readonly value="${esc(pw)}" onclick="this.select()">
+      <div class="mini" style="margin-top:8px">Hesabı kapatmak için Bulut Kullanıcıları'nda "🚫 Erişimi Kapat".</div>`);
+  },'Hesap Aç');}
 async function bulutKulOnayUI(uid){const rol=$('ku-rol-'+uid)?.value||'musteri';const cariId=+($('ku-cari-'+uid)?.value||0);
   if(await bulutKullaniciOnayla(uid,rol,cariId)){toast('✓ Onaylandı');bulutKullaniciYonet();}}
 function bulutKulSilUI(uid){askConfirm('⚠️ Bu kullanıcı KALICI olarak silinsin mi? Bu işlem geri ALINAMAZ. Sadece girişini engellemek istiyorsan "🚫 Erişimi Kapat" kullan (kayıt durur, sonra tekrar açabilirsin).\n\n(Firebase Auth hesabı ayrıca Authentication panelinden silinmeli.)',async()=>{if(await bulutKullaniciSil(uid)){toast('Silindi');bulutKullaniciYonet();}},'Evet, KALICI sil')}
@@ -1894,7 +1913,8 @@ function kurMakul(c,kur){if(!c)return true;if(!(kur>0)||!isFinite(kur))return fa
 function kurOtomatik(c){if(!c)return 1;if(!(db.kurTarih&&(Date.now()-db.kurTarih)<7*864e5))return null;const u=+db.kurUSD,e=+db.kurEUR;
   if(c.A==='TL')return c.B==='USD'?(u>0?u:null):(e>0?e:null);return (u>0&&e>0)?Math.round(e/u*1e6)/1e6:null;}
 /* geçmiş finansal kaydı (tahsilat / çek) iptal yetkisi: bulutta yönetici / ortak; yerel tek kullanıcıda personel kipi dışında */
-function _yonetimYetki(){return adminMi()||_finansYonetici();} /* v233: kur elle girişi + lokasyon düzenleme yalnız yönetici / ortak (bulutta mağaza / fason takipçi değiştirebiliyordu) */
+function _yonetimYetki(){return adminMi()||_finansYonetici();}
+function _ytUyar(){toast('⛔ Bu ayarı yalnız yönetici / ortak değiştirir');} /* v233: yönetimsel ayarlar (bulut kuralı yoneticiAyar ile aynı) */ /* v233: kur elle girişi + lokasyon düzenleme yalnız yönetici / ortak (bulutta mağaza / fason takipçi değiştirebiliyordu) */
 function _finansYonetici(){try{if(typeof bulutKul!=='undefined'&&bulutKul&&bulutKul.rol)return ['admin','ortak'].includes(bulutKul.rol);}catch(e){}return !db.personelMod;}
 function _kulAdi(){try{if(typeof bulutKul!=='undefined'&&bulutKul)return bulutKul.ad||bulutKul.email||'';}catch(e){}return db.rol||'';}
 function _bakiyeOzet(c){const p=['TL','USD','EUR'].filter(pb=>Math.abs(cariBak(c,pb))>=0.005);if(!p.length)return 'Kapalı';
@@ -6899,7 +6919,7 @@ function waOtoAyar(){
   open_('🤖 WhatsApp Otomasyonu',`
     <div class="mini" style="line-height:1.6">Fiş, sipariş, makbuz ve hatırlatma mesajları buluttaki <b>wa_kuyruk</b>'a yazılır; bilgisayarındaki <b>whatsapp-web.js</b> sistemi kuyruğu dinleyip mesajı kendisi gönderir. Sistemine eklenecek hazır örnek kod: repodaki <b>wa-agent/</b> klasörü.</div>
     <div class="card" style="margin-top:10px;padding:11px 13px">Durum: <b style="color:${acik?'var(--good)':'var(--sub)'}">${acik?'AÇIK ✓ — WA butonları önce otomatik gönderimi önerir':'kapalı — WA butonları telefonda WhatsApp açar'}</b></div>
-    <button class="btn ${acik?'danger':'g'}" style="margin-top:12px" onclick="db.waOtoMod='${acik?'kapali':'kuyruk'}';save();closeM();waOtoAyar()">${acik?'⏹ Otomasyonu Kapat':'▶️ Otomasyonu Aç'}</button>
+    <button class="btn ${acik?'danger':'g'}" style="margin-top:12px" onclick="if(!_yonetimYetki())return _ytUyar();db.waOtoMod='${acik?'kapali':'kuyruk'}';save();closeM();waOtoAyar()">${acik?'⏹ Otomasyonu Kapat':'▶️ Otomasyonu Aç'}</button>
     ${acik?`<button class="btn ghost" style="margin-top:8px" onclick="waTestMesaj()">🧪 Test mesajı kuyruğa ekle</button>
     <button class="btn ghost" style="margin-top:8px" onclick="waKuyrukDurum()">📋 Kuyruk durumu (son 8)</button>`:''}
     <div class="sec" style="margin-top:16px">📦 Sipariş Aşama Bildirimi</div>
@@ -9597,7 +9617,7 @@ function kademeDuzenle(){_kad=kademeler().map(k=>({...k}));if(!_kad.length)_kad=
   open_('⚙️ Toptan İndirim Kademeleri',`<div class="mini">Belirli adet/seri üstünde <b>otomatik iskonto</b>. Müşteri katalogda görür, sepette kendiliğinden uygulanır — çok almaya teşvik eder.</div><div id="kad-list" style="margin-top:12px"></div><button class="btn ghost sm" onclick="kademeSatirEkle()">+ kademe ekle</button><button class="btn" style="margin-top:12px" onclick="kademeKaydet()">Kaydet</button>`);cizKademe()}
 function cizKademe(){const el=$('kad-list');if(!el)return;el.innerHTML=(_kad.length?_kad.map((k,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="number" value="${k.min}" oninput="_kad[${i}].min=+this.value" placeholder="adet" style="margin:0"><span class="mini" style="flex:0 0 auto">+ üstüne</span><input type="number" value="${k.ind}" oninput="_kad[${i}].ind=+this.value" placeholder="%" style="margin:0;max-width:72px"><span class="mini">%</span><button class="btn ghost sm" style="width:auto;margin:0;padding:7px 10px" onclick="_kad.splice(${i},1);cizKademe()">✕</button></div>`).join(''):'<div class="mini">Kademe yok</div>')}
 function kademeSatirEkle(){_kad.push({min:0,ind:0});cizKademe()}
-function minSiparisDuzenle(){open_('📦 Minimum Sipariş',`<div class="mini">Toplam kaç <b>seri</b> altında sipariş alınmasın? Müşteri sepette uyarı görür, altındaysa gönderemez. 0 = sınır yok.</div><label>Minimum seri</label><input id="min-sip" type="number" inputmode="numeric" value="${+db.minSiparis||0}" placeholder="ör. 10"><button class="btn" style="margin-top:12px" onclick="db.minSiparis=Math.max(0,+document.getElementById('min-sip').value||0);save();closeM();rPortal();toast('Minimum sipariş güncellendi ✓')">Kaydet</button>`)}
+function minSiparisDuzenle(){open_('📦 Minimum Sipariş',`<div class="mini">Toplam kaç <b>seri</b> altında sipariş alınmasın? Müşteri sepette uyarı görür, altındaysa gönderemez. 0 = sınır yok.</div><label>Minimum seri</label><input id="min-sip" type="number" inputmode="numeric" value="${+db.minSiparis||0}" placeholder="ör. 10"><button class="btn" style="margin-top:12px" onclick="if(!_yonetimYetki())return _ytUyar();db.minSiparis=Math.max(0,+document.getElementById('min-sip').value||0);save();closeM();rPortal();toast('Minimum sipariş güncellendi ✓')">Kaydet</button>`)}
 function kampanyaDuzenle(){const k=db.kampanya||{};const bit=k.bitis?new Date(k.bitis-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16):'';
   const urunOpts=db.urunler.filter(u=>!u.pasif).map(u=>`<option value="${u.id}" ${k.urunId===u.id?'selected':''}>${esc(u.ad)}</option>`).join('');
   open_('📣 Kampanya / Vitrin',`<div class="mini">Katalog başında görünen büyük kampanya afişi. Ürün seçersen "haftanın ürünü" gibi tıklanabilir olur; bitiş verirsen canlı geri sayım gösterir.</div>
@@ -9606,12 +9626,12 @@ function kampanyaDuzenle(){const k=db.kampanya||{};const bit=k.bitis?new Date(k.
     <label>Öne çıkan ürün (opsiyonel)</label><select id="kmp-urun" style="width:100%"><option value="">— yok —</option>${urunOpts}</select>
     <label>Bitiş (opsiyonel · geri sayım)</label><input id="kmp-bitis" type="datetime-local" value="${bit}">
     <button class="btn g" style="margin-top:13px" onclick="kampanyaKaydet()">Yayınla</button>
-    ${k.baslik?`<button class="btn danger" style="margin-top:8px" onclick="db.kampanya=null;save();closeM();rPortal();toast('Kampanya kaldırıldı')">Kampanyayı Kaldır</button>`:''}`)}
-function kampanyaKaydet(){const bas=($('kmp-bas')?.value||'').trim();if(!bas)return toast('Başlık girin');
+    ${k.baslik?`<button class="btn danger" style="margin-top:8px" onclick="if(!_yonetimYetki())return _ytUyar();db.kampanya=null;save();closeM();rPortal();toast('Kampanya kaldırıldı')">Kampanyayı Kaldır</button>`:''}`)}
+function kampanyaKaydet(){if(!_yonetimYetki())return _ytUyar();const bas=($('kmp-bas')?.value||'').trim();if(!bas)return toast('Başlık girin');
   const uid=+($('kmp-urun')?.value||0)||0;const bt=$('kmp-bitis')?.value||'';
   db.kampanya={baslik:bas,metin:($('kmp-met')?.value||'').trim(),urunId:uid,bitis:bt?new Date(bt.includes('T')?bt:bt+'T23:59:59').getTime():0};
   save();closeM();rPortal();toast('📣 Kampanya yayınlandı ✓');}
-function kademeKaydet(){db.kademe=_kad.filter(k=>+k.min>0&&+k.ind>0).sort((a,b)=>a.min-b.min);save();closeM();rPortal();toast('İndirim kademeleri kaydedildi ✓')}
+function kademeKaydet(){if(!_yonetimYetki())return _ytUyar();db.kademe=_kad.filter(k=>+k.min>0&&+k.ind>0).sort((a,b)=>a.min-b.min);save();closeM();rPortal();toast('İndirim kademeleri kaydedildi ✓')}
 /* ---- KUPON KODLARI (Faz 3) ---- */
 function kuponYonet(){const list=db.kuponlar||[];
   open_('🎟️ Kupon Kodları',`<div class="mini">Müşteriye <b>kod</b> ver; sepette girince indirim uygulanır. Yüzde veya sabit tutar, min. sepet ve son kullanma tarihi koyabilirsin.</div>
@@ -9622,14 +9642,14 @@ function kuponYonet(){const list=db.kuponlar||[];
     <div class="g2"><div><label>Min. sepet (₺)</label><input id="ku-min" type="number" inputmode="numeric" placeholder="0"></div><div><label>Kullanım limiti</label><input id="ku-limit" type="number" inputmode="numeric" placeholder="sınırsız"></div></div>
     <label>Son kullanma (opsiyonel)</label><input id="ku-bitis" type="date">
     <button class="btn g" style="margin-top:12px" onclick="kuponEkle()">＋ Kupon Oluştur</button>`);}
-function kuponEkle(){const kod=($('ku-kod')?.value||'').trim().toUpperCase();if(!kod)return toast('Kod girin');
+function kuponEkle(){if(!_yonetimYetki())return _ytUyar();const kod=($('ku-kod')?.value||'').trim().toUpperCase();if(!kod)return toast('Kod girin');
   if((db.kuponlar||[]).some(k=>(k.kod||'').toUpperCase()===kod))return toast('Bu kod zaten var');
   const deger=+($('ku-deger')?.value)||0;if(deger<=0)return toast('Geçerli bir değer girin');
   const tip=$('ku-tip')?.value||'yuzde';if(tip==='yuzde'&&deger>=100)return toast('Yüzde 1–99 olmalı');
   const bd=$('ku-bitis')?.value||'';const bitis=bd?new Date(bd+'T23:59:59').getTime():0;
   db.kuponlar=db.kuponlar||[];db.kuponlar.push({kod,tip,deger,minTutar:+($('ku-min')?.value)||0,limit:+($('ku-limit')?.value)||0,bitis,aktif:true,kullanim:0,olustur:Date.now()});
   save();kuponYonet();toast('🎟️ Kupon oluşturuldu ✓');}
-function kuponSil(i){const k=(db.kuponlar||[])[i];if(!k)return;askConfirm('"'+k.kod+'" kuponu silinsin mi?',()=>{db.kuponlar.splice(i,1);save();kuponYonet();toast('Kupon silindi')},'Sil');}
+function kuponSil(i){if(!_yonetimYetki())return _ytUyar();const k=(db.kuponlar||[])[i];if(!k)return;askConfirm('"'+k.kod+'" kuponu silinsin mi?',()=>{db.kuponlar.splice(i,1);save();kuponYonet();toast('Kupon silindi')},'Sil');}
 function kuponPaylas(i){const k=(db.kuponlar||[])[i];if(!k)return;const indTxt=k.tip==='tutar'?TL(k.deger):'%'+k.deger;
   const url=location.href.split('#')[0]+'#siparis';
   const txt=`🎟️ *${db.firma||'IQ Basics'}* size özel kupon!\n\nKod: *${k.kod}* — ${indTxt} indirim${k.minTutar?` (min ${TL(k.minTutar)} sepet)`:''}${k.bitis?`\n⏳ Son: ${tstr(k.bitis)}`:''}\n\nKatalog: ${url}\nSepette kodu girin, indirim uygulansın.`;
@@ -11377,7 +11397,7 @@ function formFirma(){if(_kurtarma.durum!=='tamam')return _kUyar(); /* R2.2b.4 ku
   <label>Satıcı Adı (fişte görünür)</label><input id="f-sat" value="${esc(db.satici||'')}" placeholder="Örn. Ayşegül">
   <button class="btn" onclick="kaydetFirma()">Kaydet</button>`)}
 function firmaLogoSec(input){const f=input.files&&input.files[0];if(!f)return;resizeImg(f,d=>{db.firmaLogo=d;save();closeM();formFirma()},400,0.85)}
-function kaydetFirma(){db.firma=$('f-ad').value.trim()||db.firma;db.firmaSlogan=$('f-slo').value.trim();db.firmaAdres=$('f-adr').value.trim();db.firmaTel=$('f-tel').value.trim();db.firmaWp=$('f-wp').value.trim();db.firmaTelegram=($('f-tg')?.value||'').trim();db.firmaSite=($('f-site')?.value||'').trim();db.satici=$('f-sat').value.trim();save();closeM();render();toast('Firma bilgileri kaydedildi ✓')}
+function kaydetFirma(){if(!_yonetimYetki())return _ytUyar();db.firma=$('f-ad').value.trim()||db.firma;db.firmaSlogan=$('f-slo').value.trim();db.firmaAdres=$('f-adr').value.trim();db.firmaTel=$('f-tel').value.trim();db.firmaWp=$('f-wp').value.trim();db.firmaTelegram=($('f-tg')?.value||'').trim();db.firmaSite=($('f-site')?.value||'').trim();db.satici=$('f-sat').value.trim();save();closeM();render();toast('Firma bilgileri kaydedildi ✓')}
 function formKur(){open_('Günün Kuru',`<button class="btn g" style="margin-top:0" onclick="kurGuncelle()">🔄 Otomatik Güncel Kuru Al</button>${db.kurTarih?`<div class="mini" style="text-align:center;margin-top:8px">Son güncelleme: ${kurYas()}</div>`:''}<div class="mini" style="text-align:center;margin:10px 0 4px">— veya elle gir —</div><div class="g2"><div><label>USD ($)</label><input id="k-usd" type="number" step="0.01" value="${db.kurUSD}"></div><div><label>EUR (€)</label><input id="k-eur" type="number" step="0.01" value="${db.kurEUR}"></div></div><div class="infobox">Dolar-endeksli ürünlerin TL fiyatı bu kura göre hesaplanır.</div><button class="btn" onclick="kaydetKur()">Elle Kaydet</button>`)}
 /* v201: kurun PARA BİRİMİ BAŞINA doğrulanma damgası: db.kurDamgaUSD / db.kurDamgaEUR = {v, t} — "t anında v kuru alındı / elle girildi".
    Değer ve zaman TEK ayar alanında birlikte yazılır (ayrı ayrı güncellenemez). Gösterilen zaman yalnız şu anki kur damgadaki değere EŞİTSE t'dir;
