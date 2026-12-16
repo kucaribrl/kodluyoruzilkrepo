@@ -118,7 +118,7 @@ d = await durum(p2);
 T('K5a yerel adreste (bayrak yok) kilit YOK — öbür testler ve geliştirme etkilenmez', !d.gorunur && (await p2.evaluate(() => senkronZorunlu())) === false, d);
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), ih = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const no = x => (String(x || '').match(/(\d+)$/) || [])[1];
-T('K5b canlı adres kuralı: CANLI_ALANLAR + ORTAM canlı; sürüm = önbellek', /return ORTAM==='canli'&&CANLI_ALANLAR\.indexOf\(String\(location\.hostname\)\)>=0;/.test(ih)
+T('K5b canlı adres kuralı: CANLI_ALANLAR (v237: staging yok); sürüm = önbellek', /return CANLI_ALANLAR\.indexOf\(String\(location\.hostname\)\)>=0;/.test(ih)
   && no((ih.match(/const APP_SURUM = '([^']+)'/) || [])[1]) === no((sw.match(/const CACHE = '([^']+)'/) || [])[1]));
 T('Z sayfa hatası yok', HATA.length === 0, HATA);
 

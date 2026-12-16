@@ -3,7 +3,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 
 - Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız kullanıcı onayıyla.
 - Çalışma düzeni: kullanıcı görevleri sohbette doğrudan verir; değişiklik → ilgili testler → kısa sonuç (CLAUDE.md "Çalışma düzeni").
-- Staging işlemleri KAPALI (staging verisi ve kuralları v202 testi öncesindeki hâlinde; değiştirilmedi).
+- Deneme ortamı (staging) v237'de kalıcı olarak kaldırıldı (kod, betikler, belgeler). Firebase'deki staging projesi elle silinebilir.
 
 ## Test durumu
 - Tam takım: yalnız test 29 BİLİNÇLİ KIRMIZI (kesin imza; test 31 T40 doğrular). Başka FAIL = gerçek hata.
@@ -31,10 +31,10 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - Canlı proje Blaze (Google Cloud ücretsiz deneme, 07.12.2026): kredi 15.203 ₺, **7 Mart 2027'de biter** → öncesinde kullanıcı
   ödeme hesabında "Upgrade" yapmalı, yoksa Storage durur. Storage açıldı (`iq-basics.firebasestorage.app`, US-CENTRAL1),
   `storage.rules` (sahip e-postası + onaylı kullanıcı) kullanıcı tarafından yayınlandı; Firestore okuma izni (cross-service) verildi.
-- `enAzSurum` (staging'de 193) ve Console bayrakları (`sunucuZorunlu`, `muhasebeModeli`): kararı kullanıcıda; değiştirilmedi.
+- `enAzSurum` ve Console bayrakları (`sunucuZorunlu`, `muhasebeModeli`): kararı kullanıcıda; değiştirilmedi.
 - İşlevler: 08.12.2026 `mutabakat` v209 hâliyle güncellendi (eski yol denetimi yok); diğer 4 işlev 07.12.2026 hâlinde.
 
 ## Ortam notları
 - Emülatör testleri (CI dışı): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs` (araçlar depo dışında).
-- Staging betikleri `test/staging/` duruyor ama kullanılmıyor; hesaplar `staging/test-hesaplari.local.md` (git'e girmez). Parola / anahtar hiçbir belgeye yazılmaz.
+- Parola / anahtar hiçbir belgeye yazılmaz.
 - `node_modules/playwright` yoksa başlangıç betiği bildirir.

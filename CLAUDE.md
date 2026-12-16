@@ -15,7 +15,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Canlı Firestore verisine yazma / silme / toplu güncelleme / geri yükleme; `enAzSurum` değişikliği.
 - `firestore.v2.rules` / `storage.rules` / `functions` yayınlama: kullanıcı Console ya da Cloud Shell'den yapar. Değişikliği hazırla, hangi dosyanın
   hangi projeye yükleneceğini söyle (v209'dan beri tek Firestore kural dosyası `firestore.v2.rules`; eski `firestore.rules` silindi).
-- Staging işlemleri (staging verisi, staging kuralları, staging deploy): KAPALI.
+- Deneme ortamı (staging) v237'de kalıcı olarak kaldırıldı: uygulama yalnız canlı projeyi bilir (test 63 canlı proje korumasını denetler).
 
 ## Mimari (kısa)
 - Tek sayfa PWA: tüm kod `index.html` içinde (HTML+CSS+JS, framework/derleme yok).
@@ -67,7 +67,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Firestore kuralı değişirse emülatör testi (CI dışı, araçlar kuruluysa): `IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40p-gun-sonu-gecmis.mjs`.
 
 ## Yapma
-- `wa-agent/config.json`, `yazici-agent/config.json`, `wa-oturum/`, `staging/test-hesaplari.local.md` commit etme.
+- `wa-agent/config.json`, `yazici-agent/config.json`, `wa-oturum/` commit etme.
 - `.bat/.vbs/.ps1` dosyalarının CRLF satır sonunu bozma.
 - Parola / erişim anahtarını hiçbir belgeye yazma. Kullanıcının e-posta/telefon bilgisini dış servislere gönderme.
 

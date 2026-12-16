@@ -69,5 +69,5 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
 1. Console → proje → **Firestore Database** (Production, bölge ör. `eur3`) + **Authentication → Email/Password** + **Storage**.
 2. Kurallar: `firestore.v2.rules`, `storage.rules` (yukarıdaki gibi); dizinler: `firestore.v2.indexes.json`.
 3. İşlevler: `functions/` (Node 22, europe-west1) — `npm run hazirla` sonra `firebase deploy --only functions`.
-4. Proje bilgileri `index.html` başındaki `FB_ORTAMLAR.canli` içinde (gizli değildir; başka projede değiştir).
+4. Proje bilgileri `index.html` başındaki `FB_CANLI` / `CANLI_PROJE` / `CANLI_ALANLAR` içinde (gizli değildir; başka projede değiştir).
 5. Kurallardaki sahip e-postasıyla kayıt ol → otomatik yönetici.
