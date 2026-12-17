@@ -139,11 +139,12 @@ const out = await page.evaluate(async () => {
     const wa = fisText(sFis);
     ok('H16: WA fişinde 10$ kalem', wa.includes('10,00$') || wa.includes('$10'), wa.slice(0, 200));
 
-    // ===== H39: vade çipleri =====
+    // ===== H39: vade farkı seçimi kaldırıldı; eski satışın vade farkı düzenlemede korunur =====
     formSatis(); await sleep(150);
-    ok('H39: vade çipleri render', !!document.getElementById('sv-30'));
+    ok('H39: yeni satışta vade farkı seçimi yok', !document.getElementById('sv-30') && vadeFarkiYuzde() === 0);
+    ok('H39: KDV yalnız Yok / %10', !!document.getElementById('skdv-0') && !!document.getElementById('skdv-10') && !document.getElementById('skdv-20'));
     setVade(30);
-    ok('H39: vade %2.5 hesaplandı', vadeFarkiYuzde() === 2.5, vadeFarkiYuzde());
+    ok('H39: eski vade farkı (30 gün) %2.5 korunur', vadeFarkiYuzde() === 2.5, vadeFarkiYuzde());
     setVade(0); closeM();
 
     // ===== H10/H27: portal onay =====

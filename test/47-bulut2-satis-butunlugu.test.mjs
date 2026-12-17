@@ -222,7 +222,8 @@ async function ekrandanSatis(C, { mus, urun, adet, renkli = true, pb = 'TL', isk
   if (renkli) { await p.waitForSelector('#rq-0'); await p.fill('#rq-0', String(adet)); await p.click('#s-renkler button:has-text("Sepete")'); }
   else { await p.waitForSelector('#s-mik'); await p.fill('#s-mik', String(adet)); await p.click('#s-mikbox button:has-text("Sepete Ekle")'); }
   if (pb !== 'TL') await p.click('#pb-' + pb);
-  for (const [sel, v] of [['#s-isk', isk], ['#s-kdv', kdv], ['#s-tasima', tasima], ['#s-kesik', kesik]]) if (v != null) { await p.fill(sel, String(v)); await p.dispatchEvent(sel, 'input'); }
+  if (kdv != null) await p.click('#skdv-' + kdv); /* KDV yalnız "Yok" / %10 düğmesi */
+  for (const [sel, v] of [['#s-isk', isk], ['#s-tasima', tasima], ['#s-kesik', kesik]]) if (v != null) { await p.fill(sel, String(v)); await p.dispatchEvent(sel, 'input'); }
   for (let i = 0; i < odeme.length; i++) { if (i > 0) await p.click('button:has-text("+ Ödeme Satırı")');
     const satir = p.locator('#s-odeme-list .odrow').nth(i); await satir.locator('.odt').fill(String(odeme[i].tutar)); await satir.locator('.odt').dispatchEvent('input');
     if (odeme[i].pb) await satir.locator('.odpb').selectOption(odeme[i].pb); if (odeme[i].tur) await satir.locator('.odtur').selectOption(odeme[i].tur); }
@@ -240,7 +241,7 @@ async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'atta
   T('E1 ekrandan kısmi ödemeli satış (2 × 100, 50 nakit) sunucu denetiminden geçti: satır/toplam + etki kontrol edildi', e1.s && e1.s.tutar === 200 && d1 && d1.sonuc === 'tamam' && d1.kontrol.includes('K9 satış satırları ve toplamı') && d1.kontrol.includes('K9 satış etkisi = satış kaydı'), { e1: e1.toast, d1 });
   T('E1 bulut: cari A +150, kasa +50, Siyah L-ana 5 → 3; B cihazı aynı değerleri gördü', so('c|9001|bakiye') === 15000 && so('h|9101|bakiye') === 105000 && so(SK('L-ana')) === 3000 && await B.p.evaluate(() => db.cariler.find(c => c.id === 9001).bakiye === 150 && db.urunler[0].renkler[0].loklar['L-ana'] === 3));
   // E2 dövizli veresiye satış + iskonto + KDV + taşıma + kesik
-  const e2 = await ekrandanSatis(A, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Kumaş Top', adet: 4, renkli: false, pb: 'USD', isk: 10, kdv: 20, tasima: 5, kesik: 1 }); await sakin(A, B);
+  const e2 = await ekrandanSatis(A, { mus: 'Sentetik Müşteri B', urun: 'Sentetik Kumaş Top', adet: 4, renkli: false, pb: 'USD', isk: 10, kdv: 10, tasima: 5, kesik: 1 }); await sakin(A, B);
   /* v190: v190'da oluşan dövizli satış cariye KENDİ para biriminde yazılır (USD bakiye, çevrimsiz); kesik toplamı TL istatistik. Eskiden cari TL'ye (× kur) yazılıyordu. */
   const d2 = sonDenetim()[0]; const borc2 = e2.s.tutar - e2.s.odenen - e2.s.kesik;
   T(`E2 ekrandan dövizli (USD) veresiye satış + iskonto + KDV + taşıma + kesik (tutar ${e2.s && e2.s.tutar.toFixed(2)} $) → kabul; cari USD +${borc2.toFixed(2)} $ (TL bakiye değişmez)`, d2.sonuc === 'tamam' && e2.s.cariPB === 'USD' && Math.abs(so('c|9002|bakiyeUSD') - Math.round(borc2 * 100)) <= 1 && so('c|9002|bakiye') === 0 && so('c|9002|kesikToplam') === 4000, { d2, c: so('c|9002|bakiye'), u: so('c|9002|bakiyeUSD') });
