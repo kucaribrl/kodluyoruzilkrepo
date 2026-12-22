@@ -1,11 +1,12 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v240';
+const CACHE = 'iqbasics-v241';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
   './index.html',   /* v236: './' (aynı sayfanın ikinci kopyası) çıktı — çevrimdışı açılış './index.html' kopyasını kullanır */
   './qrcode.js',
   './manifest.webmanifest',
+  './musteri.webmanifest',
   './favicon-32.png',
   './icon-192.png',
   './icon-512.png',
@@ -91,4 +92,22 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => Response.error()))
   );
+});
+
+/* v241 — MÜŞTERİ BİLDİRİMİ: sunucunun (functions siparisBildir) gönderdiği sipariş bildirimi. Uygulama kapalıyken de gösterilir. */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = (e.data && e.data.json().data) || {}; } catch (x) { /* bozuk içerik: genel metin gösterilir */ }
+  e.waitUntil(self.registration.showNotification(d.baslik || 'Siparişinizde yenilik var', {
+    body: d.govde || '', tag: d.etiket || 'siparis', renotify: true, icon: './icon-192.png', badge: './favicon-32.png'
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
+    const c = l.find((x) => x.url.includes('#siparis')) || l[0];
+    if (!c) return self.clients.openWindow('./#siparis?hesap=1');
+    c.postMessage({ type: 'SIPARIS_BILDIRIM' });
+    return c.focus();
+  }));
 });

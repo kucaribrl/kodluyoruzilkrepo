@@ -44,6 +44,8 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Çok lokasyon: ürün stoğu `renk.loklar[lokId]` (ya da `u.loklar`) gerçek kaynak; `.stok` sadece aktif lokasyonun yansıması
   (`stokProjKaydet`/`stokProjYukle`). Aktif lokasyon cihaza özel (`iq_aktifLok`). Depo ≠ mağaza: çek/müşteri/tahsilat mağazaya yazılır
   (`magazaLokId`, `magazaListe`).
+- Müşteri takibi (v241): satışın aşaması + eksik ürünü `satisTakip` (index.html ↔ `js/bulut2/portal.mjs`, test 53 / 96 aynı tutar) → `musteri_veri`; telefon bildirimini
+  `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir.
 - Gün sonu (v202): bulutta `isletme/{iid}/gunSonuGuncel` + yalnız eklenebilir `gunSonuGecmis` (`js/gunsonu-gecmis.mjs`); `db.gunSonu` yalnız kopya.
 - Rol/izin: `ROLLER`, `rolYetki`, `canSee`, `adminMi`, `paraGoster`, `karGoster`. İstemci kontrolü tek başına güvenlik değildir; gerekirse kurallar da güncellenir.
 

@@ -64,6 +64,20 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
 - Mesajlar (sipariş aşaması, makbuz, ekstre, hatırlatma) uygulamada hazırlanır ve WhatsApp'ta açılır; **gönder'e siz basarsınız**.
   Otomatik gönderim (bilgisayardaki WhatsApp programı) v238'de kaldırıldı.
 
+### Müşteri bildirimi (v241)
+Müşteri portalda **Hesabım → 🔔 Bildirimleri aç** der; sipariş hazırlanınca, kargoya verilince, teslimde ve eksik ürün çıkınca telefonuna bildirim gider.
+iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı. İlk kurulum (bir kez, Google Cloud Shell; uygulama yayınından ÖNCE):
+```bash
+rm -rf ~/iq-yayin && git clone --depth 1 -b claude/practical-archimedes-8akhvw https://github.com/kucaribrl/kodluyoruzilkrepo.git ~/iq-yayin && cd ~/iq-yayin
+```
+```bash
+echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla)
+```
+```bash
+firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir
+```
+(Değişiklik `main`'e geçtikten sonra ilk komutta dal adı yerine `main` yazılır.)
+
 ### Uygulamayı telefona kurma
 - Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.
 
