@@ -1,9 +1,9 @@
-// v241 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
+// v243 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
 // A formda yalnız "Satışı Yolla" / "Siparişi Ayır"; ikisi de satıştır (stok düşer, borç yazılır) ve depocuya düşer.
 // B ayır: depocu yalnız "Mal Ayrıldı" der, sevk edemez; yönetici "Satışı Yolla" deyince depocuya sevk işi olur.
-// C yolla: depocu hazırlar → kargoda → teslim (telefonsuz müşteride de); tutar içeren WhatsApp mesajı açılmaz.
+// C yolla: depocu hazırlar → kargoda → teslim (telefonsuz müşteride de); müşteri mesajı depocuda tutarsız açılır, fiş önerilmez.
 // D eski teslim edilmiş satış düzenlenince durumu değişmez.
-// E telefonda WhatsApp yeni sekme açmadan (whatsapp://) açılır — dönüşte beyaz sayfa kalmaz; bilgisayarda wa.me.
+// E telefonda WhatsApp yeni sekme açmadan (whatsapp://) açılır — dönüşte beyaz sayfa kalmaz; açılmazsa tarayıcı sorulur; bilgisayarda wa.me.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';
@@ -42,7 +42,7 @@ const sat = async (sec) => { await ev((sec) => { formSatis(); sMusId = 9501; sep
   await ev(() => kaydetSatis()); await wait(200);
   return { form, s: await ev(() => { const s = db.satislar[db.satislar.length - 1]; return { id: s.id, is: s.depoIs, depo: s.depo, t: s.teslimDurum, stok: urun(9521).renkler[0].stok, bak: cari(9501).bakiye }; }) }; };
 const oku = id => ev(id => { const s = db.satislar.find(x => x.id === id); return { is: s.depoIs, depo: s.depo, t: s.teslimDurum, a: s.sipDurum }; }, id);
-await ev(() => { window.__wa = 0; window.waAc = () => { window.__wa++; }; });
+await ev(() => { window.__wa = []; window.waAc = (tel, m) => { window.__wa.push(m); }; });
 
 const y = await sat('');
 T('A1 formda yalnız iki seçenek; "depocu hazırlasın" kutusu ve "siparişe al" yok', JSON.stringify(y.form.sec) === '["td-yolla","td-ayir"]' && !/Siparişe al|toplama emri gönder/.test(y.form.metin), y.form.sec);
@@ -64,16 +64,21 @@ await ev(id => { satisYolla(id); db.rol = 'depocu'; go('panel'); }, a.s.id); awa
 T('B5 yollanınca depocunun ekranına "sevk edilecek" düşer', await ev(id => depoSevkBekleyen().some(s => s.id === id) && /sevk edilecek/.test($('app').textContent), a.s.id));
 
 await ev(id => { depoEmri(id); depoTik(id, '0_0'); depoHazirla(id); }, y.s.id); await wait(150);
-await ev(() => { window.__wa = 0; });
+await ev(() => { window.__wa = []; });
 await ev(id => { depoEmri(id); [...document.querySelectorAll('#mB button')].find(b => /Kargoda/.test(b.textContent)).click(); }, y.s.id); await evet(); await wait(400);
 { const o = await oku(y.s.id); T('C1 depocu hazırladı → kargoda (telefonsuz müşteri)', o.depo === 'hazir' && o.a === 'kargoda' && o.t === 'ayrildi', o); }
 await ev(() => [...document.querySelectorAll('#mB button')].find(b => /Teslim/.test(b.textContent)).click()); await evet(); await wait(400);
 { const o = await oku(y.s.id); T('C2 kargoda → teslim; sevk listesinden çıkar', o.a === 'teslim' && o.t === 'teslim' && await ev(id => !depoSevkBekleyen().some(s => s.id === id), y.s.id), o); }
-T('C3 depocuda tutarlı WhatsApp mesajı açılmaz', await ev(() => window.__wa) === 0);
+T('C3 telefonsuz müşteride mesaj açılmaz, fiş sorulmaz', await ev(() => window.__wa.length) === 0 && !(await covAcik()));
 T('C4 aşamalar stok ve borcu değiştirmez', await ev(() => urun(9521).renkler[0].stok === 6 && cari(9501).bakiye === 1000));
 
 T('C5 hazırlanan müşteri (portal) siparişi de depocunun sevk listesinde', await ev(() => { const s = { id: 77001, tip: 'satis', mid: 9501, mus: 'P', kaynak: 'portal', depo: 'hazir', teslimDurum: 'ayrildi', tarih: Date.now(), kalemler: [], odemeler: [], tutar: 0 }; db.satislar.push(s); const v = depoSevkBekleyen().includes(s); db.satislar.pop(); return v; }));
-await ev(() => { db.rol = 'patron'; });
+await ev(() => { cari(9501).tel = '05321112233'; window.__wa = []; const k = { tip: 'satis', mid: 9501, mus: 'Telefonlu', pb: 'TL', depo: 'hazir', depoIs: 'yolla', teslimDurum: 'ayrildi', sipDurum: 'kargoda', tarih: Date.now(), kalemler: [], odemeler: [], tutar: 7654, odenen: 0 };
+  db.satislar.push({ ...k, id: 77002 }, { ...k, id: 77003 }); depoEmri(77002); [...document.querySelectorAll('#mB button')].find(b => /Teslim/.test(b.textContent)).click(); }); await evet(); await wait(900);
+{ const m = await ev(() => window.__wa); T('C6 depocu aşama girince müşteri mesajı açılır ama tutar yazmaz, tutarlı fiş önerilmez', m.length === 1 && /teslim edildi/.test(m[0]) && !/7\.654|Toplam/.test(m[0]) && !(await covAcik()), m); }
+await ev(() => { window.__wa = []; db.rol = 'patron'; sipBildir(77003); });
+T('C7 yöneticinin mesajında tutar eskisi gibi yazar', await ev(() => window.__wa.length === 1 && /Toplam: .*7\.654/.test(window.__wa[0])), await ev(() => window.__wa));
+await ev(() => { db.satislar = db.satislar.filter(s => s.id < 77000); delete cari(9501).tel; });
 await ev(id => { formSatis(0, id); $('s-sevk').value = 'not'; kaydetSatis(); }, y.s.id); await wait(200);
 { const o = await oku(y.s.id); T('D1 teslim edilmiş satış düzenlenince durumu aynı', o.t === 'teslim' && o.is === 'yolla' && o.depo === 'hazir', o); }
 await ev(id => { const s = db.satislar.find(x => x.id === id); delete s.depoIs; s.depo = null; s.teslimDurum = 'ayrildi'; formSatis(0, id); kaydetSatis(); }, y.s.id); await wait(200);
@@ -83,10 +88,21 @@ const e = await ev(() => { const r = { adres: waUygAdres('905321112233', 'a & b'
 T('E1 bilgisayarda wa.me yeni sekmede', e.pc === false && e.g.length === 1 && /^https:\/\/wa\.me\/905321112233\?text=x$/.test(e.g[0][0]), e);
 T('E2 telefon adresi doğrudan uygulama (numaralı / numarasız)', e.adres === 'whatsapp://send?phone=905321112233&text=a%20%26%20b' && e.bos === 'whatsapp://send?text=x', e);
 const ctx = await br.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148', serviceWorkers: 'block' });
-const tp = await ctx.newPage(); await tp.route(/^https?:\/\/(?!localhost)/, r => r.abort());
-await tp.goto(`http://localhost:${srv.address().port}/`); await tp.waitForFunction(() => typeof db !== 'undefined' && window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam');
-await tp.evaluate(() => { window.__acik = 0; window.open = () => { window.__acik++; return {}; }; waLink('905321112233', 'x'); }); await tp.waitForTimeout(500);
-T('E3 telefonda yeni sekme açılmaz, uygulama ekranı yerinde kalır', ctx.pages().length === 1 && await tp.evaluate(() => _telefonMu() && window.__acik === 0 && document.getElementById('app').children.length > 0));
+/* her durum ayrı sayfada: mesaj gönderilir, `once` çalışır, 3,4 sn sonra onay penceresi okunur */
+const telefon = async (once) => { const tp = await ctx.newPage(); tp.on('pageerror', e => errs.push('TELEFON: ' + e.message)); await tp.route(/^https?:\/\/(?!localhost)/, r => r.abort());
+  await tp.goto(`http://localhost:${srv.address().port}/`); await tp.waitForFunction(() => typeof db !== 'undefined' && window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam');
+  await tp.evaluate(() => { window.__acik = []; window.open = u => { window.__acik.push(u); return {}; }; window.gizle = () => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }; waLink('905321112233', 'x'); });
+  const oku = () => tp.evaluate(() => ({ telefon: _telefonMu(), acik: window.__acik, ekran: document.getElementById('app').children.length > 0, soru: $('cov').classList.contains('show') ? $('cMsg').textContent : '' }));
+  if (once) await tp.evaluate(once); const ilk = await oku(); await tp.waitForTimeout(3400); return { tp, oku, ilk, son: await oku() }; };
+const [tA, tB, tC, tD] = await Promise.all([telefon(), telefon(() => gizle()), telefon(() => askConfirm('Başka soru', () => { })), telefon(() => { const g = Date.now; Date.now = () => g() + 60000; })]);
+T('E3 telefonda yeni sekme açılmaz, uygulama ekranı yerinde kalır', tA.ilk.telefon && tA.ilk.acik.length === 0 && tA.ilk.ekran && tA.ilk.soru === '', tA.ilk);
+T('E4 WhatsApp açılmazsa (kurulu değil) tarayıcıdan açmak sorulur', /WhatsApp açılmadı/.test(tA.son.soru) && tA.son.acik.length === 0, tA.son);
+await tA.tp.evaluate(() => document.getElementById('cYes').click());
+{ const o = await tA.oku(); T('E5 "Tarayıcıda Aç" wa.me adresini açar', o.acik.length === 1 && o.acik[0] === 'https://wa.me/905321112233?text=x' && !o.soru, o); }
+T('E6 WhatsApp açıldıysa (uygulama arka planda) soru çıkmaz', tB.son.soru === '' && tB.son.acik.length === 0, tB.son);
+T('E7 açık bir onay penceresinin üstüne yazılmaz', tC.son.soru === 'Başka soru', tC.son);
+T('E8 telefon uygulamayı uyuttuysa dönüşte geç kalan soru çıkmaz', tD.son.soru === '', tD.son);
+{ const x = await telefon(); await x.tp.evaluate(() => gizle()); const o = await x.oku(); T('E9 soru açıkken WhatsApp sonradan açılırsa soru kendiliğinden kapanır', /WhatsApp açılmadı/.test(x.son.soru) && o.soru === '', [x.son, o]); }
 T('Z sayfa hatası yok', errs.length === 0, errs);
 await br.close(); srv.close();
 console.log(`${ok} PASS, ${fail} FAIL`);

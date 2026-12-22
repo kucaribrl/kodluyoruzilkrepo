@@ -98,7 +98,7 @@ const Y = await yeniSatis(5);
 const ys = await ev(id => { const s = db.satislar.find(x => x.id === id), o = (db.musSiparis || []).slice(-1)[0];
   return { mik: s.kalemler[0].mik, eksikStok: !!s.eksikStok, teslim: s.teslimDurum, stok: urun(6201).renkler[0].stok, sp: o && { istenen: o.satirlar[0].istenen, teslim: o.satirlar[0].teslim, durum: o.durum, kaynak: o.kaynakSatisId } }; }, Y.s.id);
 T('YS1: stokta 2 varken 5 satış → onay penceresi eksik 3 adedin BEKLEYEN SİPARİŞE gideceğini söylüyor', /BEKLEYEN SİPARİŞE/.test(Y.msg) && /elde 2, istenen 5 → 3 bekler/.test(Y.msg), Y.msg);
-T('YS2: 2 adet normal SATIŞ (v241: depocuya gider, ön sipariş değil); 3 adet bekleyen sipariş; stok 0 — EKSİYE DÜŞMEDİ', ys.mik === 2 && !ys.eksikStok && ys.teslim === 'ayrildi' && ys.stok === 0 && ys.sp && ys.sp.istenen === 3 && ys.sp.durum === 'bekliyor' && ys.sp.kaynak === Y.s.id, ys);
+T('YS2: 2 adet normal SATIŞ (v243: depocuya gider, ön sipariş değil); 3 adet bekleyen sipariş; stok 0 — EKSİYE DÜŞMEDİ', ys.mik === 2 && !ys.eksikStok && ys.teslim === 'ayrildi' && ys.stok === 0 && ys.sp && ys.sp.istenen === 3 && ys.sp.durum === 'bekliyor' && ys.sp.kaynak === Y.s.id, ys);
 const Y2 = await yeniSatis(2);
 const ys2 = await ev(() => ({ n: db.satislar.length, stok: urun(6201).renkler[0].stok, sp: (db.musSiparis || []).length, son: db.musSiparis.slice(-1)[0].satirlar[0].istenen }));
 T('YS3: stok 0 iken 2 satış → yalnız sipariş ("hiç stok yok"), satış yazılmadı, stok 0', /Hiç stok yok/.test(Y2.msg) && ys2.stok === 0 && ys2.sp === 2 && ys2.son === 2, { msg: Y2.msg, ys2 });

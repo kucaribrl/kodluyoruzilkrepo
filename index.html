@@ -1295,7 +1295,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-241'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-243'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2299,13 +2299,16 @@ function rPanel(){
       bekleyen.push({ic:'🏷️',bg:ov?'var(--bad-s)':al?'var(--good-s)':'var(--warn-s)',t:(al?'Çek tahsilatı':'Çek ödemesi')+(ov?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+' gün'),s:c.cari+' · '+TL(c.tutar)+' · '+dstr(c.vade),act:()=>go('cek')})});
     if(para&&canSee('kasa')){const dgB=duzenliGiderBekleyen();if(dgB.length)bekleyen.push({ic:'💸',bg:'var(--warn-s)',t:dgB.length+' düzenli gider bekliyor',s:dgB.map(g=>g.ad).join(', ')+' · '+TL(dgB.reduce((a,g)=>a+(+g.tutar||0),0)),act:()=>go('kasa')});}
     if(para&&bSat)taksitBekleyen().filter(({t})=>gunFark(t.vade)<=3).forEach(({s,t,i})=>{const g=gunFark(t.vade);bekleyen.push({ic:'📆',bg:g<0?'var(--bad-s)':'var(--thr-s)',t:'Taksit · '+s.mus+(g<0?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+'g'),s:(i+1)+'. taksit · '+money(t.tutar,s.pb),act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}})});
-  if(db.rol==='magaza'||db.rol==='depocu'){ // teslim bekleyen (ayrılan) siparişler
-    ayrilan.filter(s=>db.rol!=='depocu'||!s.depoIs).forEach(s=>bekleyen.push({ic:'🔖',bg:'var(--warn-s)',t:s.mus+' · mal ayrıldı',s:'teslim bekliyor · '+s.kalemler.length+' kalem',act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}}));
+  /* v241: patron / ortak yeni satışını burada görür; bugünün satışları listenin başına alınır (depocuda sıra eskiden yeniye kalır) */
+  const yeniSat=s=>db.rol!=='depocu'&&new Date(s.tarih).toDateString()===new Date().toDateString();
+  if(db.rol==='magaza'||db.rol==='depocu'||(yon&&bSat)){ // teslim bekleyen (ayrılan) siparişler
+    /* toplama emri / sevk bekleyen satış aşağıda ayrı satırdır (ayrilan listesinde yok), yöneticide ön sipariş yukarıda toplu: aynı satış iki kez yazılmaz */
+    ayrilan.filter(s=>(!yon||!s.eksikStok)&&(db.rol!=='depocu'||!s.depoIs)).forEach(s=>bekleyen.push({yeni:yeniSat(s),ic:'🔖',bg:'var(--warn-s)',t:s.mus+' · mal ayrıldı',s:'teslim bekliyor · '+s.kalemler.length+' kalem',act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}}));
   }
   // TOPLAMA EMİRLERİ ve hazırlanmış, sevk edilecek satışlar
   if(db.rol==='depocu'||db.rol==='magaza'||yon){
-    depoBekleyen().forEach(s=>{const _k=onSipEksik(s).length>0;bekleyen.push({ic:_k?'⏳':'📦',bg:'var(--thr-s)',t:s.mus+' · toplama emri',s:(_k?'⏳ mal bekleniyor — stoğa girince toplanır · ':s.depoIs==='ayir'?'🔖 yalnız ayrılacak · ':'hazırlanacak · ')+'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)});});
-    depoSevkBekleyen().forEach(s=>bekleyen.push({ic:'🚚',bg:'var(--good-s)',t:s.mus+(s.sipDurum==='kargoda'?' · kargoda':' · sevk edilecek'),s:'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)}));
+    depoBekleyen().forEach(s=>{const _k=onSipEksik(s).length>0;bekleyen.push({yeni:yeniSat(s),ic:_k?'⏳':'📦',bg:'var(--thr-s)',t:s.mus+' · toplama emri',s:(_k?'⏳ mal bekleniyor — stoğa girince toplanır · ':s.depoIs==='ayir'?'🔖 yalnız ayrılacak · ':'hazırlanacak · ')+'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)});});
+    depoSevkBekleyen().forEach(s=>bekleyen.push({yeni:yeniSat(s),ic:'🚚',bg:'var(--good-s)',t:s.mus+(s.sipDurum==='kargoda'?' · kargoda':' · sevk edilecek'),s:'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)}));
   }
   if(db.rol==='fason'){
     db.isemirleri.filter(i=>i.durum==='devam').forEach(i=>{const gec=-gunFark(i.baslangic+i.gun*86400000);bekleyen.push({ic:gec>0?'⏱️':'🏭',bg:gec>0?'var(--bad-s)':'var(--thr-s)',t:'İş Emri #'+i.id+(gec>0?' gecikti':''),s:i.urun+(gec>0?' · '+gec+' gün geç':' · devam'),act:()=>uretimDetay(i.id)})});
@@ -2340,7 +2343,8 @@ function rPanel(){
   if(gorKur)html+=`<div class="kur">💵 $ ${db.kurUSD.toFixed(2)} <span style="color:var(--ln)">|</span> 💶 € ${db.kurEUR.toFixed(2)}${db.kurTarih?`<span style="font-size:10px;color:var(--sub);font-weight:600;margin-left:6px">${kurYas()}</span>`:''}<span class="up" onclick="kurGuncelle()">🔄 Güncelle</span></div>`;
   html+=modBox;
   if(bekleyen.length){
-    html+=`<div class="sec">Bekleyen İşler</div><div class="card">`+bekleyen.slice(0,5).map((b,i)=>`<div class="todo" onclick="bekAct(${i})"><div class="ic" style="background:${guvenliRenk(b.bg)}">${b.ic}</div><div class="m"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join('')+`</div>`;
+    bekleyen.sort((a,b)=>(b.yeni?1:0)-(a.yeni?1:0));
+    html+=`<div class="sec">Bekleyen İşler (${bekleyen.length})${bekleyen.length>5?` <a onclick="window._bekTum=!window._bekTum;rPanel()">${window._bekTum?'Kısalt':'Tümünü gör'}</a>`:''}</div><div class="card">`+(window._bekTum?bekleyen:bekleyen.slice(0,5)).map((b,i)=>`<div class="todo" onclick="bekAct(${i})"><div class="ic" style="background:${guvenliRenk(b.bg)}">${b.ic}</div><div class="m"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join('')+`</div>`;
     window._bek=bekleyen;
   }
   // 💰 PARA GRUBU — gizli modda bulanık (yanında biri varken)
@@ -3950,7 +3954,7 @@ list=list.filter(satisAyrilan);
 }
 let sepet=[], sPB='TL', sVade=0, sEdit=0, sDurum='yolla', sMusId=0, sUrunId=0, sCekFoto='', sOdemeler=[], sFoto='', sEkstra=[];
 function pbKur(pb){return pb==='USD'?db.kurUSD:pb==='EUR'?db.kurEUR:1}
-/* v241: satışta iki seçenek (s.depoIs) — 'yolla': depocu hazırlar, kargo / teslim aşamalarını girer · 'ayir': depocu yalnız malı ayırır, sevk etmez.
+/* v243: satışta iki seçenek (s.depoIs) — 'yolla': depocu hazırlar, kargo / teslim aşamalarını girer · 'ayir': depocu yalnız malı ayırır, sevk etmez.
    İkisi de satıştır (stok düşer, borç yazılır) ve depocuya toplama emri olur; '' = düzenlenen eski satışta seçim yok (durumu değişmez) */
 function setDurum(d){sDurum=d;['yolla','ayir'].forEach(k=>{const e=$('td-'+k);if(e)e.classList.toggle('on',d===k)});}
 function _satisDurumAlan(old){const eski=old&&(old.teslimDurum!=='ayrildi'||!sDurum||sDurum===_satisDurumSec(old));
@@ -6207,7 +6211,7 @@ function onSipUyari(s,list,fiil){
 }
 /* ---- Depo toplama/ayırma emri ---- */
 function depoBekleyen(){return db.satislar.filter(s=>s.depo==='bekliyor'&&!s.iptal).sort((a,b)=>a.tarih-b.tarih)}
-/* v241: hazırlandı, henüz teslim edilmedi ve "Satışı Yolla" seçili (ya da son 30 günün müşteri siparişi) → depocu kargo / teslim aşamasını girer */
+/* v243: hazırlandı, henüz teslim edilmedi ve "Satışı Yolla" seçili (ya da son 30 günün müşteri siparişi) → depocu kargo / teslim aşamasını girer */
 function depoSevkBekleyen(){return db.satislar.filter(s=>s.depo==='hazir'&&(s.depoIs==='yolla'||(!s.depoIs&&s.kaynak==='portal'&&s.tarih>Date.now()-30*86400000))&&s.teslimDurum==='ayrildi'&&!s.iptal).sort((a,b)=>a.tarih-b.tarih)}
 function _depoSevkYasak(s){return db.rol==='depocu'&&s.depoIs==='ayir';}
 function _depoSonraki(s){return SIP_ASAMA[Math.max(1,sipAsamaIx(s))+1]||null;} /* hazırlanan malda sıradaki aşama: kargoda → teslim */
@@ -6215,8 +6219,7 @@ function depoSevkIlerlet(id){const s=db.satislar.find(x=>x.id===id);if(!s||s.ipt
   if(s.depoIs==='ayir')return toast('🔖 Bu sipariş yalnız ayrılacak — sevk edilmez');const nx=_depoSonraki(s);if(!nx)return;
   askConfirm(nx.ic+' '+(s.mus||'')+' — "'+nx.t+'" olarak işaretlensin mi?',()=>{if(s.iptal||s.depoIs==='ayir'||_depoSonraki(s)!==nx)return;
     if(!s.sipDurum){s.sipDurum='hazirlaniyor';s.sipGecmis=[{k:'hazirlaniyor',t:Date.now()}];} /* takibi başlatılmamış (telefonsuz) müşteri */
-    const tel=(cari(s.mid)||{}).tel||s.tel,sessiz=!paraGoster()||!tel;
-    sipAsamaSet(id,nx.k,{bildirme:sessiz,fisYok:sessiz}); /* mesaj ve fiş tutar içerir: tutar görmeyen rolde açılmaz */
+    const telsiz=!((cari(s.mid)||{}).tel||s.tel);sipAsamaSet(id,nx.k,{bildirme:telsiz,fisYok:telsiz||!canSee('satis')}); /* telefonsuz müşteriye mesaj açılmaz; fiş tutar içerir → depocuya önerilmez */
     render();depoEmri(id);if(s.sipDurum===nx.k)toast(nx.ic+' '+nx.t+' ✓');},nx.t);}
 function _satisYollanir(s){return !s.iptal&&s.depoIs==='ayir'&&s.teslimDurum==='ayrildi'&&db.rol!=='depocu';}
 /* ayrılan sipariş sevke açılır (depocu dışındaki roller) */
@@ -6948,18 +6951,26 @@ function cekFotoGoster(cekId){const k=db.cekler.find(x=>x.id===cekId);if(!k||!k.
 function sonTahsilat(id){let t=0;(db.hareketler||[]).filter(h=>h.cariId===id&&h.tip==='tahsilat'&&h.tutar>0).forEach(h=>{if(h.tarih>t)t=h.tarih});db.satislar.filter(s=>s.mid===id&&s.odenen>0).forEach(s=>{if(s.tarih>t)t=s.tarih});return t}
 function gecikmeGun(id){const t=sonTahsilat(id);if(t)return Math.floor((Date.now()-t)/86400000);const ilk=db.satislar.filter(s=>s.mid===id).map(s=>s.tarih).sort((a,b)=>a-b)[0];return ilk?Math.floor((Date.now()-ilk)/86400000):0}
 function waTel(t){let ph=((t)||'').replace(/\D/g,'');if(!ph)return '';if(ph.startsWith('00'))ph=ph.slice(2);/* 0049… uluslararası önek */if(ph.length===10)ph='90'+ph;else if(ph[0]==='0')ph='9'+ph;return ph}
-/* v241: telefonda wa.me yeni sekmede açılınca (ana ekrandaki uygulamada) WhatsApp'a geçtikten sonra boş beyaz sayfa kalıyordu.
-   Telefonda WhatsApp doğrudan kendi adresiyle açılır: sayfa / sekme açılmaz, dönüşte uygulama kaldığı yerdedir. Bilgisayarda wa.me (WhatsApp Web) */
+/* v243: telefonda wa.me yeni pencerede açılınca (ana ekrandaki uygulamada) WhatsApp'tan dönüşte boş beyaz sayfa kalıyordu (WebKit 199029: yalnız
+   window.open ile). Telefonda WhatsApp doğrudan kendi adresiyle açılır: pencere açılmaz, dönüşte uygulama kaldığı yerdedir. Bilgisayarda wa.me (WhatsApp Web) */
 function _telefonMu(){const a=navigator.userAgent||'';return /Android|iPhone|iPad|iPod/i.test(a)||(/Macintosh/.test(a)&&(navigator.maxTouchPoints||0)>1);}
 function waUygAdres(ph,txt){return 'whatsapp://send?'+(ph?'phone='+ph+'&':'')+'text='+encodeURIComponent(txt);}
-function waLink(ph,txt){if(_telefonMu()){location.href=waUygAdres(ph,txt);return;}
-  const u='https://wa.me/'+(ph||'')+'?text='+encodeURIComponent(txt);
+function waLink(ph,txt){if(!_telefonMu())return _waSekme(ph,txt);location.href=waUygAdres(ph,txt);_waAcilmadiysa(()=>_waSekme(ph,txt));}
+function _waSekme(ph,txt){const u='https://wa.me/'+(ph||'')+'?text='+encodeURIComponent(txt);
   let w=null;try{w=window.open(u,'_blank')}catch(e){}
-  if(!w){ // popup engellendi → görünmez link tıklat (uygulamadan ÇIKMADAN WhatsApp açılır, beyaz ekran kalmaz)
+  if(!w){ // popup engellendi → görünmez link tıklat
     try{const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),400);}
     catch(e){location.href=u;}
   }
 }
+/* WhatsApp açılınca uygulama arka plana geçer (gizlenir). 3 sn sonra hâlâ öndeyse WhatsApp kurulu olmayabilir → tarayıcıdan açmak sorulur (açık bir onay
+   penceresi varsa sorulmaz). WhatsApp sonradan açılırsa soru kendiliğinden kapanır; uygulama arada uyutulduysa (geç çalışan zamanlayıcı) hiç sorulmaz */
+function _waAcilmadiysa(tarayici){const t0=Date.now();let soru=null;
+  const bitir=()=>{clearTimeout(t);document.removeEventListener('visibilitychange',gizlendi);};
+  const gizlendi=()=>{if(document.visibilityState!=='hidden')return;bitir();if(soru&&_cYes===soru){$('cov').classList.remove('show');_cYes=null;}};
+  const t=setTimeout(()=>{if(Date.now()-t0>5000||$('cov').classList.contains('show'))return bitir();
+    askConfirm('WhatsApp açılmadı. Bu cihazda kurulu olmayabilir — tarayıcıdan açılsın mı?',()=>{bitir();tarayici();},'Tarayıcıda Aç');soru=_cYes;},3000);
+  document.addEventListener('visibilitychange',gizlendi);}
 /* v238: otomatik WhatsApp gönderimi (buluttaki wa_kuyruk + bilgisayardaki whatsapp-web.js programı) KALDIRILDI — güvenilir değildi, numarayı
    engellenme riskine sokuyordu. Mesajlar uygulamada hazırlanır, WhatsApp'ta açılır (waAc), gönder'e kullanıcı basar. */
 function waOtoAyar(){
@@ -9576,7 +9587,7 @@ function sipIlerlet(sid){const s=db.satislar.find(x=>x.id===sid);if(!s)return;co
 function sipBildir(sid,oto,asamaKey){const s=db.satislar.find(x=>x.id===sid);if(!s)return;const m=cari(s.mid);const a=(asamaKey&&SIP_ASAMA.find(x=>x.k===asamaKey))||SIP_ASAMA[sipAsamaIx(s)];
   const durum={onaylandi:'onaylandı, hazırlığa alınıyor ✅',hazirlaniyor:'hazırlandı, kargoya hazırlanıyor 📦',kargoda:'kargoya verildi, yolda 🚚',teslim:'teslim edildi 🎉 teşekkürler'}[a.k]||a.t;
   const kal=(s.kalemler||[]).map(k=>'• '+k.urun+' ×'+k.mik).join('\n');
-  const txt=`Merhaba${m?' '+m.ad:''} 👋\n\n*${db.firma||'IQ Basics'}* siparişiniz *${durum}*\n\n🛍️ *Sipariş #${s.id}*\n${kal}\n\n💵 *Toplam: ${TL(s.tutar)}*`;
+  const txt=`Merhaba${m?' '+m.ad:''} 👋\n\n*${db.firma||'IQ Basics'}* siparişiniz *${durum}*\n\n🛍️ *Sipariş #${s.id}*\n${kal}${canSee('satis')?`\n\n💵 *Toplam: ${TL(s.tutar)}*`:''}`; /* satış ekranını görmeyen rolde (depocu) tutar yazmaz */
   const tel=((m&&m.tel)||s.tel||'');
   waAc(tel,txt);}
 // ---- Aşama takibi TÜM siparişlerde (portal + elle) ----
@@ -11577,7 +11588,7 @@ function senkronKilitDenetle(){let el=document.getElementById('senkron-kilit');c
     <div id="sk-btn" style="display:flex;flex-direction:column;gap:9px;margin-top:18px;width:100%;max-width:300px"></div></div>`);el=document.getElementById('senkron-kilit');}
   const girisli=bulutGirisli(),onaysiz=girisli&&bulutKul&&bulutKul.rol!=='admin'&&bulutKul.onay!==true;
   _skBasT=_b2Basliyor?(_skBasT||Date.now()):0;
-  /* v241: bağlanırken yazı / karartma YOK — uygulama görünür, saydam örtü yalnız işlemi engeller (dokununca kısa bilgi). 30 sn'de bağlanamazsa ya da giriş gerekiyorsa ekran açılır */
+  /* v243: bağlanırken yazı / karartma YOK — uygulama görünür, saydam örtü yalnız işlemi engeller (dokununca kısa bilgi). 30 sn'de bağlanamazsa ya da giriş gerekiyorsa ekran açılır */
   const baglaniyor=bulutVar()&&(_b2Basliyor?Date.now()-_skBasT<30000:Date.now()-_skT0<15000&&!onaysiz&&(girisli||!_authCozuldu));
   el.dataset.sessiz=baglaniyor?'1':'';el.style.background=baglaniyor?'transparent':'rgba(14,20,32,.96)';[...el.children].forEach(c=>c.style.visibility=baglaniyor?'hidden':'');
   if(baglaniyor){el.style.display='flex';return;}
