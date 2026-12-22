@@ -1,4 +1,4 @@
-// v241 — Depocu hareketinde WhatsApp AÇILMAZ; sipariş aşaması müşterinin portal belgesine (yönetici / ortak cihazından) kendiliğinden yazılır,
+// v243 — Depocu hareketinde WhatsApp AÇILMAZ; sipariş aşaması müşterinin portal belgesine (yönetici / ortak cihazından) kendiliğinden yazılır,
 // müşterinin uygulamasında ve yöneticide bildirim çıkar. Sahte Firestore, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
