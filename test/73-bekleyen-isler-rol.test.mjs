@@ -71,15 +71,35 @@ const sonuc = await page.evaluate(() => {
   return r;
 });
 const esit = (a, b) => JSON.stringify(a) === JSON.stringify([...b].sort());
-const HEPSI = ['portal', 'duzeltme', 'toplama', 'cek', 'isemri', 'hammadde', 'malsip', 'gider'];
-T('R1 patron tüm yönetim işlerini görür (portal, düzeltme, çek, gider, üretim, hammadde, toplama)', esit(sonuc.patron, HEPSI), sonuc.patron);
+const HEPSI = ['ayrilan', 'hazir', 'portal', 'duzeltme', 'toplama', 'cek', 'isemri', 'hammadde', 'malsip', 'gider'];
+T('R1 patron tüm yönetim işlerini görür (portal, düzeltme, çek, gider, üretim, hammadde, toplama, ayrılan)', esit(sonuc.patron, HEPSI), sonuc.patron);
 T('R2 ortak da aynı listeyi görür', esit(sonuc.ortak, HEPSI), sonuc.ortak);
 T('R3 mağaza: yalnız teslim bekleyen (ayrılan) ve toplama emri', esit(sonuc.magaza, ['ayrilan', 'hazir', 'toplama']), sonuc.magaza);
 T('R4 mağazaya "para görür" verilse bile portal / çek / gider / üretim / düzeltme GÖRMEZ', esit(sonuc.magazaPara, ['ayrilan', 'hazir', 'toplama']), sonuc.magazaPara);
-T('R5 depocu: yalnız toplama emri ve hazırlanmış teslim bekleyen (depoya gönderilmemiş satış görünmez, v241)', esit(sonuc.depocu, ['hazir', 'toplama']), sonuc.depocu);
+T('R5 depocu: yalnız toplama emri ve hazırlanmış teslim bekleyen (depoya gönderilmemiş satış görünmez, v242)', esit(sonuc.depocu, ['hazir', 'toplama']), sonuc.depocu);
 T('R6 depocuya "para görür" verilse bile yönetim işleri GÖRÜNMEZ', esit(sonuc.depocuPara, ['hazir', 'toplama']), sonuc.depocuPara);
 T('R7 fasoncu: yalnız iş emri (hammadde / mal siparişi / toplama yok)', esit(sonuc.fason, ['isemri']), sonuc.fason);
 T('R8 fason takipçi: üretim + hammadde + mal siparişi; satış / para işleri yok', esit(sonuc.fasontakip, ['isemri', 'hammadde', 'malsip']), sonuc.fasontakip);
+
+// v241 — yeni satış patronun listesinde görünür: başa gelir, iki kez yazılmaz, 5'ten fazlası "Tümünü gör" ile açılır
+const y = await page.evaluate(() => {
+  const yedek = { rol: db.rol, pm: db.personelMod }, now = Date.now(), ort = { tip: 'satis', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], teslimDurum: 'ayrildi' };
+  db.rol = 'patron'; db.personelMod = false; window._bekTum = false;
+  for (let i = 0; i < 7; i++) db.satislar.push({ ...ort, id: 98100 + i, mus: 'ESKI-' + i, tarih: now - 5 * 864e5 });
+  db.satislar.push({ ...ort, id: 98201, mus: 'YENI-AYRI', tarih: now }, { ...ort, id: 98202, mus: 'YENI-DEPO', tarih: now, depo: 'bekliyor' },
+    { ...ort, id: 98203, mus: 'YENI-TESLIM', tarih: now, teslimDurum: 'teslim' }, { ...ort, id: 98204, mus: 'YENI-IPTAL', tarih: now, iptal: true });
+  rPanel();
+  const say = () => document.querySelectorAll('#app .todo').length, metin = () => [...document.querySelectorAll('#app .todo')].map(x => x.textContent).join('|');
+  const r = { ilk: say(), ilkMetin: metin(), toplam: window._bek.length, depo: window._bek.filter(b => /YENI-DEPO/.test(b.t)).length };
+  const a = [...document.querySelectorAll('#app .sec a')].find(x => /Tümünü gör/.test(x.textContent)); if (a) a.click();
+  r.acik = say(); r.acikMetin = metin();
+  window._bekTum = false; db.rol = yedek.rol; db.personelMod = yedek.pm;
+  return r;
+});
+T('R9 bugünkü satışlar (ayrılan + toplama emri) ilk 5 satırda görünür', y.ilk === 5 && /YENI-AYRI/.test(y.ilkMetin) && /YENI-DEPO/.test(y.ilkMetin), y);
+T('R10 hem ayrılan hem toplama emri olan satış tek satır', y.depo === 1, y);
+T('R11 "Tümünü gör" bütün işleri açar', y.acik === y.toplam && y.toplam > 5 && /ESKI-6/.test(y.acikMetin), y);
+T('R12 teslim edilmiş ve iptal satış bekleyen işlere düşmez', !/YENI-TESLIM|YENI-IPTAL/.test(y.acikMetin), y);
 
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close();

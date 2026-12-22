@@ -1,4 +1,4 @@
-// v241 — Satış fişi görünürlüğü: depocu hiç görmez, mağaza elemanı yalnız bugünün fişlerini görür; patron hepsini görür.
+// v242 — Satış fişi görünürlüğü: depocu hiç görmez, mağaza elemanı yalnız bugünün fişlerini görür; patron hepsini görür.
 // Sentetik veri; Firebase yok. Sunucu rastgele portta, sw.js → 404.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
