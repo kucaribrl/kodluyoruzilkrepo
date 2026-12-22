@@ -66,17 +66,12 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
 
 ### Müşteri bildirimi (v241)
 Müşteri portalda **Hesabım → 🔔 Bildirimleri aç** der; sipariş hazırlanınca, kargoya verilince, teslimde ve eksik ürün çıkınca telefonuna bildirim gider.
-iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı. İlk kurulum (bir kez, Google Cloud Shell; uygulama yayınından ÖNCE):
+iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı. İlk kurulum (bir kez, uygulama yayınından ÖNCE; Google Cloud Shell: https://shell.cloud.google.com, `iq-basics` projesinin sahibi olan Google hesabıyla):
 ```bash
-rm -rf ~/iq-yayin && git clone --depth 1 -b claude/practical-archimedes-8akhvw https://github.com/kucaribrl/kodluyoruzilkrepo.git ~/iq-yayin && cd ~/iq-yayin
+cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 -b claude/practical-archimedes-8akhvw https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir
 ```
-```bash
-echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla)
-```
-```bash
-firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir
-```
-(Değişiklik `main`'e geçtikten sonra ilk komutta dal adı yerine `main` yazılır.)
+Bitince "Deploy complete!" yazar. Bir adım hata verirse sonrakiler çalışmaz; komut baştan yeniden çalıştırılabilir (her seferinde yeni klasör açar, hiçbir şey silmez).
+(Değişiklik `main`'e geçtikten sonra komutta dal adı yerine `main` yazılır.)
 
 ### Uygulamayı telefona kurma
 - Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.
