@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v240';
+const CACHE = 'iqbasics-v241';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -91,4 +91,10 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => Response.error()))
   );
+});
+
+/* v241: bildirime dokununca açık uygulama öne gelir, yoksa açılır */
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((L) => (L[0] ? L[0].focus() : self.clients.openWindow('./'))));
 });
