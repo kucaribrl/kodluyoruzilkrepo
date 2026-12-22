@@ -23,7 +23,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.v2.rules` / `storage.rules` (+ `functions/`).
 - `yazici-agent/` (Node.js, Windows): buluttaki `yazdirma` kuyruğunu dinler (program hesabıyla, rol `ajan`). `sessiz-yazici/`: sessiz baskı betiği.
   WhatsApp v238'den beri yalnız elle: mesaj uygulamada hazırlanır, WhatsApp'ta açılır (`waAc`); otomatik gönderim / `wa_kuyruk` / `wa-agent` yok.
-  v243: depocuda WhatsApp hiç açılmaz; sipariş aşaması müşterinin portal belgesine yönetici / ortak cihazından kendiliğinden yazılır (`sipMusteriYansit`), uygulamada bildirim çıkar (test 97).
+  v245: depocuda WhatsApp hiç açılmaz; sipariş aşaması müşterinin portal belgesine yönetici / ortak cihazından kendiliğinden yazılır (`sipMusteriYansit`), uygulamada bildirim çıkar (test 98).
 - Yayın: GitHub Pages, `main` dalından. Çalışma dalına push yalnız GitHub testlerini çalıştırır.
 
 ## Dal düzeni (09.12.2026'dan beri TEK DAL)

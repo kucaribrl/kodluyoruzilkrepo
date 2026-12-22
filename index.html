@@ -999,7 +999,7 @@ var _depoGorulen=null;
 function _depoEmirBildir(){if(db.rol!=='depocu')return;const L=depoBekleyen();
   if(_depoGorulen==null){_depoGorulen=new Set(L.map(s=>s.id));return;}const yeni=L.filter(s=>!_depoGorulen.has(s.id));L.forEach(s=>_depoGorulen.add(s.id));
   if(yeni.length)_yeniIsBildir('📦 '+(yeni.length>1?yeni.length+' yeni toplama emri':yeni[0].mus+' · yeni toplama emri')+' geldi','Hazırlanacak sipariş');}
-/* v243: depocu siparişi hazırlayınca yönetici / ortak cihazına bildirim (ilk yüklemede yalnız hatırlanır) */
+/* v245: depocu siparişi hazırlayınca yönetici / ortak cihazına bildirim (ilk yüklemede yalnız hatırlanır) */
 var _hazirGorulen=null;
 function _depoHazirBildir(){if(!['admin','ortak'].includes(canliRol()))return;const L=depoHazirGecmis().filter(s=>s.depoHazir&&s.depoHazir.rol==='depocu');
   if(_hazirGorulen==null){_hazirGorulen=new Set(L.map(s=>s.id));return;}const yeni=L.filter(s=>!_hazirGorulen.has(s.id));L.forEach(s=>_hazirGorulen.add(s.id));if(!yeni.length)return;
@@ -1312,7 +1312,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-243'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-245'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1704,7 +1704,7 @@ var _musVeriUnsub=null;
 function musVeriDinle(){if(_musVeriUnsub||!bulutBaslat()||!bulutKul||!bulutKul.uid)return;
   try{_musVeriUnsub=_fb.collection('musteri_veri').doc(bulutKul.uid).onSnapshot(d=>{bulutMusVeri=d.exists?d.data():null;try{_musDurumBildir(bulutMusVeri)}catch(e){}try{if(bulutMusteriMod&&portalView==='hesap')portalCiz()}catch(e){}},
     err=>{console.warn('musveri dinle',err&&err.code);_musVeriUnsub=null;});}catch(e){}}
-/* v243: siparişin aşaması ilerleyince MÜŞTERİNİN uygulamasında bildirim. Son görülen aşama cihazda saklanır → uygulama kapalıyken olan değişiklik açılışta bildirilir.
+/* v245: siparişin aşaması ilerleyince MÜŞTERİNİN uygulamasında bildirim. Son görülen aşama cihazda saklanır → uygulama kapalıyken olan değişiklik açılışta bildirilir.
    Aşama yalnız ileri giderken bildirilir; ilk açılışta ve eski biçimli belgede (kimliksiz satış) sessizce hatırlanır. */
 const MUS_DURUM={onaylandi:'Siparişiniz onaylandı',hazirlaniyor:'Siparişiniz hazırlandı',kargoda:'Siparişiniz kargoya verildi',teslim:'Siparişiniz teslim edildi'};
 function _musDurumBildir(v){if(!v||!bulutKul||!bulutKul.uid)return;const G=v.gecmis||[];if(G.length&&!G.some(s=>s.id))return;
@@ -2361,8 +2361,7 @@ function rPanel(){
     tiles=`<div class="tile b3"><div class="l">Müşteri</div><div class="v sm">${db.cariler.filter(c=>c.tip==='musteri').length}</div><div class="em">👥</div></div>
       <div class="tile b1" style="background:linear-gradient(135deg,#b5701a,#d59433)"><div class="l">Kritik Stok</div><div class="v sm">${kritik.length}</div><div class="em">⚠️</div></div>`;
   }else if(db.rol==='depocu'){
-    tiles=`<div class="tile b4"><div class="l">Ürün Çeşidi</div><div class="v sm">${db.urunler.length}</div><div class="em">📦</div></div>
-      <div class="tile b1" style="background:linear-gradient(135deg,#b5701a,#d59433)"><div class="l">Kritik Stok</div><div class="v sm">${kritik.length}</div><div class="em">⚠️</div></div>`;
+    tiles=`<div class="tile b4" style="grid-column:1/-1"><div class="l">Ürün Çeşidi</div><div class="v sm">${db.urunler.length}</div><div class="em">📦</div></div>`;
   }else if(db.rol==='fason'){
     const aktif=db.isemirleri.filter(i=>i.durum==='devam').length;
     const gecik=db.isemirleri.filter(i=>i.durum==='devam'&&gunFark(i.baslangic+i.gun*86400000)<0).length;
@@ -2430,7 +2429,7 @@ function rPanel(){
       }).join('')+(hg.length>8?`<div class="mini" style="text-align:center;padding:8px">+${hg.length-8} daha · Satış ekranında 📦 Depo sekmesi</div>`:'')+`</div>`;
     }
   }
-  html+=`<div class="sec">Kritik Stok</div><div class="card">`+(kritik.length?kritik.map(u=>`<div class="row" onclick="go('stok')"><div class="av o">📦</div><div class="mid"><div class="t">${esc(u.ad)}</div><div class="s">${esc(u.kod)}</div></div><div class="end"><div class="n ${u.stok<=0?'neg':'warnc'}">${u.stok}</div><div class="u">${u.birim}</div></div></div>`).join(''):emp('✅','Kritik stok yok'))+`</div>`;
+  if(db.rol!=='depocu')html+=`<div class="sec">Kritik Stok</div><div class="card">`+(kritik.length?kritik.map(u=>`<div class="row" onclick="go('stok')"><div class="av o">📦</div><div class="mid"><div class="t">${esc(u.ad)}</div><div class="s">${esc(u.kod)}</div></div><div class="end"><div class="n ${u.stok<=0?'neg':'warnc'}">${u.stok}</div><div class="u">${u.birim}</div></div></div>`).join(''):emp('✅','Kritik stok yok'))+`</div>`;
   $('app').innerHTML=html;
 }
 function bekAct(i){if(window._bek&&window._bek[i])window._bek[i].act()}
@@ -9615,7 +9614,7 @@ function sipAsamaSet(sid,key,opt){opt=opt||{};const s=db.satislar.find(x=>x.id==
   s.sipDurum=key;s.sipGecmis=s.sipGecmis||[];if(!s.sipGecmis.some(g=>g.k===key))s.sipGecmis.push({k:key,t:Date.now()});
   if(key==='teslim')s.teslimDurum='teslim';
   save();try{sipMusteriYansit()}catch(e){}
-  if(db.rol==='depocu')return; /* v243: depocuda WhatsApp / fiş sorusu açılmaz; durum müşterinin uygulamasına kendiliğinden gider (sipMusteriYansit) */
+  if(db.rol==='depocu')return; /* v245: depocuda WhatsApp / fiş sorusu açılmaz; durum müşterinin uygulamasına kendiliğinden gider (sipMusteriYansit) */
   if(db.otoSipBildir!==false&&!opt.bildirme)setTimeout(()=>{try{sipBildir(sid,true,key)}catch(e){}},250);
   if(key==='teslim'&&!opt.fisYok&&satisGorur(s))setTimeout(()=>{try{askConfirm('🎉 Teslim edildi.\nMüşteriye *teslim fişini* de WhatsApp\'tan gönderelim mi?',()=>{try{waFisPreview(sid)}catch(e){}},'Fişi Gönder')}catch(e){}},750);
 }
@@ -9908,7 +9907,7 @@ async function musVeriGuncelle(cariId){
     const belge=musVeriBelge(c);await Promise.all(uidler.map(u=>_fb.collection('musteri_veri').doc(u).set(belge)));return 'yazildi';
   }catch(e){console.warn('musVeriGuncelle',e&&e.code);}
 }
-/* v243: sipariş aşaması değişince (depocu / mağaza / bu cihaz) müşterinin portal belgesi KENDİLİĞİNDEN yenilenir. Belgeyi yalnız yönetici / ortak yazabilir (kurallar)
+/* v245: sipariş aşaması değişince (depocu / mağaza / bu cihaz) müşterinin portal belgesi KENDİLİĞİNDEN yenilenir. Belgeyi yalnız yönetici / ortak yazabilir (kurallar)
    → iş onların cihazında yapılır; cihaz kapalıysa açılınca yetişir. Gönderilen aşama cihazda saklanır; yazılamayan 10 dakika sonra yeniden denenir. */
 var _syT=null,_syCalis=false,_syHata={};
 function sipMusteriYansit(){if(!['admin','ortak'].includes(canliRol())||portalSunucuAcik())return;clearTimeout(_syT);_syT=setTimeout(_sipYansitCalis,3000);}
