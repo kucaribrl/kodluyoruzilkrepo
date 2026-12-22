@@ -101,6 +101,15 @@ T('R10 hem ayrılan hem toplama emri olan satış tek satır', y.depo === 1, y);
 T('R11 "Tümünü gör" bütün işleri açar', y.acik === y.toplam && y.toplam > 5 && /ESKI-6/.test(y.acikMetin), y);
 T('R12 teslim edilmiş ve iptal satış bekleyen işlere düşmez', !/YENI-TESLIM|YENI-IPTAL/.test(y.acikMetin), y);
 
+// v243 — kritik stok bilgisi depocunun ana ekranında yok, diğer rollerde duruyor
+const kr = await page.evaluate(() => {
+  const yedek = { rol: db.rol, pm: db.personelMod }, r = {};
+  for (const rol of ['patron', 'magaza', 'depocu']) { db.rol = rol; db.personelMod = rol !== 'patron'; rPanel(); r[rol] = /Kritik Stok/i.test(document.querySelector('#app').textContent); }
+  db.rol = yedek.rol; db.personelMod = yedek.pm;
+  return r;
+});
+T('R13 depocu ana ekranda kritik stok görmez; patron ve mağaza görür', !kr.depocu && kr.patron && kr.magaza, kr);
+
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close();
 console.log(`\nSONUÇ: ${ok} ok, ${fail} FAIL`);
