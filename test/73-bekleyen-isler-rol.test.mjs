@@ -31,7 +31,8 @@ const sonuc = await page.evaluate(() => {
   db.satislar.push(
     { id: 98011, tip: 'satis', mus: 'DUZELTME-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, duzeltmeTalep: [{ durum: 'bekliyor', t: now }] },
     { id: 98012, tip: 'satis', mus: 'AYRILAN-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, teslimDurum: 'ayrildi' },
-    { id: 98013, tip: 'satis', mus: 'TOPLAMA-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, depo: 'bekliyor' });
+    { id: 98013, tip: 'satis', mus: 'TOPLAMA-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, depo: 'bekliyor' },
+    { id: 98014, tip: 'satis', mus: 'HAZIR-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, teslimDurum: 'ayrildi', depo: 'hazir' });
   db.cekler.push({ id: 98021, tip: 'alinan', durum: 'portfoyde', vade: now + gun, cari: 'CEK-CARI', tutar: 1 });
   db.isemirleri.push({ id: 98031, durum: 'devam', baslangic: now - 10 * gun, gun: 1, urun: 'IE-URUN' });
   db.hammadde.push({ id: 98041, ad: 'HAM-AZ', kritik: 5, stok: 1, birim: 'm' });
@@ -42,6 +43,7 @@ const sonuc = await page.evaluate(() => {
     if (/portal siparişi/.test(t)) return 'portal';
     if (/düzeltme talebi/.test(t)) return 'duzeltme';
     if (/AYRILAN-MUS/.test(t) && /mal ayrıldı/.test(t)) return 'ayrilan';
+    if (/HAZIR-MUS/.test(t) && /mal ayrıldı/.test(t)) return 'hazir';
     if (/toplama emri/.test(t)) return 'toplama';
     if (/Çek (tahsilatı|ödemesi)/.test(t)) return 'cek';
     if (/İş Emri #98031/.test(t)) return 'isemri';
@@ -69,13 +71,13 @@ const sonuc = await page.evaluate(() => {
   return r;
 });
 const esit = (a, b) => JSON.stringify(a) === JSON.stringify([...b].sort());
-const HEPSI = ['ayrilan', 'portal', 'duzeltme', 'toplama', 'cek', 'isemri', 'hammadde', 'malsip', 'gider'];
+const HEPSI = ['ayrilan', 'hazir', 'portal', 'duzeltme', 'toplama', 'cek', 'isemri', 'hammadde', 'malsip', 'gider'];
 T('R1 patron tüm yönetim işlerini görür (portal, düzeltme, çek, gider, üretim, hammadde, toplama, ayrılan)', esit(sonuc.patron, HEPSI), sonuc.patron);
 T('R2 ortak da aynı listeyi görür', esit(sonuc.ortak, HEPSI), sonuc.ortak);
-T('R3 mağaza: yalnız teslim bekleyen (ayrılan) ve toplama emri', esit(sonuc.magaza, ['ayrilan', 'toplama']), sonuc.magaza);
-T('R4 mağazaya "para görür" verilse bile portal / çek / gider / üretim / düzeltme GÖRMEZ', esit(sonuc.magazaPara, ['ayrilan', 'toplama']), sonuc.magazaPara);
-T('R5 depocu: yalnız ayrılan ve toplama emri', esit(sonuc.depocu, ['ayrilan', 'toplama']), sonuc.depocu);
-T('R6 depocuya "para görür" verilse bile yönetim işleri GÖRÜNMEZ', esit(sonuc.depocuPara, ['ayrilan', 'toplama']), sonuc.depocuPara);
+T('R3 mağaza: yalnız teslim bekleyen (ayrılan) ve toplama emri', esit(sonuc.magaza, ['ayrilan', 'hazir', 'toplama']), sonuc.magaza);
+T('R4 mağazaya "para görür" verilse bile portal / çek / gider / üretim / düzeltme GÖRMEZ', esit(sonuc.magazaPara, ['ayrilan', 'hazir', 'toplama']), sonuc.magazaPara);
+T('R5 depocu: yalnız toplama emri ve hazırlanmış teslim bekleyen (depoya gönderilmemiş satış görünmez, v242)', esit(sonuc.depocu, ['hazir', 'toplama']), sonuc.depocu);
+T('R6 depocuya "para görür" verilse bile yönetim işleri GÖRÜNMEZ', esit(sonuc.depocuPara, ['hazir', 'toplama']), sonuc.depocuPara);
 T('R7 fasoncu: yalnız iş emri (hammadde / mal siparişi / toplama yok)', esit(sonuc.fason, ['isemri']), sonuc.fason);
 T('R8 fason takipçi: üretim + hammadde + mal siparişi; satış / para işleri yok', esit(sonuc.fasontakip, ['isemri', 'hammadde', 'malsip']), sonuc.fasontakip);
 
