@@ -1,4 +1,4 @@
-// v243 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
+// v244 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
 // A formda yalnız "Satışı Yolla" / "Siparişi Ayır"; ikisi de satıştır (stok düşer, borç yazılır) ve depocuya düşer.
 // B ayır: depocu yalnız "Mal Ayrıldı" der, sevk edemez; yönetici "Satışı Yolla" deyince depocuya sevk işi olur.
 // C yolla: depocu hazırlar → kargoda → teslim (telefonsuz müşteride de); depocuda WhatsApp açılmaz, fiş önerilmez.

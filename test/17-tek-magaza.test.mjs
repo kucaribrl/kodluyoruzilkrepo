@@ -33,7 +33,7 @@ await ev(() => {
   try { localStorage.removeItem('iq_lokHepsi'); } catch (e) {}
   save(); go('panel');
 });
-// 1) v243: açılışta yer sorusu yok; yer üstteki düğmeden (lokSec) seçilir
+// 1) v244: açılışta yer sorusu yok; yer üstteki düğmeden (lokSec) seçilir
 await wait(1200);
 T('TM1: açılışta yer sorusu çıkmaz', await ev(() => !$('ov').classList.contains('show') && typeof window.lokAcilisSor === 'undefined'));
 await ev(() => { lokSec(); [...document.querySelectorAll('#mB button')].find(b => /Merter/.test(b.textContent)).click(); }); await wait(200);
