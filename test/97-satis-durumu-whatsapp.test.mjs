@@ -1,7 +1,7 @@
 // v243 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
 // A formda yalnız "Satışı Yolla" / "Siparişi Ayır"; ikisi de satıştır (stok düşer, borç yazılır) ve depocuya düşer.
 // B ayır: depocu yalnız "Mal Ayrıldı" der, sevk edemez; yönetici "Satışı Yolla" deyince depocuya sevk işi olur.
-// C yolla: depocu hazırlar → kargoda → teslim (telefonsuz müşteride de); müşteri mesajı depocuda tutarsız açılır, fiş önerilmez.
+// C yolla: depocu hazırlar → kargoda → teslim (telefonsuz müşteride de); depocuda WhatsApp açılmaz, fiş önerilmez.
 // D eski teslim edilmiş satış düzenlenince durumu değişmez.
 // E telefonda WhatsApp yeni sekme açmadan (whatsapp://) açılır — dönüşte beyaz sayfa kalmaz; açılmazsa tarayıcı sorulur; bilgisayarda wa.me.
 import { chromium } from 'playwright';
@@ -55,7 +55,7 @@ await ev(id => { depoEmri(id); depoTik(id, '0_0'); }, a.s.id);
 T('B1 ayırma emrinde düğme "Mal Ayrıldı"', /Mal Ayrıldı/.test(await ev(() => $('mB').textContent)));
 await ev(id => { depoHazirla(id); }, a.s.id); await wait(150);
 const b2 = await ev(id => { depoEmri(id); return $('mB').textContent; }, a.s.id);
-T('B2 ayrıldıktan sonra depocuda kargo / teslim / yolla düğmesi yok', /Mal ayrıldı/.test(b2) && !/Kargoda|Satışı Yolla/.test(b2), b2);
+T('B2 ayrıldıktan sonra depocuda kargo / teslim / yolla düğmesi yok', /Mal ayrıldı/.test(b2) && !/Kargoda|Satışı Yolla|Teslim Et/.test(b2), b2);
 await ev(id => { depoSevkIlerlet(id); satisDurum(id); satisYolla(id); db.satislar.find(x => x.id === id).sipDurum = 'onaylandi'; sipAsamaSet(id, 'kargoda'); }, a.s.id);
 { const o = await oku(a.s.id); T('B3 depocu ayrılan siparişi hiçbir yoldan sevk edemez', o.t === 'ayrildi' && o.is === 'ayir' && o.a === 'onaylandi', o); }
 await ev(id => { db.rol = 'patron'; satisFis(id); }, a.s.id);
@@ -65,6 +65,7 @@ T('B5 yollanınca depocunun ekranına "sevk edilecek" düşer', await ev(id => d
 
 await ev(id => { depoEmri(id); depoTik(id, '0_0'); depoHazirla(id); }, y.s.id); await wait(150);
 await ev(() => { window.__wa = []; });
+T('B6 yollanacak satışta depocu hem "Kargoda" hem "Teslim Et" görür', await ev(id => { depoEmri(id); const b = [...document.querySelectorAll('#mB button')].map(x => x.textContent); return b.some(x => /Kargoda/.test(x)) && b.some(x => /Teslim Et/.test(x)) && !b.some(x => /Satışı Yolla/.test(x)); }, y.s.id));
 await ev(id => { depoEmri(id); [...document.querySelectorAll('#mB button')].find(b => /Kargoda/.test(b.textContent)).click(); }, y.s.id); await evet(); await wait(400);
 { const o = await oku(y.s.id); T('C1 depocu hazırladı → kargoda (telefonsuz müşteri)', o.depo === 'hazir' && o.a === 'kargoda' && o.t === 'ayrildi', o); }
 await ev(() => [...document.querySelectorAll('#mB button')].find(b => /Teslim/.test(b.textContent)).click()); await evet(); await wait(400);
@@ -74,10 +75,11 @@ T('C4 aşamalar stok ve borcu değiştirmez', await ev(() => urun(9521).renkler[
 
 T('C5 hazırlanan müşteri (portal) siparişi de depocunun sevk listesinde', await ev(() => { const s = { id: 77001, tip: 'satis', mid: 9501, mus: 'P', kaynak: 'portal', depo: 'hazir', teslimDurum: 'ayrildi', tarih: Date.now(), kalemler: [], odemeler: [], tutar: 0 }; db.satislar.push(s); const v = depoSevkBekleyen().includes(s); db.satislar.pop(); return v; }));
 await ev(() => { cari(9501).tel = '05321112233'; window.__wa = []; const k = { tip: 'satis', mid: 9501, mus: 'Telefonlu', pb: 'TL', depo: 'hazir', depoIs: 'yolla', teslimDurum: 'ayrildi', sipDurum: 'kargoda', tarih: Date.now(), kalemler: [], odemeler: [], tutar: 7654, odenen: 0 };
-  db.satislar.push({ ...k, id: 77002 }, { ...k, id: 77003 }); depoEmri(77002); [...document.querySelectorAll('#mB button')].find(b => /Teslim/.test(b.textContent)).click(); }); await evet(); await wait(900);
-{ const m = await ev(() => window.__wa); T('C6 depocu aşama girince müşteri mesajı açılır ama tutar yazmaz, tutarlı fiş önerilmez', m.length === 1 && /teslim edildi/.test(m[0]) && !/7\.654|Toplam/.test(m[0]) && !(await covAcik()), m); }
-await ev(() => { window.__wa = []; db.rol = 'patron'; sipBildir(77003); });
-T('C7 yöneticinin mesajında tutar eskisi gibi yazar', await ev(() => window.__wa.length === 1 && /Toplam: .*7\.654/.test(window.__wa[0])), await ev(() => window.__wa));
+  db.satislar.push({ ...k, id: 77002 }, { ...k, id: 77003 }); });
+const asama = async (rol, id) => { await ev(([rol, id]) => { window.__wa = []; db.rol = rol; depoEmri(id); const b = [...document.querySelectorAll('#mB button')].filter(x => /Teslim/.test(x.textContent)); window.__dugme = b.length; b[0].click(); }, [rol, id]); await evet(); await wait(900);
+  const o = { dugme: await ev(() => window.__dugme), wa: await ev(() => window.__wa), fis: await covAcik(), t: await ev(id => db.satislar.find(x => x.id === id).teslimDurum, id) }; await ev(() => $('cNo').click()); return o; };
+{ const o = await asama('depocu', 77002); T('C6 depocu "Teslim" deyince telefonunda WhatsApp açılmaz, tutarlı fiş önerilmez; tek teslim düğmesi', o.t === 'teslim' && o.wa.length === 0 && !o.fis && o.dugme === 1, o); }
+{ const o = await asama('patron', 77003); T('C7 yönetici aynı adımı girince müşteri mesajı tutarıyla açılır, fiş sorulur', o.t === 'teslim' && o.wa.length === 1 && /teslim edildi/.test(o.wa[0]) && /Toplam: .*7\.654/.test(o.wa[0]) && o.fis, o); }
 await ev(() => { db.satislar = db.satislar.filter(s => s.id < 77000); delete cari(9501).tel; });
 await ev(id => { formSatis(0, id); $('s-sevk').value = 'not'; kaydetSatis(); }, y.s.id); await wait(200);
 { const o = await oku(y.s.id); T('D1 teslim edilmiş satış düzenlenince durumu aynı', o.t === 'teslim' && o.is === 'yolla' && o.depo === 'hazir', o); }
