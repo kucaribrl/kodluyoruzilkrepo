@@ -1306,7 +1306,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-240'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-241'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2310,12 +2310,15 @@ function rPanel(){
       bekleyen.push({ic:'🏷️',bg:ov?'var(--bad-s)':al?'var(--good-s)':'var(--warn-s)',t:(al?'Çek tahsilatı':'Çek ödemesi')+(ov?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+' gün'),s:c.cari+' · '+TL(c.tutar)+' · '+dstr(c.vade),act:()=>go('cek')})});
     if(para&&canSee('kasa')){const dgB=duzenliGiderBekleyen();if(dgB.length)bekleyen.push({ic:'💸',bg:'var(--warn-s)',t:dgB.length+' düzenli gider bekliyor',s:dgB.map(g=>g.ad).join(', ')+' · '+TL(dgB.reduce((a,g)=>a+(+g.tutar||0),0)),act:()=>go('kasa')});}
     if(para&&bSat)taksitBekleyen().filter(({t})=>gunFark(t.vade)<=3).forEach(({s,t,i})=>{const g=gunFark(t.vade);bekleyen.push({ic:'📆',bg:g<0?'var(--bad-s)':'var(--thr-s)',t:'Taksit · '+s.mus+(g<0?' · GECİKTİ '+Math.abs(g)+'g':g===0?' · BUGÜN':' · '+g+'g'),s:(i+1)+'. taksit · '+money(t.tutar,s.pb),act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}})});
-  if(db.rol==='magaza'||db.rol==='depocu'){ // teslim bekleyen (ayrılan) siparişler
-    ayrilan.forEach(s=>bekleyen.push({ic:'🔖',bg:'var(--warn-s)',t:s.mus+' · mal ayrıldı',s:'teslim bekliyor · '+s.kalemler.length+' kalem',act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}}));
+  /* v241: patron / ortak yeni satışını burada görür; bugünün satışları listenin başına alınır (depocuda sıra eskiden yeniye kalır) */
+  const yeniSat=s=>db.rol!=='depocu'&&new Date(s.tarih).toDateString()===new Date().toDateString();
+  if(db.rol==='magaza'||db.rol==='depocu'||(yon&&bSat)){ // teslim bekleyen (ayrılan) siparişler
+    /* yöneticide ön sipariş (yukarıda toplu) ve toplama emri (aşağıda) ayrı satır olarak var: aynı satış iki kez yazılmaz */
+    ayrilan.filter(s=>!yon||(!s.eksikStok&&s.depo!=='bekliyor')).forEach(s=>bekleyen.push({yeni:yeniSat(s),ic:'🔖',bg:'var(--warn-s)',t:s.mus+' · mal ayrıldı',s:'teslim bekliyor · '+s.kalemler.length+' kalem',act:()=>{go('satis');setTimeout(()=>satisFis(s.id),150)}}));
   }
   // TOPLAMA EMİRLERİ — depocu hazırlasın işaretli satışlar
   if(db.rol==='depocu'||db.rol==='magaza'||yon){
-    depoBekleyen().forEach(s=>{const _k=onSipEksik(s).length>0;bekleyen.push({ic:_k?'⏳':'📦',bg:'var(--thr-s)',t:s.mus+' · toplama emri',s:(_k?'⏳ mal bekleniyor — stoğa girince toplanır · ':'ayrılacak · ')+'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)});});
+    depoBekleyen().forEach(s=>{const _k=onSipEksik(s).length>0;bekleyen.push({yeni:yeniSat(s),ic:_k?'⏳':'📦',bg:'var(--thr-s)',t:s.mus+' · toplama emri',s:(_k?'⏳ mal bekleniyor — stoğa girince toplanır · ':'ayrılacak · ')+'İrsaliye #'+s.id+' · '+s.kalemler.length+' kalem',act:()=>depoEmri(s.id)});});
   }
   if(db.rol==='fason'){
     db.isemirleri.filter(i=>i.durum==='devam').forEach(i=>{const gec=-gunFark(i.baslangic+i.gun*86400000);bekleyen.push({ic:gec>0?'⏱️':'🏭',bg:gec>0?'var(--bad-s)':'var(--thr-s)',t:'İş Emri #'+i.id+(gec>0?' gecikti':''),s:i.urun+(gec>0?' · '+gec+' gün geç':' · devam'),act:()=>uretimDetay(i.id)})});
@@ -2350,7 +2353,8 @@ function rPanel(){
   if(gorKur)html+=`<div class="kur">💵 $ ${db.kurUSD.toFixed(2)} <span style="color:var(--ln)">|</span> 💶 € ${db.kurEUR.toFixed(2)}${db.kurTarih?`<span style="font-size:10px;color:var(--sub);font-weight:600;margin-left:6px">${kurYas()}</span>`:''}<span class="up" onclick="kurGuncelle()">🔄 Güncelle</span></div>`;
   html+=modBox;
   if(bekleyen.length){
-    html+=`<div class="sec">Bekleyen İşler</div><div class="card">`+bekleyen.slice(0,5).map((b,i)=>`<div class="todo" onclick="bekAct(${i})"><div class="ic" style="background:${guvenliRenk(b.bg)}">${b.ic}</div><div class="m"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join('')+`</div>`;
+    bekleyen.sort((a,b)=>(b.yeni?1:0)-(a.yeni?1:0));
+    html+=`<div class="sec">Bekleyen İşler (${bekleyen.length})${bekleyen.length>5?` <a onclick="window._bekTum=!window._bekTum;rPanel()">${window._bekTum?'Kısalt':'Tümünü gör'}</a>`:''}</div><div class="card">`+(window._bekTum?bekleyen:bekleyen.slice(0,5)).map((b,i)=>`<div class="todo" onclick="bekAct(${i})"><div class="ic" style="background:${guvenliRenk(b.bg)}">${b.ic}</div><div class="m"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.s)}</div></div><span style="color:var(--sub)">›</span></div>`).join('')+`</div>`;
     window._bek=bekleyen;
   }
   // 💰 PARA GRUBU — gizli modda bulanık (yanında biri varken)
