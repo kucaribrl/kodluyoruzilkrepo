@@ -98,7 +98,7 @@ const Y = await yeniSatis(5);
 const ys = await ev(id => { const s = db.satislar.find(x => x.id === id), o = (db.musSiparis || []).slice(-1)[0];
   return { mik: s.kalemler[0].mik, eksikStok: !!s.eksikStok, teslim: s.teslimDurum, stok: urun(6201).renkler[0].stok, sp: o && { istenen: o.satirlar[0].istenen, teslim: o.satirlar[0].teslim, durum: o.durum, kaynak: o.kaynakSatisId } }; }, Y.s.id);
 T('YS1: stokta 2 varken 5 satış → onay penceresi eksik 3 adedin BEKLEYEN SİPARİŞE gideceğini söylüyor', /BEKLEYEN SİPARİŞE/.test(Y.msg) && /elde 2, istenen 5 → 3 bekler/.test(Y.msg), Y.msg);
-T('YS2: 2 adet normal SATIŞ (teslim, ön sipariş değil); 3 adet bekleyen sipariş; stok 0 — EKSİYE DÜŞMEDİ', ys.mik === 2 && !ys.eksikStok && ys.teslim === 'teslim' && ys.stok === 0 && ys.sp && ys.sp.istenen === 3 && ys.sp.durum === 'bekliyor' && ys.sp.kaynak === Y.s.id, ys);
+T('YS2: 2 adet normal SATIŞ (v241: depocuya gider, ön sipariş değil); 3 adet bekleyen sipariş; stok 0 — EKSİYE DÜŞMEDİ', ys.mik === 2 && !ys.eksikStok && ys.teslim === 'ayrildi' && ys.stok === 0 && ys.sp && ys.sp.istenen === 3 && ys.sp.durum === 'bekliyor' && ys.sp.kaynak === Y.s.id, ys);
 const Y2 = await yeniSatis(2);
 const ys2 = await ev(() => ({ n: db.satislar.length, stok: urun(6201).renkler[0].stok, sp: (db.musSiparis || []).length, son: db.musSiparis.slice(-1)[0].satirlar[0].istenen }));
 T('YS3: stok 0 iken 2 satış → yalnız sipariş ("hiç stok yok"), satış yazılmadı, stok 0', /Hiç stok yok/.test(Y2.msg) && ys2.stok === 0 && ys2.sp === 2 && ys2.son === 2, { msg: Y2.msg, ys2 });
@@ -177,7 +177,7 @@ await ev(() => {
   save();
 });
 await ev(() => { formSatis(); musSec(5301); urunSec(6301); setPB('TL'); }); await wait(200);
-await ev(() => { $('rq-0').value = 5; $('rq-1').value = 2; sepEkle(); $('s-depo').checked = true; kaydetSatis(); }); await wait(300);
+await ev(() => { $('rq-0').value = 5; $('rq-1').value = 2; sepEkle(); setDurum('yolla'); kaydetSatis(); }); await wait(300);
 const ks = await ev(() => { const s = db.satislar[db.satislar.length - 1]; return { id: s.id, tutar: s.tutar, depo: s.depo, bak: cari(5301).bakiye, siyah: urun(6301).renkler[0].stok }; });
 T('KS1: 5 Siyah + 2 Beyaz seri (400 ₺) → 2.800 ₺, toplama emri açık, Siyah stok 5', ks.tutar === 2800 && ks.depo === 'bekliyor' && ks.bak === 2800 && ks.siyah === 5, ks);
 await ev(id => depoEmri(id), ks.id); await wait(200);
