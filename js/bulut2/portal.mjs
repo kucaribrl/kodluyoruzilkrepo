@@ -30,7 +30,7 @@ export function stokIstegiKaydi(belgeId, o, zaman) { const n = siparisNormalize(
 // Müşterinin özel belgesi (musteri_veri/{uid}) — uygulamadaki musVeriBelge ile AYNI alanlar. bakiye TL (özet kuruş / 100).
 export function musteriBelgesi({ cari, bakiyeKurus = 0, dovizKurus = {}, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
   const gecmis = satislar.filter(s => s && String(s.mid) === String(id) && s.tip !== 'iade' && !s.iptal).sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, GECMIS_LIMIT)
-    .map(s => ({ tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })) }));
+    .map(s => ({ id: s.id, ...(s.sipDurum ? { sipDurum: s.sipDurum } : {}), tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })) }));
   const acik = siparisler.filter(o => o && String(o.mid) === String(id) && !o.iptal && spDurum(o) !== 'tamamlandi').sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, SIPARIS_LIMIT)
     .map(o => ({ id: o.id, tarih: o.tarih, tur: o.tur || 'on', durum: spDurum(o), tahmini: o.tahmini || null, ...(o.tur === 'ozel' ? { kapora: +o.kapora || 0 } : {}),
       satirlar: (o.satirlar || []).map(x => ({ urun: x.urun, renk: x.renk || null, beden: x.beden || null, birim: x.birim || '', istenen: +x.istenen || 0, teslim: +x.teslim || 0, ayrildi: +x.rezerve || 0 })) }));

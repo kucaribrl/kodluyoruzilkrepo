@@ -1,8 +1,9 @@
-// v244 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
+// v246 — SATIŞ DURUMU iki seçenek + telefonda WhatsApp. Gerçek index.html, yerel kip, dış ağ kapalı.
 // A formda yalnız "Satışı Yolla" / "Siparişi Ayır"; ikisi de satıştır (stok düşer, borç yazılır) ve depocuya düşer.
 // B ayır: depocu yalnız "Mal Ayrıldı" der, sevk edemez; yönetici "Satışı Yolla" deyince depocuya sevk işi olur.
 // C yolla: depocu hazırlar → kargoda → teslim (telefonsuz müşteride de); depocuda WhatsApp açılmaz, fiş önerilmez.
 // D eski teslim edilmiş satış düzenlenince durumu değişmez.
+// F v245 (aşama müşteriye kendiliğinden gider) ile birlikte: yalnız ayrılan satışta müşteriye "hazırlandı" gitmez, yöneticiye "mal ayrıldı" gider.
 // E telefonda WhatsApp yeni sekme açmadan (whatsapp://) açılır — dönüşte beyaz sayfa kalmaz; açılmazsa tarayıcı sorulur; bilgisayarda wa.me.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -81,6 +82,17 @@ const asama = async (rol, id) => { await ev(([rol, id]) => { window.__wa = []; d
 { const o = await asama('depocu', 77002); T('C6 depocu "Teslim" deyince telefonunda WhatsApp açılmaz, tutarlı fiş önerilmez; tek teslim düğmesi', o.t === 'teslim' && o.wa.length === 0 && !o.fis && o.dugme === 1, o); }
 { const o = await asama('patron', 77003); T('C7 yönetici aynı adımı girince müşteri mesajı tutarıyla açılır, fiş sorulur', o.t === 'teslim' && o.wa.length === 1 && /teslim edildi/.test(o.wa[0]) && /Toplam: .*7\.654/.test(o.wa[0]) && o.fis, o); }
 await ev(() => { db.satislar = db.satislar.filter(s => s.id < 77000); delete cari(9501).tel; });
+const f = await ev(() => { const k = { tip: 'satis', mid: 9501, mus: 'Oto', pb: 'TL', depo: 'bekliyor', teslimDurum: 'ayrildi', sipDurum: 'onaylandi', tarih: Date.now(), kalemler: [], odemeler: [], tutar: 10, odenen: 0 };
+  db.satislar.push({ ...k, id: 77011, depoIs: 'ayir', sipGecmis: [] }, { ...k, id: 77012, depoIs: 'yolla', sipGecmis: [] });
+  const belge = id => musVeriBelge(cari(9501)).gecmis.find(g => g.id === id).sipDurum, r = { bil: [] }, eskiRol = canliRol, eskiBil = _yeniIsBildir;
+  canliRol = () => 'admin'; _yeniIsBildir = m => r.bil.push(m); _hazirGorulen = null; _depoHazirBildir();
+  db.rol = 'depocu'; [77011, 77012].forEach(id => { depoHazirla(id); _depoHazirBildir(); }); r.ayir = belge(77011); r.yolla = belge(77012);
+  sipAsamaSet(77012, 'kargoda'); r.kargo = belge(77012);
+  db.rol = 'patron'; satisYolla(77011); r.sonra = belge(77011); canliRol = eskiRol; _yeniIsBildir = eskiBil; return r; }); await wait(400);
+T('F1 yalnız ayrılan satışta müşterinin belgesi "hazırlandı" olmaz; yollananda olur, kargoda da yansır', f.ayir === 'onaylandi' && f.yolla === 'hazirlaniyor' && f.kargo === 'kargoda', f);
+T('F2 yöneticiye giden bildirim: ayrılanda "mal ayrıldı", yollananda "sipariş hazırlandı"', f.bil.length === 2 && /Oto · mal ayrıldı/.test(f.bil[0]) && /Oto · sipariş hazırlandı/.test(f.bil[1]), f);
+T('F3 yönetici "Satışı Yolla" deyince müşteriye "hazırlandı" gider', f.sonra === 'hazirlaniyor', f);
+await ev(() => { closeM(); db.satislar = db.satislar.filter(s => s.id < 77000); });
 await ev(id => { formSatis(0, id); $('s-sevk').value = 'not'; kaydetSatis(); }, y.s.id); await wait(200);
 { const o = await oku(y.s.id); T('D1 teslim edilmiş satış düzenlenince durumu aynı', o.t === 'teslim' && o.is === 'yolla' && o.depo === 'hazir', o); }
 await ev(id => { const s = db.satislar.find(x => x.id === id); delete s.depoIs; s.depo = null; s.teslimDurum = 'ayrildi'; formSatis(0, id); kaydetSatis(); }, y.s.id); await wait(200);
