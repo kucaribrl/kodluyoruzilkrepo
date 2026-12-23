@@ -7,8 +7,8 @@
 <title>IQ Basics — Toptan Yönetim</title>
 <!-- 📱 PWA — ana ekrana kurulabilir uygulama -->
 <link rel="manifest" href="./manifest.webmanifest">
-<script>/* v247: müşteri bağlantısından ana ekrana eklenen uygulama yine müşteri sayfasını açsın (iPhone bildirimi yalnız ana ekrandaki uygulamada çalışır) */
-if(/^#(siparis|kayit)/.test(location.hash))document.querySelector('link[rel="manifest"]').href='./musteri.webmanifest';</script>
+<script>/* v247: müşteri bağlantısından ana ekrana eklenen uygulama yine müşteri sayfasını açsın (iPhone bildirimi yalnız ana ekrandaki uygulamada çalışır). v248: personel daveti hariç (simge uygulamayı açar) */
+if(/^#(siparis|kayit(?!=(ortak|magaza|depocu|fasontakip)))/.test(location.hash))document.querySelector('link[rel="manifest"]').href='./musteri.webmanifest';</script>
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1303,7 +1303,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-247'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-248'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1354,9 +1354,10 @@ function _magazaDoc(){
 /* v195: kayıt izin listesi (telIzin) müşteri eklenince / telefonu değişince / iptal edilince de yayınlanır. Eskiden YALNIZ katalog yayınında
    güncelleniyordu → son yayından sonra eklenen müşteri kendi telefonundan kayıt olurken "kayıtlı müşterimiz değil" görüyordu.
    Yalnız yönetici cihazı yazar (kurallar: magaza belgesi adminMi); telefonlar açık değil, yalnız özet. save() içinden çağrılır → TDZ'ye karşı
-   bütün gövde try içinde; durum window / localStorage'da (let değişkeni yok). */
+   bütün gövde try içinde; durum window / localStorage'da (let değişkeni yok). v248: örnek veri yayınlanmaz (yeni yönetici telefonunda veri 7 sn'de
+   inmezse herkese açık listeye örnek firma bilgisi ve telefonlar yazılıyordu); veri gelince kendiliğinden yayınlanır. */
 function _telIzinImza(){return 'v233|'+(db.cariler||[]).filter(c=>c&&c.tip==='musteri'&&!c.iptal).map(c=>c.id+':'+telNorm(c.tel)).sort().join(',');}
-function telIzinTetik(){try{if(bulutMusteriMod||typeof bulutVar!=='function'||!bulutVar())return;if(!bulutKul||bulutKul.rol!=='admin')return;
+function telIzinTetik(){try{if(bulutMusteriMod||db.ornek||typeof bulutVar!=='function'||!bulutVar())return;if(!bulutKul||bulutKul.rol!=='admin')return;
   if(_telIzinImza()===(localStorage.getItem('iq_telIzinImza2')||''))return;if(window._telIzinT)clearTimeout(window._telIzinT);window._telIzinT=setTimeout(telIzinYayinla,4000);}catch(e){}}
 async function telIzinYayinla(){window._telIzinT=null;try{if(!bulutBaslat()||!bulutGirisli()||!bulutAdminMi())return;const im=_telIzinImza();
   const iz=await telIzinMapYap();await _fb.collection('magaza').doc(MAGAZA_ID).set({telIzin:iz},{merge:true});await _vitrinRef().set(_vitrinDoc(iz));localStorage.setItem('iq_telIzinImza2',im);}catch(e){console.warn('telIzin',e&&e.code);}}
@@ -1410,7 +1411,10 @@ async function bulutVitrinYukle(){if(!bulutBaslat()||gercekVeriVar())return fals
   db.firma=d.firma||db.firma;db.firmaLogo=d.firmaLogo||'';db.firmaWp=d.firmaWp||'';db.firmaTel=d.firmaTel||'';db.telIzin=d.telIzin||{};return true;}
 // Müşteri cihazı: buluttan katalogu çekip db'yi doldur (portal render için) — v229: yalnız giriş yapmış ONAYLI hesap okuyabilir (bulutRolVerisiYukle çağırır)
 // Bu cihazda GERÇEK işletme verisi var mı? (yönetici/personel cihazı) — müşteri moduna girilmez
-function gercekVeriVar(){try{return !db.ornek&&(((db.cariler||[]).length>0)||((db.satislar||[]).length>0)||((db.hareketler||[]).length>0)||(typeof bulutGirisli==='function'&&bulutGirisli()&&!bulutMusteriMod))}catch(e){return false}}
+/* v248: müşteri sipariş gönderince örnek işareti siliniyor, telefonda kalan ÖRNEK satış gerçek sanılıyordu → sonraki açılışta telefon yönetim cihazı sayılıp
+   kilitleniyordu. Artık sipariş işareti silmez (portalGonder); o hâlde kalmış telefon buradan tanınır: hiç buluta bağlanmamış, cari / hareket yok, tek satış örneğin kendisi. */
+function _musteriKalintisi(){const s=db.satislar||[];return !bulut2Aktif()&&!(db.cariler||[]).length&&!(db.hareketler||[]).length&&s.length===1&&!!s[0]&&s[0].id===1&&s[0].mid===1&&+s[0].tutar===2660;}
+function gercekVeriVar(){try{return !db.ornek&&!_musteriKalintisi()&&(((db.cariler||[]).length>0)||((db.satislar||[]).length>0)||((db.hareketler||[]).length>0)||(typeof bulutGirisli==='function'&&bulutGirisli()&&!bulutMusteriMod))}catch(e){return false}}
 async function bulutKatalogYukle(){if(!bulutBaslat())return false;
   if(gercekVeriVar()){console.warn('bulutKatalogYukle: bu cihazda gerçek veri var — katalog yerel db üzerine YAZILMADI');return false;}
   try{const doc=await _fb.collection('magaza').doc(MAGAZA_ID).get();if(!doc.exists)return false;const d=doc.data();
@@ -10304,6 +10308,7 @@ function portalKatalogSil(){db.urunler=[];db.kuponlar=[];db.kampanya=null;db.kad
 function portalPersoneleGec(){
   try{const pov=document.getElementById('pov');if(pov)pov.style.display='none';}catch(e){}
   bulutMusteriMod=false;
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){} /* v248: adres #siparis kalınca telefon müşteri telefonu sayılıyor, bağlanmadan işlem kilidi çalışmıyordu */
   const r=bulutKul&&bulutKul.rol;
   db.rol=r;db.personelMod=true;save();
   try{otoSenkron()}catch(e){}
@@ -10323,6 +10328,8 @@ function portalKapat(){
     portalSepet=portalSepet;portalView='katalog';portalKat='';portalKumas='';portalSezon='';portalBattal=false;portalFiltreAcik=false;portalArama='';
     portalCiz();return;
   }
+  // v248: yeni telefonda müşteri bağlantısından YÖNETİCİ hesabıyla girildiyse ✕ uygulamayı örnek veriyle, kilitsiz ve buluta bağlanmadan açıyordu → uygulama kendi adresinden açılır (giriş hatırlanır, veri buluttan gelir)
+  if(bulutMusteriMod&&yonetici&&!portalPreview)return location.replace(location.pathname);
   document.getElementById('pov').style.display='none';if(_geriT){clearInterval(_geriT);_geriT=null}portalSepet=[];portalView='katalog';portalKat='';portalKumas='';portalSezon='';portalBattal=false;portalFiltreAcik=false;portalArama='';if(location.hash==='#siparis')history.replaceState(null,'',''+location.pathname);if(typeof cur!=='undefined')go('portal')}
 // güncel birim (seri) fiyat: promosyon (indirimli) varsa o, yoksa satış — parça fiyatı × seri
 function portalFiyat(u){const s=+u.satis||0,p=+u.promosyon||0;const base=(p>0&&p<s)?p:s;return base*birimAdet(u)*((u.pb&&u.pb!=='TL')?(pbKur(u.pb)||1):1)}
@@ -10504,7 +10511,7 @@ function portalGonder(){if(window._portalGonderiliyor)return toast('Sipariş gö
   const m=portalMusteriGiris()||db.cariler.find(c=>c.tip==='musteri'&&(c.ad||"").toLowerCase()===ad.toLowerCase());
   const kalemler=portalSepet.map(k=>{const f=portalKalemFiyat(k);return {uid:k.uid,urun:k.urun,mik:k.mik,birim:k.birim,fiyat:f.net,listeFiyat:f.base,kademeInd:f.ind,renkler:k.renkler&&k.renkler.length?k.renkler.map(r=>({...r})):undefined}});
   const ki=portalKuponIndirim();const t=portalNetTotal();
-  const o={id:nid('bp'),mus:m?m.ad:ad,mid:m?m.id:0,tarih:Date.now(),kalemler,tutar:t,not:(portalNot||'').trim(),tel,adres:(portalAdres||'').trim(),sehir:(portalSehir||'').trim()};
+  const o={id:nid('bp',!bulutMusteriMod),mus:m?m.ad:ad,mid:m?m.id:0,tarih:Date.now(),kalemler,tutar:t,not:(portalNot||'').trim(),tel,adres:(portalAdres||'').trim(),sehir:(portalSehir||'').trim()};
   if(ki>0&&portalKupon)o.kupon={kod:portalKupon,indirim:ki};
   if(bulutMusteriMod&&bulutKul&&bulutKul.rol==='calisan')o.calisan=bulutKul.ad||bulutKul.mail||''; // çalışan adına giriş
   if(senkronKilitli())return toast('Bulut bağlantısı yok — sipariş gönderilemez (veri kaybı olmasın)');
@@ -11672,6 +11679,9 @@ function portalHashAc(){const h=location.hash||'';if(h.indexOf('#siparis')===0||
     if(bulutVar()&&!gercekVeriVar()){if(!bulutMusteriMod)setTimeout(musteriBulutAc,300);else portalAc();}else{if(bulutVar()&&!bulutMusteriMod)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}portalAc();}return true;}return false;}
 portalHashAc();
 window.addEventListener('hashchange',()=>{portalHashAc();});
+/* v248: onaylı müşteri / çalışan / fason hesabı ana adresi açarsa (eski ana ekran simgesi, elle yazılan adres) yönetim ekranının kilidi yerine kendi sayfası açılır */
+function portalHesabiAc(){const k=bulutKul;if(!k||k.onay!==true||!['musteri','calisan','fason'].includes(k.rol)||gercekVeriVar())return false;
+  if(!/^#(siparis|kayit)/.test(location.hash)){history.replaceState(null,'',location.pathname+location.search+'#siparis');portalHashAc();senkronKilitDenetle();}return true;}
 // 🩹 WhatsApp paylaşımı / yazdırma dönüşünde iOS PWA bazen ekranı beyaz bırakıyor (tıklanmıyor) — geri gelince toparla
 function _ekranToparla(){try{
   if(document.body.classList.contains('printing')){try{fisPrintTemizle()}catch(e){}}
@@ -11696,7 +11706,7 @@ if(localStorage.getItem('iq_oturumKilit')){
 }else if(db.pin)kilitGoster();
 // OTOMATİK: buluta giriş yapılmışsa (herhangi bir cihaz) senkron kendiliğinden açılır — elle açmak yok
 _kurtarma.hazir.then(d=>{if(d!=='tamam')return; /* R2.2b.4: senkron yalnız kurtarma kararı 'tamam' ise */
-if(bulutVar()){bulutBaslat();bulutAuthBekle().then(()=>{if(!bulutGirisli()||bulutMusteriMod)return;bulutProfilYukle().then(()=>otoSenkron()).catch(()=>otoSenkron());});}});
+if(bulutVar()){bulutBaslat();bulutAuthBekle().then(()=>{if(!bulutGirisli()||bulutMusteriMod)return;bulutProfilYukle().then(()=>portalHesabiAc()||otoSenkron()).catch(()=>otoSenkron());});}});
 /* v203 SENKRON ZORUNLU: canlı adreste bulut senkronu (v208'den beri yalnız Bulut 2) açık değilken HİÇBİR işlem yapılamaz — bütün roller (veri kaybı olmasın).
    Ekranı kapatan kilit yalnız girişe (yönetici ve personel aynı ekran: e-posta ya da telefon + şifre, cihazda hatırlanır) ve yedek indirmeye izin verir. Senkronu açık ama çevrimdışı cihaz çalışır (değişiklikler
    bağlantı gelince gider). Müşteri cihazı (portal): katalog gezilir; sipariş ve sepet kaydı giriş ister (portalGonder / portalTaslakKaydet).
@@ -11716,7 +11726,7 @@ function senkronKilitDenetle(){let el=document.getElementById('senkron-kilit');c
   _skBasT=_b2Basliyor?(_skBasT||Date.now()):0;
   /* v246: bağlanırken yazı / karartma YOK — uygulama görünür, saydam örtü yalnız işlemi engeller (dokununca kısa bilgi). 30 sn'de bağlanamazsa ya da giriş gerekiyorsa ekran açılır */
   const baglaniyor=bulutVar()&&(_b2Basliyor?Date.now()-_skBasT<30000:Date.now()-_skT0<15000&&!onaysiz&&(girisli||!_authCozuldu));
-  el.dataset.sessiz=baglaniyor?'1':'';el.style.background=baglaniyor?'transparent':'rgba(14,20,32,.96)';[...el.children].forEach(c=>c.style.visibility=baglaniyor?'hidden':'');
+  el.dataset.sessiz=baglaniyor?'1':'';el.style.background=baglaniyor?(!_b2Basliyor&&(db.ornek||_musteriKalintisi())?'var(--bg)':'transparent'):'rgba(14,20,32,.96)'; /* v248: yalnız örnek veri olan telefonda hesap anlaşılana kadar uygulama GÖRÜNMEZ (müşteri telefonu olabilir) */ [...el.children].forEach(c=>c.style.visibility=baglaniyor?'hidden':'');
   if(baglaniyor){el.style.display='flex';return;}
   const [b,m]=!bulutVar()?['Bulut kullanılamıyor','İnternet yok ya da bulut yüklenemedi. Veri kaybı olmasın diye bulut bağlantısı olmadan işlem yapılamaz. İnternete bağlanıp sayfayı yenileyin.']
     :onaysiz?['Hesap onay bekliyor','Hesabınız yönetici onayı bekliyor. Onaylanınca bu ekran kendiliğinden açılır.']
