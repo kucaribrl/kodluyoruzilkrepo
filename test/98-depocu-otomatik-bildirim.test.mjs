@@ -55,7 +55,7 @@ T('Y4 depocu hazırlayınca yöneticiye bildirim (eksik kalem sayısıyla), What
 T('Y5 yazılamayan aşama "gönderildi" sayılmaz', y4.g[9612] === undefined && y4.g[9611] === 'teslim', y4);
 await page.evaluate(() => { __hata = false; _syHata = {}; _b2Uygulandi(); }); await bekle(3600);
 const y6 = await page.evaluate(() => ({ y: __yaz.slice(-1)[0], g: JSON.parse(localStorage.getItem('iq_sipYansi')) }));
-T('Y6 sonraki denemede yazılır', y6.g[9612] === 'hazirlaniyor' && y6.y.b.gecmis.find(g => g.id === 9612).sipDurum === 'hazirlaniyor', y6);
+T('Y6 sonraki denemede yazılır (kayıtta aşama + eksik ürün: v247)', /^hazirlaniyor\|Gömlek/.test(y6.g[9612]) && y6.y.b.gecmis.find(g => g.id === 9612).sipDurum === 'hazirlaniyor', y6);
 await page.evaluate(() => { __wa = 0; __sat(9614, 9601); sipAsamaSet(9614, 'hazirlaniyor'); }); await bekle(500);
 T('Y7 yöneticinin kendi aşama değişikliğinde WhatsApp eskisi gibi açılır', await page.evaluate(() => __wa === 1));
 
@@ -70,7 +70,7 @@ T('M3 geriye giden ya da tekrar gelen aşama yeniden bildirilmez', !m.geri.lengt
 T('M4 uygulama kapalıyken açılıp hazırlanan yeni sipariş bildirilir; eski sipariş bildirilmez', m.yeni.length === 1 && !m.eski.length, m);
 T('M5 birden çok sipariş tek bildirimde', m.iki.length === 1 && /2 siparişinizin durumu güncellendi/.test(m.iki[0]), m);
 const h = await page.evaluate(() => { db.rol = 'patron'; bulutMusteriMod = true; portalView = 'hesap'; bulutMusVeri = { bakiye: 0, siparisler: [], gecmis: [{ id: 1, sipDurum: 'hazirlaniyor', tarih: Date.now(), tutar: 100, pb: 'TL', kalemler: [{ urun: 'Gömlek', mik: 2 }] }] };
-  let hata = ''; try { portalAc && portalAc(); portalView = 'hesap'; portalCiz(); } catch (e) { hata = e.message; } return { hata, t: document.body.innerText.includes('📦 Hazırlanıyor') }; });
+  let hata = ''; try { portalAc && portalAc(); portalView = 'hesap'; portalCiz(); } catch (e) { hata = e.message; } return { hata, t: /📦\s*Hazırlandı/.test(document.body.innerText) }; });
 T('M6 müşterinin "Hesabım" ekranında siparişin aşaması görünür', h.t, h);
 T('Z sayfa hatası yok', errs.length === 0, errs);
 console.log(`\n${ok} PASS, ${fail} FAIL`);

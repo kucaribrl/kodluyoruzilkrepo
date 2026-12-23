@@ -114,6 +114,15 @@ service cloud.firestore {
       allow write: if siparisYonetir() && !portalSunucu();   // v230: ortak da onayladığı siparişi müşterinin geçmişine yansıtır
     }
 
+    // v241 MÜŞTERİ BİLDİRİM CİHAZLARI — müşterinin bildirime izin verdiği telefonların anahtarları: yalnız kendi belgesi, en çok 10 cihaz.
+    // Bildirimi sunucu gönderir (functions siparisBildir); başka hiçbir kullanıcı okuyamaz.
+    match /musteri_cihaz/{uid} {
+      allow read, delete: if girisli() && request.auth.uid == uid;
+      allow create, update: if girisli() && request.auth.uid == uid && onayliMi()
+        && request.resource.data.keys().hasOnly(['jetonlar', 'guncelleme'])
+        && request.resource.data.jetonlar is list && request.resource.data.jetonlar.size() <= 10;
+    }
+
     // FASON İŞ EMİRLERİ — yalnız o fason (okur+durum günceller) + yönetici (Faz 3)
     // v219: fason yalnız ONAYLI iken okur / yazar; durum bilinen değerlerden, teslim adedi 0 ile gönderilen adet arasında
     function fasonTeslimGecerli(d) {

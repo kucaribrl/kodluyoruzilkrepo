@@ -6,10 +6,11 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import { denetle } from './bulut2/denetim.mjs';
 import { dogrula, sorguAlanlari, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
-import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi } from './bulut2/portal.mjs';
+import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
 
@@ -188,4 +189,31 @@ export const mutabakat = onCall({ region: BOLGE }, async (req) => {
   const r = dogrula(is.docs.map((d) => ({ id: d.id, etki: d.data().etki || {} })), ozet);
   await kok.collection('denetim').doc('_mutabakat').set({ tamam: r.tamam, sorun: r.sorun.slice(0, 200), ciftIslem: r.ciftIslem, islemSayisi: r.islemSayisi, anahtarSayisi: r.anahtarSayisi, isteyen: req.auth.uid, z: FieldValue.serverTimestamp() });
   return { tamam: r.tamam, sorunSayisi: r.sorun.length, islemSayisi: r.islemSayisi };
+});
+
+// ---- v241 MÜŞTERİ TELEFON BİLDİRİMİ: satışın aşaması değişince / hazırlıkta eksik çıkınca (hangi cihaz yaparsa yapsın — yönetici kapalı, depocu işaretledi)
+//  • musteri_veri/{uid}.canliTakip.{satış}: portal "Hesabım" ekranındaki aşama hemen güncellenir (yönetici cihazı belgeyi baştan yazınca bu alan düşer, aynı bilgi gecmis'te gelir)
+//  • musteri_cihaz/{uid}.jetonlar: müşterinin bildirime izin verdiği cihazlar. Gönderilenler isletme/{iid}/bildirim/{satış} belgesinde (istemciye kapalı) → tekrar bildirim yok.
+//  Para / stok / satış kaydına YAZMAZ. Portal sunucu kipinden (portalSunucu) bağımsız çalışır.
+async function satisBildir(kok, sid) {
+  const d = await kok.collection('k_satislar').doc(sid).get(); let s = null; try { s = d.exists && d.data().j ? JSON.parse(d.data().j) : null; } catch (e) { s = null; }
+  const takip = d.exists && !d.data()._s ? satisTakip(s) : null; if (!takip || !s.mid) return;
+  const q = await vt.collection('kullanicilar').where('cariId', '==', isNaN(+s.mid) ? s.mid : +s.mid).get();
+  const uidler = q.docs.filter(x => x.data().rol === 'musteri' && x.data().onay === true).map(x => x.id); if (!uidler.length) return;
+  await Promise.all(uidler.map(u => vt.collection('musteri_veri').doc(u).update(new FieldPath('canliTakip', sid), takip).catch(() => {})));   /* belge henüz yoksa yönetici cihazı yazar */
+  const ref = kok.collection('bildirim').doc(sid);
+  const k = await vt.runTransaction(async (tx) => { const e = await tx.get(ref), karar = bildirimKarari(s, e.exists ? e.data() : null, Date.now());
+    if (karar) tx.set(ref, { ...karar.gonderilen, baslik: karar.baslik, govde: karar.govde, zaman: FieldValue.serverTimestamp() }); return karar; });
+  if (!k) return;
+  for (const u of uidler) { const cr = vt.collection('musteri_cihaz').doc(u), c = await cr.get(), jetonlar = ((c.exists && c.data().jetonlar) || []).filter(x => typeof x === 'string' && x).slice(-10);
+    if (!jetonlar.length) continue;
+    const r = await getMessaging().sendEachForMulticast({ tokens: jetonlar, data: { baslik: k.baslik, govde: k.govde, etiket: 'siparis-' + sid }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
+    const olu = jetonlar.filter((_, i) => r.responses[i].error && r.responses[i].error.code === 'messaging/registration-token-not-registered');   /* uygulama silinmiş / izin kaldırılmış */
+    if (olu.length) await cr.update({ jetonlar: FieldValue.arrayRemove(...olu) });
+    if (r.failureCount > olu.length) console.warn('siparisBildir', sid, r.responses.filter(x => x.error).map(x => x.error.code)); } }
+export const siparisBildir = onDocumentCreated({ document: 'isletme/{iid}/islemler/{id}', region: BOLGE }, async (ev) => {
+  const op = ev.data && ev.data.data(); if (!op) return; const kok = vt.collection('isletme').doc(ev.params.iid);
+  const satislar = [...new Set((op.kayitlar || []).filter(y => typeof y === 'string' && y.startsWith('satislar/')).map(y => y.slice(9)))];
+  if (satislar.length > 50) return;   /* ilk yükleme / toplu aktarma: bildirim konusu değil */
+  for (const sid of satislar) { try { await satisBildir(kok, sid); } catch (e) { console.warn('siparisBildir', sid, e && e.message); } }
 });

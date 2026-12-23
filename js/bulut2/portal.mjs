@@ -27,10 +27,37 @@ export function portalBekleyenKaydi(belgeId, o, cariId, zaman) { const n = sipar
 export function stokIstegiKaydi(belgeId, o, zaman) { const n = siparisNormalize(o);
   return { id: portalKayitKimligi(belgeId), uid: n.istekUid || 0, mus: n.mus || '', tel: n.tel || '', tarih: n.tarih || zaman || 0, bulutId: String(belgeId) }; }
 
+// v247 — satışın müşteriye görünen aşaması + hazırlıkta eksik çıkan satırlar (uygulamadaki satisTakip ile AYNI; test 53 karşılaştırır). Fiyat / personel adı yok.
+// Eksik yalnız sipariş "hazır" denince görünür (toplama sürerken girilen geçici adet müşteriye gitmez); teslim edilince kalkar.
+export function satisTakip(s) { if (!s || s.iptal || s.tip === 'iade') return null;
+  const eksik = []; if (s.depo === 'hazir' && s.teslimDurum !== 'teslim' && s.depoEksik) (s.kalemler || []).forEach((k, ki) => {
+    const satir = (key, renk, mik) => { const b = s.depoEksik[key]; if (b == null) return; const e = (+mik || 0) - (+b || 0);
+      if (e > 0.0001) eksik.push({ urun: k.urun || '', renk: renk || '', birim: k.birim || '', istenen: +mik || 0, eksik: +e.toFixed(2) }); };
+    if (k.renkler && k.renkler.length) k.renkler.forEach((r, ri) => satir(ki + '_' + ri, r.ad, r.mik)); else satir(ki + '_x', '', k.mik); });
+  eksik.sort((a, b) => (a.urun + a.renk < b.urun + b.renk ? -1 : 1));
+  if (!s.sipDurum && !eksik.length) return null;
+  const g = (s.sipGecmis || []).filter(x => x && x.k === s.sipDurum).pop();
+  return { asama: s.sipDurum || '', zaman: (g && +g.t) || 0, eksik }; }
+
+// v247 — müşteriye bildirim gerekiyor mu? gonderilen = bu satış için daha önce gönderilenler ({ asamalar: [...], eksik: hazırlık zamanı }).
+// Her aşama ve her hazırlığın eksiği EN ÇOK BİR kez bildirilir; ileri aşama gittiyse geri aşama gönderilmez; 24 saatten eski değişiklik gönderilmez
+// (eski satışa ödeme eklenince aylar önceki "teslim edildi" gitmesin). Dönüş: null | { baslik, govde, gonderilen: yeni durum }.
+export const ASAMALAR = ['onaylandi', 'hazirlaniyor', 'kargoda', 'teslim'], BILDIRIM_TAZE = 24 * 3600000;
+const ASAMA_BASLIK = { onaylandi: '✅ Siparişiniz onaylandı', hazirlaniyor: '📦 Siparişiniz hazırlandı', kargoda: '🚚 Siparişiniz kargoya verildi', teslim: '🎉 Siparişiniz teslim edildi' };
+export function bildirimKarari(s, gonderilen, simdi) { const t = satisTakip(s); if (!t) return null; const g = gonderilen || {}, giden = g.asamalar || [];
+  const ix = ASAMALAR.indexOf(t.asama), hz = +(s.depoHazir && s.depoHazir.t) || 0;
+  const asama = ix >= 0 && simdi - t.zaman < BILDIRIM_TAZE && !giden.some(a => ASAMALAR.indexOf(a) >= ix);
+  const eksik = t.eksik.length > 0 && hz > 0 && simdi - hz < BILDIRIM_TAZE && g.eksik !== hz;
+  if (!asama && !eksik) return null;
+  const gun = new Date(+s.tarih || simdi).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' }) + ' tarihli sipariş';
+  const liste = t.eksik.slice(0, 4).map(e => e.urun + (e.renk ? ' ' + e.renk : '') + ': ' + e.eksik + ' ' + (e.birim || 'adet') + ' eksik').join('\n') + (t.eksik.length > 4 ? '\n+' + (t.eksik.length - 4) + ' ürün daha' : '');
+  return { baslik: asama ? ASAMA_BASLIK[t.asama] + (eksik ? ' — eksik ürün var' : '') : '⚠️ Siparişinizde eksik ürün var', govde: gun + (eksik ? '\n' + liste : ''),
+    gonderilen: { asamalar: asama ? [...giden, t.asama] : giden, eksik: eksik ? hz : (g.eksik || 0) } }; }
+
 // Müşterinin özel belgesi (musteri_veri/{uid}) — uygulamadaki musVeriBelge ile AYNI alanlar. bakiye TL (özet kuruş / 100).
 export function musteriBelgesi({ cari, bakiyeKurus = 0, dovizKurus = {}, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
   const gecmis = satislar.filter(s => s && String(s.mid) === String(id) && s.tip !== 'iade' && !s.iptal).sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, GECMIS_LIMIT)
-    .map(s => ({ id: s.id, ...(s.sipDurum ? { sipDurum: s.sipDurum } : {}), tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })) }));
+    .map(s => { const tk = satisTakip(s); return { id: s.id, ...(s.sipDurum ? { sipDurum: s.sipDurum } : {}), tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })), ...(tk ? { takip: tk } : {}) }; });
   const acik = siparisler.filter(o => o && String(o.mid) === String(id) && !o.iptal && spDurum(o) !== 'tamamlandi').sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, SIPARIS_LIMIT)
     .map(o => ({ id: o.id, tarih: o.tarih, tur: o.tur || 'on', durum: spDurum(o), tahmini: o.tahmini || null, ...(o.tur === 'ozel' ? { kapora: +o.kapora || 0 } : {}),
       satirlar: (o.satirlar || []).map(x => ({ urun: x.urun, renk: x.renk || null, beden: x.beden || null, birim: x.birim || '', istenen: +x.istenen || 0, teslim: +x.teslim || 0, ayrildi: +x.rezerve || 0 })) }));
