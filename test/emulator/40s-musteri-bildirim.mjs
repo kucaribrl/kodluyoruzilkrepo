@@ -1,4 +1,4 @@
-// Test 40s — v241 MÜŞTERİ BİLDİRİMİ sunucu tarafı (yalnız YEREL emülatör: Firestore + Auth + Functions; CI'ya GİRMEZ; tarayıcı yok).
+// Test 40s — v247 MÜŞTERİ BİLDİRİMİ sunucu tarafı (yalnız YEREL emülatör: Firestore + Auth + Functions; CI'ya GİRMEZ; tarayıcı yok).
 // Çalıştırma: IQ_EMU_DIR=<firebase-tools> IQ_FN_DIR=<firebase-functions + firebase-admin> node test/emulator/40s-musteri-bildirim.mjs
 // Gerçek functions/index.js + firestore.v2.rules: satış işlemi → siparisBildir müşteri belgesinde canliTakip'i yazar, bildirimi bir kez işaretler; musteri_cihaz kuralları.
 import { spawn } from 'child_process'; import net from 'net'; import http from 'http'; import fs from 'fs'; import os from 'os'; import path from 'path'; import { fileURLToPath } from 'url';

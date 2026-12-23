@@ -31,7 +31,8 @@ const sonuc = await page.evaluate(() => {
   db.satislar.push(
     { id: 98011, tip: 'satis', mus: 'DUZELTME-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, duzeltmeTalep: [{ durum: 'bekliyor', t: now }] },
     { id: 98012, tip: 'satis', mus: 'AYRILAN-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, teslimDurum: 'ayrildi' },
-    { id: 98013, tip: 'satis', mus: 'TOPLAMA-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, depo: 'bekliyor' });
+    { id: 98013, tip: 'satis', mus: 'TOPLAMA-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, depo: 'bekliyor' },
+    { id: 98014, tip: 'satis', mus: 'HAZIR-MUS', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], tarih: now, teslimDurum: 'ayrildi', depo: 'hazir' });
   db.cekler.push({ id: 98021, tip: 'alinan', durum: 'portfoyde', vade: now + gun, cari: 'CEK-CARI', tutar: 1 });
   db.isemirleri.push({ id: 98031, durum: 'devam', baslangic: now - 10 * gun, gun: 1, urun: 'IE-URUN' });
   db.hammadde.push({ id: 98041, ad: 'HAM-AZ', kritik: 5, stok: 1, birim: 'm' });
@@ -42,6 +43,7 @@ const sonuc = await page.evaluate(() => {
     if (/portal siparişi/.test(t)) return 'portal';
     if (/düzeltme talebi/.test(t)) return 'duzeltme';
     if (/AYRILAN-MUS/.test(t) && /mal ayrıldı/.test(t)) return 'ayrilan';
+    if (/HAZIR-MUS/.test(t) && /mal ayrıldı/.test(t)) return 'hazir';
     if (/toplama emri/.test(t)) return 'toplama';
     if (/Çek (tahsilatı|ödemesi)/.test(t)) return 'cek';
     if (/İş Emri #98031/.test(t)) return 'isemri';
@@ -69,15 +71,44 @@ const sonuc = await page.evaluate(() => {
   return r;
 });
 const esit = (a, b) => JSON.stringify(a) === JSON.stringify([...b].sort());
-const HEPSI = ['portal', 'duzeltme', 'toplama', 'cek', 'isemri', 'hammadde', 'malsip', 'gider'];
-T('R1 patron tüm yönetim işlerini görür (portal, düzeltme, çek, gider, üretim, hammadde, toplama)', esit(sonuc.patron, HEPSI), sonuc.patron);
+const HEPSI = ['ayrilan', 'hazir', 'portal', 'duzeltme', 'toplama', 'cek', 'isemri', 'hammadde', 'malsip', 'gider'];
+T('R1 patron tüm yönetim işlerini görür (portal, düzeltme, çek, gider, üretim, hammadde, toplama, ayrılan)', esit(sonuc.patron, HEPSI), sonuc.patron);
 T('R2 ortak da aynı listeyi görür', esit(sonuc.ortak, HEPSI), sonuc.ortak);
-T('R3 mağaza: yalnız teslim bekleyen (ayrılan) ve toplama emri', esit(sonuc.magaza, ['ayrilan', 'toplama']), sonuc.magaza);
-T('R4 mağazaya "para görür" verilse bile portal / çek / gider / üretim / düzeltme GÖRMEZ', esit(sonuc.magazaPara, ['ayrilan', 'toplama']), sonuc.magazaPara);
-T('R5 depocu: yalnız ayrılan ve toplama emri', esit(sonuc.depocu, ['ayrilan', 'toplama']), sonuc.depocu);
-T('R6 depocuya "para görür" verilse bile yönetim işleri GÖRÜNMEZ', esit(sonuc.depocuPara, ['ayrilan', 'toplama']), sonuc.depocuPara);
+T('R3 mağaza: yalnız teslim bekleyen (ayrılan) ve toplama emri', esit(sonuc.magaza, ['ayrilan', 'hazir', 'toplama']), sonuc.magaza);
+T('R4 mağazaya "para görür" verilse bile portal / çek / gider / üretim / düzeltme GÖRMEZ', esit(sonuc.magazaPara, ['ayrilan', 'hazir', 'toplama']), sonuc.magazaPara);
+T('R5 depocu: yalnız toplama emri ve hazırlanmış teslim bekleyen (depoya gönderilmemiş satış görünmez, v242)', esit(sonuc.depocu, ['hazir', 'toplama']), sonuc.depocu);
+T('R6 depocuya "para görür" verilse bile yönetim işleri GÖRÜNMEZ', esit(sonuc.depocuPara, ['hazir', 'toplama']), sonuc.depocuPara);
 T('R7 fasoncu: yalnız iş emri (hammadde / mal siparişi / toplama yok)', esit(sonuc.fason, ['isemri']), sonuc.fason);
 T('R8 fason takipçi: üretim + hammadde + mal siparişi; satış / para işleri yok', esit(sonuc.fasontakip, ['isemri', 'hammadde', 'malsip']), sonuc.fasontakip);
+
+// v241 — yeni satış patronun listesinde görünür: başa gelir, iki kez yazılmaz, 5'ten fazlası "Tümünü gör" ile açılır
+const y = await page.evaluate(() => {
+  const yedek = { rol: db.rol, pm: db.personelMod }, now = Date.now(), ort = { tip: 'satis', pb: 'TL', tutar: 0, kalemler: [], odemeler: [], teslimDurum: 'ayrildi' };
+  db.rol = 'patron'; db.personelMod = false; window._bekTum = false;
+  for (let i = 0; i < 7; i++) db.satislar.push({ ...ort, id: 98100 + i, mus: 'ESKI-' + i, tarih: now - 5 * 864e5 });
+  db.satislar.push({ ...ort, id: 98201, mus: 'YENI-AYRI', tarih: now }, { ...ort, id: 98202, mus: 'YENI-DEPO', tarih: now, depo: 'bekliyor' },
+    { ...ort, id: 98203, mus: 'YENI-TESLIM', tarih: now, teslimDurum: 'teslim' }, { ...ort, id: 98204, mus: 'YENI-IPTAL', tarih: now, iptal: true });
+  rPanel();
+  const say = () => document.querySelectorAll('#app .todo').length, metin = () => [...document.querySelectorAll('#app .todo')].map(x => x.textContent).join('|');
+  const r = { ilk: say(), ilkMetin: metin(), toplam: window._bek.length, depo: window._bek.filter(b => /YENI-DEPO/.test(b.t)).length };
+  const a = [...document.querySelectorAll('#app .sec a')].find(x => /Tümünü gör/.test(x.textContent)); if (a) a.click();
+  r.acik = say(); r.acikMetin = metin();
+  window._bekTum = false; db.rol = yedek.rol; db.personelMod = yedek.pm;
+  return r;
+});
+T('R9 bugünkü satışlar (ayrılan + toplama emri) ilk 5 satırda görünür', y.ilk === 5 && /YENI-AYRI/.test(y.ilkMetin) && /YENI-DEPO/.test(y.ilkMetin), y);
+T('R10 hem ayrılan hem toplama emri olan satış tek satır', y.depo === 1, y);
+T('R11 "Tümünü gör" bütün işleri açar', y.acik === y.toplam && y.toplam > 5 && /ESKI-6/.test(y.acikMetin), y);
+T('R12 teslim edilmiş ve iptal satış bekleyen işlere düşmez', !/YENI-TESLIM|YENI-IPTAL/.test(y.acikMetin), y);
+
+// v243 — kritik stok bilgisi depocunun ana ekranında yok, diğer rollerde duruyor
+const kr = await page.evaluate(() => {
+  const yedek = { rol: db.rol, pm: db.personelMod }, r = {};
+  for (const rol of ['patron', 'magaza', 'depocu']) { db.rol = rol; db.personelMod = rol !== 'patron'; rPanel(); r[rol] = /Kritik Stok/i.test(document.querySelector('#app').textContent); }
+  db.rol = yedek.rol; db.personelMod = yedek.pm;
+  return r;
+});
+T('R13 depocu ana ekranda kritik stok görmez; patron ve mağaza görür', !kr.depocu && kr.patron && kr.magaza, kr);
 
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close();

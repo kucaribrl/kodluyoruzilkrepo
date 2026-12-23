@@ -64,14 +64,14 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
 - Mesajlar (sipariş aşaması, makbuz, ekstre, hatırlatma) uygulamada hazırlanır ve WhatsApp'ta açılır; **gönder'e siz basarsınız**.
   Otomatik gönderim (bilgisayardaki WhatsApp programı) v238'de kaldırıldı.
 
-### Müşteri bildirimi (v241)
+### Müşteri bildirimi (v247)
 Müşteri portalda **Hesabım → 🔔 Bildirimleri aç** der; sipariş hazırlanınca, kargoya verilince, teslimde ve eksik ürün çıkınca telefonuna bildirim gider.
-iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı. İlk kurulum (bir kez, uygulama yayınından ÖNCE; Google Cloud Shell: https://shell.cloud.google.com, `iq-basics` projesinin sahibi olan Google hesabıyla):
+iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı.
+Sunucu tarafı (kural + `siparisBildir` işlevi) 22.12.2026'da yayınlandı. Yalnız `firestore.v2.rules`, `functions/` ya da `js/bulut2/portal.mjs` içindeki bildirim metni / kararı değişirse yeniden yüklenir (Google Cloud Shell: https://shell.cloud.google.com, `iq-basics` projesinin sahibi olan Google hesabıyla):
 ```bash
-cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 -b claude/practical-archimedes-8akhvw https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir
+cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir
 ```
 Bitince "Deploy complete!" yazar. Bir adım hata verirse sonrakiler çalışmaz; komut baştan yeniden çalıştırılabilir (her seferinde yeni klasör açar, hiçbir şey silmez).
-(Değişiklik `main`'e geçtikten sonra komutta dal adı yerine `main` yazılır.)
 
 ### Uygulamayı telefona kurma
 - Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.

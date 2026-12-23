@@ -27,7 +27,7 @@ export function portalBekleyenKaydi(belgeId, o, cariId, zaman) { const n = sipar
 export function stokIstegiKaydi(belgeId, o, zaman) { const n = siparisNormalize(o);
   return { id: portalKayitKimligi(belgeId), uid: n.istekUid || 0, mus: n.mus || '', tel: n.tel || '', tarih: n.tarih || zaman || 0, bulutId: String(belgeId) }; }
 
-// v241 — satışın müşteriye görünen aşaması + hazırlıkta eksik çıkan satırlar (uygulamadaki satisTakip ile AYNI; test 53 karşılaştırır). Fiyat / personel adı yok.
+// v247 — satışın müşteriye görünen aşaması + hazırlıkta eksik çıkan satırlar (uygulamadaki satisTakip ile AYNI; test 53 karşılaştırır). Fiyat / personel adı yok.
 // Eksik yalnız sipariş "hazır" denince görünür (toplama sürerken girilen geçici adet müşteriye gitmez); teslim edilince kalkar.
 export function satisTakip(s) { if (!s || s.iptal || s.tip === 'iade') return null;
   const eksik = []; if (s.depo === 'hazir' && s.teslimDurum !== 'teslim' && s.depoEksik) (s.kalemler || []).forEach((k, ki) => {
@@ -39,7 +39,7 @@ export function satisTakip(s) { if (!s || s.iptal || s.tip === 'iade') return nu
   const g = (s.sipGecmis || []).filter(x => x && x.k === s.sipDurum).pop();
   return { asama: s.sipDurum || '', zaman: (g && +g.t) || 0, eksik }; }
 
-// v241 — müşteriye bildirim gerekiyor mu? gonderilen = bu satış için daha önce gönderilenler ({ asamalar: [...], eksik: hazırlık zamanı }).
+// v247 — müşteriye bildirim gerekiyor mu? gonderilen = bu satış için daha önce gönderilenler ({ asamalar: [...], eksik: hazırlık zamanı }).
 // Her aşama ve her hazırlığın eksiği EN ÇOK BİR kez bildirilir; ileri aşama gittiyse geri aşama gönderilmez; 24 saatten eski değişiklik gönderilmez
 // (eski satışa ödeme eklenince aylar önceki "teslim edildi" gitmesin). Dönüş: null | { baslik, govde, gonderilen: yeni durum }.
 export const ASAMALAR = ['onaylandi', 'hazirlaniyor', 'kargoda', 'teslim'], BILDIRIM_TAZE = 24 * 3600000;
@@ -57,7 +57,7 @@ export function bildirimKarari(s, gonderilen, simdi) { const t = satisTakip(s); 
 // Müşterinin özel belgesi (musteri_veri/{uid}) — uygulamadaki musVeriBelge ile AYNI alanlar. bakiye TL (özet kuruş / 100).
 export function musteriBelgesi({ cari, bakiyeKurus = 0, dovizKurus = {}, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
   const gecmis = satislar.filter(s => s && String(s.mid) === String(id) && s.tip !== 'iade' && !s.iptal).sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, GECMIS_LIMIT)
-    .map(s => { const tk = satisTakip(s); return { tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })), ...(tk ? { id: s.id, takip: tk } : {}) }; });
+    .map(s => { const tk = satisTakip(s); return { id: s.id, ...(s.sipDurum ? { sipDurum: s.sipDurum } : {}), tarih: s.tarih, tutar: s.tutar, pb: s.pb || 'TL', kalemler: (s.kalemler || []).map(k => ({ urun: k.urun, mik: k.mik, birim: k.birim })), ...(tk ? { takip: tk } : {}) }; });
   const acik = siparisler.filter(o => o && String(o.mid) === String(id) && !o.iptal && spDurum(o) !== 'tamamlandi').sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, SIPARIS_LIMIT)
     .map(o => ({ id: o.id, tarih: o.tarih, tur: o.tur || 'on', durum: spDurum(o), tahmini: o.tahmini || null, ...(o.tur === 'ozel' ? { kapora: +o.kapora || 0 } : {}),
       satirlar: (o.satirlar || []).map(x => ({ urun: x.urun, renk: x.renk || null, beden: x.beden || null, birim: x.birim || '', istenen: +x.istenen || 0, teslim: +x.teslim || 0, ayrildi: +x.rezerve || 0 })) }));
