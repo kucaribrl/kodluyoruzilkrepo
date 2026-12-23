@@ -1,7 +1,7 @@
 # DURUM — kısa not (en fazla 40 satır)
 Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .claude/hooks/oturum-basla.mjs`). Bu dosya yalnız önemli bir şey değişince güncellenir.
 
-- Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız kullanıcı onayıyla.
+- Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız PR ile, testler geçince oturum kendisi birleştirir (kullanıcı kararı 23.12.2026, CLAUDE.md "Canlıya alma").
 - Çalışma düzeni: kullanıcı görevleri sohbette doğrudan verir; değişiklik → ilgili testler → kısa sonuç (CLAUDE.md "Çalışma düzeni").
 - Deneme ortamı (staging) v237'de kalıcı olarak kaldırıldı (kod, betikler, belgeler). Firebase'deki staging projesi elle silinebilir.
 
@@ -21,6 +21,7 @@ Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .clau
 - v209: eski birleştirme kodu (`canliDomenUygula`, `_recMerge`, `KUMULATIF`, boş `canliYazHemen`) çıktı; eski `db._sb` açılışta atılır; `firestore.rules` silindi, `firestore.v2.rules`'tan `veri/*` yolları, `functions` mutabakatından eski yol denetimi çıktı. Yedekten geri dönüş değişmedi.
 - v242: satış fişi görünürlüğü — depocu fiş görmez (fiyatsız toplama emri), mağaza elemanı yalnız bugünün fişlerini görür (`satisGorur`, test 96). Yalnız ekran kısıtı; kural değişmedi.
 - v245: depocu hareketinde WhatsApp yok; durum müşterinin "Hesabım" ekranına ve yöneticiye uygulama bildirimi olarak kendiliğinden gider. Yönetici / ortak cihazı kapalıysa açılınca yetişir; uygulama hesabı olmayan müşteriye gitmez. Yeni Firestore kuralı gerekmez.
+- v246: satışta iki durum (`s.depoIs`): 'yolla' = depocu hazırlar + kargo / teslim aşaması, 'ayir' = depocu yalnız ayırır; ikisi de stok düşer. Açılışta yer sorusu yok; telefonda WhatsApp `whatsapp://` ile açılır (test 97). "Ayır" satışında müşteriye "hazırlandı" bildirimi gitmez, yöneticiye "mal ayrıldı" gider.
 - v247: müşteri sipariş takibi + telefon bildirimi — aşama ve hazırlıkta eksik çıkan ürün müşterinin "Hesabım" ekranında; telefon bildirimini sunucu yollar (`siparisBildir`), uygulama ve yönetici cihazı kapalıyken de gider. v245'in uygulama içi bildirimiyle tek düzen: telefon bildirimi açık müşteriye aynı haber iki kez gelmez (test 99, emülatör 40s).
 
 ## Bekleyen

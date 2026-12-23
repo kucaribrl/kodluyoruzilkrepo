@@ -41,6 +41,9 @@ const D = await p.evaluate((s) => { db.cariler = [{ id: 9001, ad: 'M', tip: 'mus
   db.otoSipBildir = false; try { depoHazirla(7001); const e = document.getElementById('cov'); if (e.classList.contains('show')) document.getElementById('cYes').click(); sipAsamaSet(7001, 'kargoda'); } finally { sipMusteriYansit = o; save = sv; }
   return { yansi, k, durum: db.satislar[0].sipDurum }; }, satis({ depo: 'bekliyor', depoCheck: { '0_0': 1, '0_1': 1, '1_x': 1 } }));
 T('B2 "Hazırladım" depo + aşamayı AYNI kayıtta yazar; her aşamada müşteri belgesi yenilenir', D.k[0][0] === 'hazir' && D.k[0][1] === 'hazirlaniyor' && D.durum === 'kargoda' && D.yansi >= 2, D);
+const A = await p.evaluate((s) => { db.satislar = [JSON.parse(JSON.stringify(s))]; const o = sipMusteriYansit, sv = save; sipMusteriYansit = save = () => {}; try { depoHazirla(7001); } finally { sipMusteriYansit = o; save = sv; } return db.satislar[0]; },
+  satis({ teslimDurum: 'ayrildi', depo: 'bekliyor', depoIs: 'ayir', depoCheck: { '0_0': 1, '0_1': 1, '1_x': 1 }, depoEksik: { '0_1': 1 } })), kA = bildirimKarari(A, k1.gonderilen, Date.now());
+T('B11 v246 "Siparişi Ayır": depocu ayırınca "hazırlandı" gitmez; eksik çıktıysa müşteriye yalnız eksik ürün bildirilir', A.depo === 'hazir' && A.sipDurum === 'onaylandi' && kA && /^⚠️ Siparişinizde eksik ürün var$/.test(kA.baslik) && kA.govde.includes('Polo Beyaz: 1 seri eksik'), { d: A.sipDurum, kA });
 const E = await p.evaluate((L) => { db.satislar = L; const v = musVeriBelge(cari(9001)); bulutMusteriMod = true; bulutKul = { uid: 'm1', rol: 'musteri', onay: true, ad: 'M', mail: '' }; bulutSiparislerim = []; bulutMusVeri = v; portalView = 'hesap';
   const pov = document.getElementById('pov'); pov.style.display = 'block'; portalCiz(); const t1 = pov.innerText;
   bulutMusVeri = { ...v, canliTakip: { 7001: { asama: 'teslim', zaman: Date.now(), eksik: [] } } }; portalCiz(); const t2 = pov.innerText;

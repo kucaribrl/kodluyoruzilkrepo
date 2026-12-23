@@ -11,11 +11,20 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Oturum başı: `.claude/hooks/oturum-basla.mjs` dalı, sürümü ve test bağımlılığını bildirir; `docs/DURUM.md` kısa not dosyasıdır.
 
 ## Kendiliğinden yapma (kullanıcı açıkça isterse yapılır)
-- Canlı yayın: `main`'e push / PR açma / birleştirme (Git güvenlik hook'u da engeller).
+- `main`'e doğrudan push (Git güvenlik hook'u da engeller): canlıya yalnız PR ile çıkılır, bkz. "Canlıya alma".
 - Canlı Firestore verisine yazma / silme / toplu güncelleme / geri yükleme; `enAzSurum` değişikliği.
 - `firestore.v2.rules` / `storage.rules` / `functions` yayınlama: kullanıcı Console ya da Cloud Shell'den yapar. Değişikliği hazırla, hangi dosyanın
   hangi projeye yükleneceğini söyle (v209'dan beri tek Firestore kural dosyası `firestore.v2.rules`; eski `firestore.rules` silindi).
 - Deneme ortamı (staging) v237'de kalıcı olarak kaldırıldı: uygulama yalnız canlı projeyi bilir (test 63 canlı proje korumasını denetler).
+
+## Canlıya alma (kullanıcı kararı, 23.12.2026: "Hep sen canlıya al")
+- Kullanıcının istediği iş bitince PR'yi aç; GitHub testleri PR'nin SON gönderiminde geçince kendin birleştir, ayrıca sorma. Yayının çıktığını doğrula, sonucu
+  KISA bildir. Kullanıcı bir iş için "bekle" ya da "canlıya çıkmasın" derse ona uy.
+- Birleştirmeden hemen önce `git fetch origin main`: `main` ilerlediyse dalına al, uygulama değiştiyse `APP_SURUM`'u `main` + 1 yap, testleri yeniden bekle. İki dal aynı numarayı
+  alırsa Git çakışma göstermez ama telefonlar yeni sürümü fark etmez.
+- Birleştirirken denenen gönderimi sabitle: `gh api -X PUT repos/<sahip>/<depo>/pulls/<no>/merge -f merge_method=merge -f sha=<son gönderim>`.
+- Test kırmızıysa canlıya çıkılmaz. Şunlarda önce kullanıcıya SOR: `firestore.v2.rules` / `storage.rules` / `functions` yayını gerektiren değişiklik,
+  canlı veriyi toplu değiştiren iş, `enAzSurum`, kullanıcının istemediği davranış değişikliği.
 
 ## Mimari (kısa)
 - Tek sayfa PWA: tüm kod `index.html` içinde (HTML+CSS+JS, framework/derleme yok).
@@ -28,7 +37,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 
 ## Dal düzeni (09.12.2026'dan beri TEK DAL)
 - `main` = canlı uygulama = depo varsayılan dalı. Tek gerçek kaynak budur; başka uzun ömürlü dal yok.
-- Her oturum kendi `claude/...` dalını `main`'in güncel hâlinden açar; iş bitince kullanıcı onayıyla `main`'e PR (kullanıcı birleştirir).
+- Her oturum kendi `claude/...` dalını `main`'in güncel hâlinden açar; iş bitince `main`'e PR (bkz. "Canlıya alma").
 - Oturum başında `git fetch origin main` yap; çalışma dalın `main`'in gerisindeyse önce güncelle. `index.html`'deki `APP_SURUM`
   numarası `main`'dekinden küçükse ESKİ koddasın: hiçbir şey yazma / yayınlama, kullanıcıya söyle.
 - Neden: 08.12.2026'da bir oturum 4,5 ay eski `main` üzerinde çalıştı ve ona göre yazılan Firestore kuralları canlı Bulut 2'yi kesti.

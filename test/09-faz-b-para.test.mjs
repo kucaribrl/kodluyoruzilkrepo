@@ -60,7 +60,7 @@ await ev(() => { db.kurUSD = 40; closeM(); });
 // ---- Y20: düzenlerken "+ yeni müşteri" satışı kopyalamaz ----
 await ev(() => { formSatis(0, 8001); });
 await wait(200);
-await ev(() => { _saleStash = { sEdit: sEdit, sVade, sFoto: '', sDepo: false, sKurEski, sepet: sepet, sOdemeler, sPB, sDurum, sCekFoto: '', isk: 0, kdv: 0, tasima: 0, sevk: '', kesik: 0, ekstra: [] }; saleRestore(5001); });
+await ev(() => { _saleStash = { sEdit: sEdit, sVade, sFoto: '', sKurEski, sepet: sepet, sOdemeler, sPB, sDurum, sCekFoto: '', isk: 0, kdv: 0, tasima: 0, sevk: '', kesik: 0, ekstra: [] }; saleRestore(5001); });
 await wait(250);
 T('Y20: restore sonrası hâlâ düzenleme modunda (sEdit korunur)', await ev(() => sEdit === 8001 && document.getElementById('mT').textContent.includes('Düzenle')));
 await ev(() => closeM());

@@ -62,8 +62,21 @@ await p.evaluate(() => { bulutKul = { rol: 'magaza', onay: false }; senkronKilit
 d = await durum(p);
 T('K2f onaysız personel hesabı → "Hesap onay bekliyor"', d.baslik === 'Hesap onay bekliyor', d);
 await p.evaluate(() => { bulutKul = null; _skT0 = Date.now(); senkronKilitDenetle(); });
-d = await durum(p);
-T('K2d açılışın ilk saniyelerinde "Buluta bağlanılıyor…" (kilit yine açık)', d.gorunur && /bağlanılıyor/.test(d.baslik), d);
+const sessiz = () => p.evaluate(() => { const el = document.getElementById('senkron-kilit'), c = getComputedStyle(el);
+  return { acik: c.display !== 'none', saydam: c.backgroundColor === 'rgba(0, 0, 0, 0)', yaziYok: [...el.querySelectorAll('*')].every(x => getComputedStyle(x).visibility === 'hidden'),
+    tikKesik: document.elementFromPoint(innerWidth / 2, innerHeight / 2) === el }; });
+d = await sessiz();
+T('K2d bağlanırken yazı / karartma yok (saydam), ama işlem yine engelli', d.acik && d.saydam && d.yaziYok && d.tikKesik, d);
+await p.evaluate(() => { bulutKul = { rol: 'magaza', onay: false }; senkronKilitDenetle(); });
+d = await durum(p); const d2 = await sessiz();
+T('K2g ilk saniyelerde onaysız hesaba uygulama gösterilmez (ekran hemen kapanır)', d.baslik === 'Hesap onay bekliyor' && !d2.saydam && !d2.yaziYok, { d, d2 });
+await p.evaluate(() => { bulutKul = null; window.bulutGirisli = () => false; _authCozuldu = true; senkronKilitDenetle(); });
+d = await durum(p); const d3 = await sessiz();
+T('K2h girişsiz olduğu anlaşılınca beklemeden "Giriş yapın"', d.baslik === 'Giriş yapın' && !d3.saydam && !d3.yaziYok, { d, d3 });
+await p.evaluate(() => { window.bulutGirisli = () => true; _skT0 = 0; _b2Basliyor = true; senkronKilitDenetle(); });
+const d4 = await sessiz(); await p.evaluate(() => { _skBasT = Date.now() - 31000; senkronKilitDenetle(); });
+d = await durum(p); const d5 = await sessiz(); await p.evaluate(() => { _b2Basliyor = null; });
+T('K2i bağlanma 30 sn sürerse "Buluta bağlanılamadı" ekranı çıkar', d4.saydam && d.baslik === 'Buluta bağlanılamadı' && !d5.saydam, { d4, d, d5 });
 await p.evaluate(() => { _skT0 = 0; db.cariler = [{ id: 1, ad: 'x', tip: 'musteri', bakiye: 0 }]; db.ornek = false; senkronKilitDenetle(); });
 d = await durum(p);
 T('K2e gerçek veri varsa "Bu cihazdaki veriyi yedek indir" düğmesi de var', d.butonlar.some(b => /yedek indir/.test(b)), d);
