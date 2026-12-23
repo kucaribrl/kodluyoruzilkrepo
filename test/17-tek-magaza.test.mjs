@@ -30,17 +30,14 @@ await ev(() => {
   db.cariler.push({ id: 5502, tip: 'musteri', ad: 'Merter Müşteri', bakiye: 200, lokId: 'L-mer' });
   const s = (id, mid, mus, lokId) => ({ id, tip: 'satis', lokId, mid, mus, tarih: Date.now(), kalemler: [], tutar: 100, odenen: 0, kesik: 0, pb: 'TL', satisKur: 1, durum: 'tamam', teslimDurum: 'teslim', odemeler: [] });
   db.satislar.push(s(9601, 5501, 'Güngören Müşteri', ANA_LOK), s(9602, 5502, 'Merter Müşteri', 'L-mer'));
-  try { localStorage.removeItem('iq_lokHepsi'); sessionStorage.removeItem('iq_lokSecildi'); } catch (e) {}
+  try { localStorage.removeItem('iq_lokHepsi'); } catch (e) {}
   save(); go('panel');
 });
-// 1) açılış sorusu
-await ev(() => lokAcilisSor()); await wait(200);
-const soru = await ev(() => ({ acik: $('ov').classList.contains('show'), baslik: $('mT').textContent, n: document.querySelectorAll('#mB button').length }));
-T('TM1: açılışta "Bugün hangi mağaza / depodasın?" sorusu, 2 seçenek', soru.acik && /hangi mağaza/.test(soru.baslik) && soru.n === 2, soru);
-await ev(() => lokAcilisSec('L-mer')); await wait(200);
-T('TM2: Merter seçildi, bu cihaza kaydedildi', await ev(() => aktifLok === 'L-mer' && localStorage.getItem('iq_aktifLok') === 'L-mer'));
-await ev(() => lokAcilisSor()); await wait(150);
-T('TM3: aynı oturumda tekrar sormaz', await ev(() => !$('ov').classList.contains('show')));
+// 1) v246: açılışta yer sorusu yok; yer üstteki düğmeden (lokSec) seçilir
+await wait(1200);
+T('TM1: açılışta yer sorusu çıkmaz', await ev(() => !$('ov').classList.contains('show') && typeof window.lokAcilisSor === 'undefined'));
+await ev(() => { lokSec(); [...document.querySelectorAll('#mB button')].find(b => /Merter/.test(b.textContent)).click(); }); await wait(200);
+T('TM2: üstteki düğmeden Merter seçildi, bu cihaza kaydedildi', await ev(() => aktifLok === 'L-mer' && localStorage.getItem('iq_aktifLok') === 'L-mer'));
 // 2) sadece seçili mağaza
 await ev(() => go('satis')); await wait(150);
 const sat = await ev(() => $('app').textContent);
