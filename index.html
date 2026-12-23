@@ -1046,9 +1046,10 @@ async function _b2FotoTasi(elle){if(_b2FotoCalisiyor||!_b2)return 0;if(fotoDepoT
   finally{_b2FotoCalisiyor=false;}try{b2RozetCiz()}catch(e){}return n;}
 /* Bulut 2 bağlantısını bu oturumda durdur (çıkış, cihaz temizleme, yedekten dönüş, kurtarma kilidi). Bekleyen işlemler cihazdaki kuyrukta kalır. */
 function _b2Durdur(){try{if(_b2&&_b2.durdur)_b2.durdur()}catch(e){}_b2=null;_b2Durum=null;try{b2RozetCiz()}catch(e){}}
+/* v249: rozet müşteri sayfasının (#pov 60) ALTINDA kalır — üstte kalınca müşteri dokunup senkron ekranını (son işlemler) PIN'siz açabiliyordu */
 function b2RozetCiz(){let e=document.getElementById('b2-rozet');const d=_b2Durum;
   if(!_b2||!d){if(e)e.remove();return;}
-  if(!e){e=document.createElement('div');e.id='b2-rozet';e.setAttribute('role','button');e.onclick=bulut2DurumAc;e.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);left:10px;z-index:70;font-size:10px;font-weight:800;padding:3px 9px;border-radius:20px;cursor:pointer;opacity:.94;box-shadow:0 2px 8px rgba(0,0,0,.18)';document.body.appendChild(e);}
+  if(!e){e=document.createElement('div');e.id='b2-rozet';e.setAttribute('role','button');e.onclick=bulut2DurumAc;e.style.cssText='position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 74px);left:10px;z-index:55;font-size:10px;font-weight:800;padding:3px 9px;border-radius:20px;cursor:pointer;opacity:.94;box-shadow:0 2px 8px rgba(0,0,0,.18)';document.body.appendChild(e);}
   const sorun=d.reddedilen+d.hatali,den=(_b2.denetim||[]).length,buy=Object.keys(d.buyukKayit||{}).length;
   if(buy&&!sorun){e.style.background='#d35400';e.style.color='#fff';e.textContent='📷 '+buy+' fotoğraflı kayıt bekliyor'+(_b2FotoCalisiyor?' — taşınıyor…':' — dokun');}
   else if(den&&!sorun){e.style.background='#8e44ad';e.style.color='#fff';e.textContent='🧮 sunucu denetimi: '+den+' uyuşmaz işlem — dokun';}
@@ -1303,7 +1304,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-248'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-249'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2223,7 +2224,7 @@ function kilitGoster(){if(!db.pin)return;_paraGizli=true;const el=$('kilit');if(
 async function kilitDene(){const v=$('kilit-pin')?.value||'';if(db.pin&&await pinDogrula(v)){$('kilit').style.display='none';kilitZamanla();}else{$('kilit-msg').textContent='❌ Yanlış PIN, tekrar deneyin';const i=$('kilit-pin');if(i){i.value='';i.focus();}}}
 function kilitZamanla(){clearTimeout(_kilitT);if(!db.pin)return;const dk=Math.max(1,+db.pinDk||3);_kilitT=setTimeout(kilitGoster,dk*60000);}
 function kilitAyar(){if(!adminMi())return toast('Yetkiniz yok');open_('🔒 Uygulama Kilidi (PIN)',`
-    <div class="mini" style="line-height:1.6">Cihazını biri eline alırsa uygulamayı açamasın diye PIN koy. Durum: <b style="color:${db.pin?'var(--good)':'var(--sub)'}">${db.pin?'AÇIK':'kapalı'}</b></div>
+    <div class="mini" style="line-height:1.6">Cihazını biri eline alırsa uygulamayı açamasın diye PIN koy. Müşteri sayfasında ✕'e basılınca da PIN sorulur. Durum: <b style="color:${db.pin?'var(--good)':'var(--sub)'}">${db.pin?'AÇIK':'kapalı'}</b></div>
     ${db.pin?'':`<label style="margin-top:10px">Yeni PIN (4–8 rakam)</label><input id="pin-yeni" type="password" inputmode="numeric" maxlength="8" placeholder="••••">
     <label>PIN tekrar</label><input id="pin-yeni2" type="password" inputmode="numeric" maxlength="8">`}
     <label style="margin-top:8px">Otomatik kilit — kaç dakika hareketsizlikte?</label><input id="pin-dk" type="number" inputmode="numeric" value="${+db.pinDk||3}" min="1">
@@ -10222,6 +10223,10 @@ const PT_SOZ={
  'siparişinizi inceleyip onaylayacak. Onaylandığında hazırlanıp size bilgi verilecek.':{en:'will review and approve your order. You will be notified once it is confirmed and prepared.',ar:'سيراجع طلبك ويوافق عليه، وسيتم إبلاغك عند التحضير.',ru:'проверит и подтвердит ваш заказ. Мы сообщим, когда он будет готов.'},
  'Alışverişe Devam':{en:'Continue Shopping',ar:'متابعة التسوق',ru:'Продолжить покупки'},
  'Kapat':{en:'Close',ar:'إغلاق',ru:'Закрыть'},
+ 'Vazgeç':{en:'Cancel',ar:'إلغاء',ru:'Отмена'},
+ 'Uygulamaya dönmek için PIN girin.':{en:'Enter the PIN to return to the app.',ar:'أدخل رمز PIN للعودة إلى التطبيق.',ru:'Введите PIN-код, чтобы вернуться в приложение.'},
+ 'Uygulamayı Aç':{en:'Open App',ar:'فتح التطبيق',ru:'Открыть приложение'},
+ 'Yanlış PIN, tekrar deneyin':{en:'Wrong PIN, try again',ar:'رمز PIN خاطئ، حاول مرة أخرى',ru:'Неверный PIN-код, попробуйте ещё раз'},
  'Bekleyen Siparişlerim':{en:'Pending Orders',ar:'طلباتي المعلقة',ru:'Ожидающие заказы'},
  'Geçmiş Siparişlerim':{en:'Past Orders',ar:'طلباتي السابقة',ru:'Прошлые заказы'},
  'Sipariş Detayı':{en:'Order Details',ar:'تفاصيل الطلب',ru:'Детали заказа'},
@@ -10330,7 +10335,15 @@ function portalKapat(){
   }
   // v248: yeni telefonda müşteri bağlantısından YÖNETİCİ hesabıyla girildiyse ✕ uygulamayı örnek veriyle, kilitsiz ve buluta bağlanmadan açıyordu → uygulama kendi adresinden açılır (giriş hatırlanır, veri buluttan gelir)
   if(bulutMusteriMod&&yonetici&&!portalPreview)return location.replace(location.pathname);
-  document.getElementById('pov').style.display='none';if(_geriT){clearInterval(_geriT);_geriT=null}portalSepet=[];portalView='katalog';portalKat='';portalKumas='';portalSezon='';portalBattal=false;portalFiltreAcik=false;portalArama='';if(location.hash==='#siparis')history.replaceState(null,'',''+location.pathname);if(typeof cur!=='undefined')go('portal')}
+  if(db.pin)return portalPinSor();
+  portalKapatBitir();if(adminMi())toast('🔒 ✕ PIN sorsun istersen PIN koy: Ayarlar → Uygulama Kilidi',3500);}
+/* v249: yönetim cihazında ✕ PIN sorar — telefon müşterinin elindeyken uygulama açılmaz (önizlemede de). Yanlış PIN / Vazgeç: müşteri sayfası ve sepet olduğu gibi
+   kalır. PIN cihaza özeldir (Ayarlar → Uygulama Kilidi); kurulu değilse ✕ eskisi gibi uygulamaya döner. */
+function portalPinSor(){open_('🔒 PIN',`<div class="mini">${L('Uygulamaya dönmek için PIN girin.')}</div><input id="pk-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="PIN" placeholder="••••" style="margin-top:10px" onkeydown="if(event.key==='Enter')portalPinDene()"><div id="pk-msg" class="mini" style="color:var(--bad);margin-top:6px"></div><button class="btn g" style="margin-top:12px" onclick="portalPinDene()">🔓 ${L('Uygulamayı Aç')}</button><button class="btn ghost" style="margin-top:8px" onclick="closeM()">${L('Vazgeç')}</button>`);
+  setTimeout(()=>{const i=$('pk-pin');if(i)i.focus();},90);}
+async function portalPinDene(){if(await pinDogrula($('pk-pin')?.value||'')){closeM();return portalKapatBitir();}
+  const m=$('pk-msg'),i=$('pk-pin');if(m)m.textContent='❌ '+L('Yanlış PIN, tekrar deneyin');if(i){i.value='';i.focus();}}
+function portalKapatBitir(){document.getElementById('pov').style.display='none';if(_geriT){clearInterval(_geriT);_geriT=null}portalSepet=[];portalView='katalog';portalKat='';portalKumas='';portalSezon='';portalBattal=false;portalFiltreAcik=false;portalArama='';if(location.hash==='#siparis')history.replaceState(null,'',''+location.pathname);if(typeof cur!=='undefined')go('portal')}
 // güncel birim (seri) fiyat: promosyon (indirimli) varsa o, yoksa satış — parça fiyatı × seri
 function portalFiyat(u){const s=+u.satis||0,p=+u.promosyon||0;const base=(p>0&&p<s)?p:s;return base*birimAdet(u)*((u.pb&&u.pb!=='TL')?(pbKur(u.pb)||1):1)}
 // indirim varsa üstü çizgili eski (seri) fiyat (yoksa 0)
