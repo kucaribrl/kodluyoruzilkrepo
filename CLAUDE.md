@@ -87,6 +87,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 ## Bilinen riskler (dokunurken dikkat)
 - v202 gün sonu kural bloğu yalnız `firestore.v2.rules`'ta: kural dosyası yayınlanırken bu blok eksik kalırsa bulut kullanan cihazlarda gün sonu kaydı
   taslakta bekler (veri kaybolmaz ama kesinleşmez).
+- Müşteri telefonunda (`bulutMusteriMod`) kayıt açan kod `nid(k,false)` kullanır: `db.ornek` silinirse telefon yönetim cihazı sanılıp kilitlenir (`gercekVeriVar`, v248, test 100).
 - Bulut 2 kaydı başına 1 MB: gömülü (base64) fotoğraflı kayıt bekletilir, fotoğraf Storage'a taşınınca gönderilir.
 - `aktifLok` hâlâ `CANLI_DOMEN.ayar` içinde (Bulut 2 ayar alanı olarak yazılıyor, okunurken yok sayılıyor: aktif lokasyon cihaza özel `iq_aktifLok`).
 - localStorage kotası: fotoğraflar Cloudinary yoksa base64 olarak içeride.
