@@ -65,6 +65,29 @@ T('P7 pencere müşterinin seçtiği dilde', /Enter the PIN/.test(P.dil) && /Ope
 T('P8 PIN yoksa ✕ eskisi gibi kapatır; PIN nereden konur yalnız yöneticiye yazılır', P.pinsiz.pov === 'none' && !P.pinsiz.sorar && /Uygulama Kilidi/.test(P.pinsiz.ipucu) && P.personel.pov === 'none' && P.personel.ipucu === '', { p: P.pinsiz, e: P.personel });
 T('P9 5 yanlış denemeden sonra doğru PIN de 30 sn açmaz', P.cok.pov === 'block' && P.cok.sorar, P.cok);
 
+// v250 — müşteri sayfasında ad yazarak başkasının hesabı görülemez; girişli müşteri kendi hesabını görür
+const H = await page.evaluate(() => {
+  const r = {}, g = (id) => document.getElementById(id), yazi = () => g('pov').innerText; closeM(); db.pin = null; portalSepet = [];
+  const c = { id: 987001, ad: 'Gizli Firma', tip: 'musteri', bakiye: 98765, tel: '05329998877', sehir: 'Bursa', adres: 'Deneme Cad 5' }; db.cariler.push(c);
+  db.satislar.push({ id: 987002, tarih: Date.now(), mid: c.id, mus: c.ad, tutar: 4567, odenen: 0, kalemler: [{ urun: 'Gizli Ürün', mik: 3, birim: 'seri', fiyat: 1 }] });
+  const u = db.urunler.find(x => !x.pasif && renkObjs(x).some(k => +k.stok > 0));
+  portalOnizle(); portalUrunAc(u.id); portalRenkMik(u.id, renkObjs(u).find(k => +k.stok > 0).ad, 1); portalView = 'sepet'; portalCiz();
+  const ad = g('p-ad'); ad.value = c.ad; ad.dispatchEvent(new Event('input', { bubbles: true })); ad.dispatchEvent(new Event('change', { bubbles: true })); portalBilgiAc = true; portalCiz();
+  r.sepet = yazi() + [...document.querySelectorAll('#pov input,#pov textarea')].map(e => e.value).join(' '); portalView = 'katalog'; portalCiz(); r.katalog = yazi();
+  portalView = 'hesap'; portalCiz(); r.hesap = yazi(); r.kutu = document.querySelectorAll('#pov input').length;
+  // sipariş yine doğru cariye bağlanır
+  const n = db.bekleyenPortal.length; portalTel = '05550001122'; portalGonder(); const o = db.bekleyenPortal[db.bekleyenPortal.length - 1]; r.sip = [db.bekleyenPortal.length - n, o && o.mid];
+  portalKapat(); r.temiz = [portalMusAd, portalTel, portalSehir, portalAdres].join('');
+  portalOnizle(); portalView = 'hesap'; portalCiz(); [...document.querySelectorAll('#pov button')].find(b => /Giriş Yap/.test(b.innerText)).click(); r.giris = portalView;
+  portalGirisId = c.id; portalView = 'hesap'; portalCiz(); r.kendi = yazi(); portalCikis(); return r;
+});
+const GIZLI = /98\.765|4\.567|Gizli Ürün|9998877|Bursa|Deneme Cad/;
+T('H1 sepete / kataloğa ad yazınca o carinin borcu, siparişi, telefonu, adresi görünmez', !GIZLI.test(H.sepet) && !GIZLI.test(H.katalog) && /Gizli Firma/.test(H.sepet), { s: H.sepet, k: H.katalog.slice(0, 200) });
+T('H2 "Hesabım" ad sormaz, giriş ister; düğme giriş ekranını açar', !GIZLI.test(H.hesap) && H.kutu === 0 && /kendi hesabınızla giriş/.test(H.hesap) && H.giris === 'giris', H);
+T('H3 adla verilen sipariş yine doğru cariye bağlanır', H.sip[0] === 1 && H.sip[1] === 987001, H.sip);
+T('H4 kapatınca yazılan ad / telefon / adres silinir (sıradaki müşteri görmez)', H.temiz === '', H.temiz);
+T('H5 giriş yapan müşteri kendi borcunu ve siparişini görür', /98\.765/.test(H.kendi) && /Gizli Ürün/.test(H.kendi), H.kendi);
+
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close();
 console.log(`\nSONUÇ: ${ok} ok, ${fail} FAIL`);
