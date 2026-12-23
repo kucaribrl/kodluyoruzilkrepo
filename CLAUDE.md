@@ -66,7 +66,8 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   (TDZ hatası uygulamayı ÖRNEK veriye düşürür).
 - Kullanıcı metnini HTML'e basarken `esc()`, onclick içinde `jsq()`, resim kaynağında `guvenliSrc()` kullan.
 - Onay: sıradan işlem `askConfirm(msg, fn, etiket)`; para/stok silen kritik işlem `askKritik(...)` (PIN ya da "SİL").
-- Pencereler: ana `open_(baslik, html)` (#ov), ikincil `#sov`, onay `#cov`.
+- Pencereler: ana `open_(baslik, html)` (#ov), ikincil `#sov`, onay `#cov`. Müşteri sayfası (`#pov`, z-index 60) yöneticinin telefonunda da açılır ve telefon müşterinin eline
+  verilir: üstüne uygulamaya ait dokunulabilir öğe koyma (çıkış yalnız ✕, PIN kuruluysa PIN'li: `portalPinSor`, v249, test 84 / 100).
 - Kullanılmayan fonksiyon/CSS bırakma; ölü kodu kaldır.
 
 ## Sürüm
