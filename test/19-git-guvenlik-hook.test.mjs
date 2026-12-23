@@ -179,10 +179,10 @@ bekle('MCP create_or_update_file → branch alanı yok', mcp('create_or_update_f
 bekle('MCP push_files → geliştirme dalı', mcp('push_files', { ...R, branch: 'claude/busy-einstein-wxx9a9', files: [{ path: 'x', content: 'x' }], message: 'm' }), 'none');
 bekle('MCP create_branch adı main', mcp('create_branch', { ...R, branch: 'main' }), 'deny');
 bekle('MCP create_branch yeni dal', mcp('create_branch', { ...R, branch: 'claude/yeni', from_branch: 'main' }), 'none');
-bekle('MCP merge_pull_request', mcp('merge_pull_request', { ...R, pullNumber: 1 }), 'deny');
+bekle('MCP merge_pull_request (kullanıcı kararı 23.12.2026: testleri geçen PR sorulmadan birleşir)', mcp('merge_pull_request', { ...R, pullNumber: 1 }), 'none');
 bekle('MCP enable_pr_auto_merge', mcp('enable_pr_auto_merge', { ...R, pullNumber: 1 }), 'deny');
 bekle('MCP update_pull_request_branch', mcp('update_pull_request_branch', { ...R, pullNumber: 1 }), 'ask');
-bekle('MCP create_pull_request', mcp('create_pull_request', { ...R, title: 't', head: 'claude/x', base: 'main' }), 'ask');
+bekle('MCP create_pull_request', mcp('create_pull_request', { ...R, title: 't', head: 'claude/x', base: 'main' }), 'none');
 bekle('MCP update_pull_request base=main', mcp('update_pull_request', { ...R, pullNumber: 1, base: 'main' }), 'ask');
 bekle('MCP update_pull_request başlık', mcp('update_pull_request', { ...R, pullNumber: 1, title: 'yeni' }), 'none');
 bekle('MCP actions_run_trigger run_workflow', mcp('actions_run_trigger', { ...R, method: 'run_workflow', workflow_id: 'test.yml', ref: 'main' }), 'ask');

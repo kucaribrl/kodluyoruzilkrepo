@@ -24,7 +24,8 @@ Kayıt olan hesap yönetici olamaz: kayıtta rol yalnız müşteri / fason olabi
 
 ## Güncelleme nasıl yayına çıkar
 1. Değişiklik bir çalışma dalında yapılır, testler geçer, **`main`'e PR** açılır.
-2. GitHub'da testler (yeşil tik) geçince sahip **Merge pull request → Confirm merge** der.
+2. GitHub'da testler (yeşil tik) geçince Claude birleştirir; sahibe ayrıca sorulmaz (sahibin 23.12.2026 kararı). Sahip isterse kendisi de
+   birleştirebilir: **Merge pull request → Confirm merge**. Kural ya da functions yayını gerektiren değişiklik sahibe sorulmadan birleştirilmez.
 3. GitHub Pages birkaç dakikada yayınlar; cihazlarda "yeni sürüm var" uyarısı çıkar → **Yenile**.
 4. Değişiklik kural da içeriyorsa sahip, birleştirmeden SONRA ilgili dosyayı Console'da yayınlar:
    - `firestore.v2.rules` → Firebase Console → **Firestore Database → Rules** → yapıştır → **Publish**

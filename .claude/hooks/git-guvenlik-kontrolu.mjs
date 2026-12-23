@@ -5,9 +5,10 @@
  * force push'u ve geri dönüşü zor yerel Git işlemlerini Claude Code içinde durdurmak.
  *
  * Kararlar (yalnızca bunlar; bu Hook ASLA "allow" vermez, izinleri sadece sıkılaştırır):
- *   - DENY : korunan dala push / force push / uzak dal silme / MCP ile korunan dala yazma, MCP merge.
+ *   - DENY : korunan dala push / force push / uzak dal silme / MCP ile korunan dala yazma, MCP otomatik birleştirme.
  *   - ASK  : riskli yerel işlemler, dinamik/belirsiz/çözümlenemeyen Git komutları, Hook iç hatası.
  *   - (çıktı yok, çıkış 0) : karar yok → Claude Code'un normal izin akışı devam eder.
+ *     PR açma ve birleştirme böyledir: kullanıcı kararı (23.12.2026), koşullar CLAUDE.md "Canlıya alma".
  *
  * GÜVENLİK SINIRLARI (bkz. test/OKU.md "Git güvenlik Hook'u"):
  *   - Claude Code belgesine göre Hook başlatılamazsa (node yok, dosya yok), 0/2 dışı kodla
@@ -477,13 +478,13 @@ export function mcpIncele(arac, girdi) {
     case 'create_branch':
       if (typeof g.branch === 'string' && korunanMi(g.branch)) return sonuc('deny', 'korunan dal adıyla dal oluşturma yasak: ' + dalAdiNormal(g.branch));
       return YOK;
-    case 'merge_pull_request':
+    case 'create_pull_request':
+    case 'merge_pull_request': // kullanıcı kararı 23.12.2026: testleri geçen PR ayrıca sorulmadan birleştirilir (CLAUDE.md "Canlıya alma")
+      return YOK;
     case 'enable_pr_auto_merge':
-      return sonuc('deny', `${ad}: hedef dal girdiden doğrulanamıyor; merge kullanıcı tarafından GitHub'da yapılmalı`);
+      return sonuc('deny', `${ad}: testlerin beklenmesi garanti değil; testler geçince merge_pull_request ile birleştir`);
     case 'update_pull_request_branch':
       return sonuc('ask', 'update_pull_request_branch PR dalına yazar — dal girdiden doğrulanamıyor');
-    case 'create_pull_request':
-      return sonuc('ask', `PR açma kullanıcı onayı gerektirir (base: ${g.base || '?'}, head: ${g.head || '?'})`);
     case 'update_pull_request':
       if (typeof g.base === 'string' && korunanMi(g.base)) return sonuc('ask', 'PR hedefi korunan dala çevriliyor: ' + dalAdiNormal(g.base));
       return YOK;
