@@ -1,7 +1,7 @@
 # DURUM — kısa not (en fazla 40 satır)
 Gerçek dal, HEAD ve sürüm oturum başlangıç betiğinden okunur (`node .claude/hooks/oturum-basla.mjs`). Bu dosya yalnız önemli bir şey değişince güncellenir.
 
-- Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız kullanıcı onayıyla.
+- Çalışma dalı: `main` (TEK DAL: canlı + GitHub Pages, 09.12.2026). Oturumlar main'den kendi claude/... dalını açar; main'e yalnız PR ile, testler geçince oturum kendisi birleştirir (kullanıcı kararı 23.12.2026, CLAUDE.md "Canlıya alma").
 - Çalışma düzeni: kullanıcı görevleri sohbette doğrudan verir; değişiklik → ilgili testler → kısa sonuç (CLAUDE.md "Çalışma düzeni").
 - Deneme ortamı (staging) v237'de kalıcı olarak kaldırıldı (kod, betikler, belgeler). Firebase'deki staging projesi elle silinebilir.
 
