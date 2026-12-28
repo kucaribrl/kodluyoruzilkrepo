@@ -67,8 +67,8 @@ const out = await page.evaluate(async () => {
     // 3) WhatsApp mesajı — renkler var, parti geçmiyor
     malSipGonder(s.id);
     await sleep(150);
-    const wa = window.__opened.find(u => /wa\.me|whatsapp/.test(u)) || '';
-    const dec = decodeURIComponent(wa);
+    const dec = _waG.txt; /* v251: mesaj resim / PDF penceresinde */
+    document.getElementById('sov').classList.remove('show');
     ok('WA: renk satırları mesajda', dec.includes('Beyaz') && dec.includes('Siyah'));
     ok('WA: mesajda parti YOK', !dec.includes('parti'));
 

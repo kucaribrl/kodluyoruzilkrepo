@@ -32,6 +32,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.v2.rules` / `storage.rules` (+ `functions/`).
 - `yazici-agent/` (Node.js, Windows): buluttaki `yazdirma` kuyruğunu dinler (program hesabıyla, rol `ajan`). `sessiz-yazici/`: sessiz baskı betiği.
   WhatsApp v238'den beri yalnız elle: mesaj uygulamada hazırlanır, WhatsApp'ta açılır (`waAc`); otomatik gönderim / `wa_kuyruk` / `wa-agent` yok.
+  v251: mesaj düz yazı değil resim / PDF gider: yeni gönderim `waAc(tel, metin, {ad, not, sonra})` ile yazılır (test 101).
   v245: depocuda WhatsApp hiç açılmaz; sipariş aşaması müşterinin portal belgesine yönetici / ortak cihazından kendiliğinden yazılır (`sipMusteriYansit`), uygulamada bildirim çıkar (test 98).
 - Yayın: GitHub Pages, `main` dalından. Çalışma dalına push yalnız GitHub testlerini çalıştırır.
 
@@ -49,6 +50,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   Bulut 2'nin alan listesidir (`_b2Alanlar`) — yeni listeyi ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; toplanan sayaç alanları (bakiye/stok)
   `js/bulut2/cekirdek.mjs` `OZET_ALAN` / `STOK_LISTE`.
 - Kayıtlar `_m` damgası taşır; silinenler `_tomb` ile izlenir. Kayıt fiziksel silinmez: iptal = `iptal:true` (çizili kalır).
+- Kim / nerede (v251): `_damgala` yeni kayda `yapan:{ad,lok,t}` yazar (`_IZ_LISTE`), iptal / transfer teslimi `iptalYapan` / `teslimYapan`; `lokId`'nin yerine geçmez. Liste: `islemGecmisi`.
 - Para: `kalem.fiyat` HER ZAMAN TL; satışın `tutar`/`odenen`/`tasima`/`ekstralar` alanları satışın para biriminde (`s.pb`); çevirme `satisDiv(s)`.
   Ürün fiyatı `urunSatisTL(u)` / `urunAlisTL(u)`. Seri üründe `u.alis`/`u.satis` PARÇA başıdır, `birimAdet(u)` seri adedi.
 - Çok lokasyon: ürün stoğu `renk.loklar[lokId]` (ya da `u.loklar`) gerçek kaynak; `.stok` sadece aktif lokasyonun yansıması
