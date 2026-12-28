@@ -1,4 +1,4 @@
-// v257 — SİPARİŞ İPTAL SEBEBİ. Gerçek index.html, yerel kip, dış ağ kapalı. A satış iptali · B ön sipariş iptali.
+// v258 — SİPARİŞ İPTAL SEBEBİ. Gerçek index.html, yerel kip, dış ağ kapalı. A satış iptali · B ön sipariş iptali.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';

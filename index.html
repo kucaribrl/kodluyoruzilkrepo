@@ -1313,7 +1313,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-257'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-258'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1878,7 +1878,7 @@ const jsq=s=>(s==null?'':String(s)).replace(/\\/g,'\\\\').replace(/'/g,"\\'").re
 const guvenliRenk=s=>{s=String(s==null?'':s).trim();return /^(#[0-9a-f]{3,8}|[a-z]{3,20}|var\(--[a-z0-9-]+\)|rgba?\([0-9.,%\s]+\)|linear-gradient\([a-z0-9#(),.%\s-]+\))$/i.test(s)?s:'#ccc';};
 function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),Math.max(1200,+ms||1900))}
 let _cYes=null;
-/* v257: iptal sebebi (isteğe bağlı) — onay penceresine eklenir; yazılan sebep onYes'e verilir, kayıtta iptalNedeni olarak durur */
+/* v258: iptal sebebi (isteğe bağlı) — onay penceresine eklenir; yazılan sebep onYes'e verilir, kayıtta iptalNedeni olarak durur */
 const IPTAL_NEDENLERI=['Müşteri vazgeçti','Ürün yok','Yanlış girildi','Ödeme gelmedi','Fiyatta anlaşılamadı'];
 function _nedenAlani(){return `<label style="margin-top:12px">İptal sebebi</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${IPTAL_NEDENLERI.map(n=>`<button type="button" class="btn ghost sm" style="width:auto;padding:6px 10px" onclick="this.parentNode.nextElementSibling.value=this.textContent">${esc(n)}</button>`).join('')}</div><input data-iptal-neden maxlength="200" placeholder="Sebep seç ya da yaz">`;}
 function _nedenOku(kutu){const i=$(kutu).querySelector('[data-iptal-neden]');return i?i.value.trim().slice(0,200):undefined;}
@@ -2010,19 +2010,21 @@ const ROLLER={
   ortak:{ad:'Ortak',ic:'🤝',kar:true,maliyet:true,para:true,urunYaz:true,hammadde:true,views:'panel,satis,stok,cari,kasa,cek,uretim,portal,rapor,ayarlar'},
   magaza:{ad:'Mağaza Elemanı',ic:'🏪',kar:false,maliyet:true,para:false,urunYaz:false,hammadde:false,views:'panel,satis,stok,cari,ayarlar'},
   depocu:{ad:'Depocu',ic:'📦',kar:false,maliyet:false,para:false,urunYaz:false,hammadde:false,views:'panel,stok,ayarlar'},
-  fason:{ad:'Fasoncu (Üretim)',ic:'🧵',kar:false,maliyet:false,para:false,urunYaz:false,hammadde:true,views:'panel,uretim,stok,cari,ayarlar'},
+  fason:{ad:'Fasoncu (Üretim)',ic:'🧵',kar:false,maliyet:false,para:false,urunYaz:false,hammadde:true,views:'panel,uretim,stok,ayarlar'},
   fasontakip:{ad:'Fason Takipçi',ic:'🧵',kar:false,maliyet:false,para:false,urunYaz:false,hammadde:true,views:'panel,uretim,stok,ayarlar'},
 };
 // Rolün EFEKTİF yetkisi: koddaki varsayılan + patronun Ayarlar'dan yaptığı değişiklik (db.rolAyar)
+/* v257: fasoncu işletmenin cari bakiyelerini göremez; Rol İzinleri de bunu açmaz (eskiden açılmış izin geçersizdir) */
+function rolKilitli(rol,k){return rol==='fason'&&(k==='cari'||k==='para')}
 function rolYetki(rol){
   const base=ROLLER[rol]||ROLLER.patron;
   if(rol==='patron')return base; // patron kilitlenemez, hep tam yetki
   const ov=(db.rolAyar||{})[rol];
   if(!ov)return base;
   const y={...base};
-  ['kar','maliyet','para','urunYaz','hammadde'].forEach(k=>{if(ov[k]!=null)y[k]=!!ov[k];});
+  ['kar','maliyet','para','urunYaz','hammadde'].forEach(k=>{if(ov[k]!=null&&!rolKilitli(rol,k))y[k]=!!ov[k];});
   const set=new Set(base.views.split(','));
-  if(ov.views)Object.keys(ov.views).forEach(v=>{if(ov.views[v])set.add(v);else set.delete(v);});
+  if(ov.views)Object.keys(ov.views).forEach(v=>{if(ov.views[v]&&!rolKilitli(rol,v))set.add(v);else set.delete(v);});
   ['panel','ayarlar'].forEach(v=>set.add(v)); // bu ikisi kapatılamaz
   y.views=[...set].join(',');
   return y;
@@ -2317,10 +2319,10 @@ function cizRolIzin(){
   const b=$('ri-body');if(!b)return;
   b.innerHTML=
     `<div class="sec" style="margin-top:8px">Ekranlar</div><div class="card" style="padding:4px 13px">`+
-    RI_EKRAN.map(([v,ad])=>`<label class="ckrow" style="margin:8px 0"><input type="checkbox" ${vs.has(v)?'checked':''} onchange="rolIzinSet('${_riRol}','v','${v}',this.checked)"><span>${ad}</span></label>`).join('')+
+    RI_EKRAN.filter(([v])=>!rolKilitli(_riRol,v)).map(([v,ad])=>`<label class="ckrow" style="margin:8px 0"><input type="checkbox" ${vs.has(v)?'checked':''} onchange="rolIzinSet('${_riRol}','v','${v}',this.checked)"><span>${ad}</span></label>`).join('')+
     `</div><div class="sec">Yetkiler</div><div class="card" style="padding:4px 13px">`+
-    RI_YETKI.map(([k,ad,sub])=>`<label class="ckrow" style="margin:8px 0"><input type="checkbox" ${y[k]?'checked':''} onchange="rolIzinSet('${_riRol}','y','${k}',this.checked)"><span>${ad}<br><small style="color:var(--sub);font-weight:600">${sub}</small></span></label>`).join('')+
-    `</div>${_riRol==='ortak'?'<div class="mini" style="margin-top:8px;color:var(--warn)">⚠️ Ortak\'tan para/kâr yetkisini kısarsan o hesap kısıtlı görünüme düşer (PIN ile Patron\'a dönüş her zaman açık).</div>':''}`;
+    RI_YETKI.filter(([k])=>!rolKilitli(_riRol,k)).map(([k,ad,sub])=>`<label class="ckrow" style="margin:8px 0"><input type="checkbox" ${y[k]?'checked':''} onchange="rolIzinSet('${_riRol}','y','${k}',this.checked)"><span>${ad}<br><small style="color:var(--sub);font-weight:600">${sub}</small></span></label>`).join('')+
+    `</div>${_riRol==='ortak'?'<div class="mini" style="margin-top:8px;color:var(--warn)">⚠️ Ortak\'tan para/kâr yetkisini kısarsan o hesap kısıtlı görünüme düşer (PIN ile Patron\'a dönüş her zaman açık).</div>':''}${_riRol==='fason'?'<div class="mini" style="margin-top:8px">🔒 Fasoncu cari hesapları ve bakiyeleri hiçbir zaman göremez.</div>':''}`;
 }
 function rolIzinSet(rol,tur,k,val){
   if(!adminMi())return toast('Yetkiniz yok');
@@ -2866,7 +2868,7 @@ function malSipForm(id){
   cizMsSatir();malSipFiyatCiz();msTedBorc();
 }
 function msTedBorc(){const el=$('ms-ted-borc');if(!el)return;const t=tedBorc($('ms-ted')?.value);
-  el.innerHTML=!t?'':(t.str==='0'?`✓ Kayıtlı tedarikçi · borç yok`:`💰 Bu tedarikçiye borcun: <b style="color:var(--bad)">${t.str}</b>`);}
+  el.innerHTML=!t?'':!canSee('cari')?'✓ Kayıtlı tedarikçi':(t.str==='0'?`✓ Kayıtlı tedarikçi · borç yok`:`💰 Bu tedarikçiye borcun: <b style="color:var(--bad)">${t.str}</b>`);}
 function msKatDegis(){const kat=$('ms-kat')?.value||'Kumaş';const cfg=katCfg(kat);const bs=$('ms-birim');
   if(bs){const cur=bs.value;bs.innerHTML=cfg.birimler.concat(HAM_BIRIMLER.filter(x=>!cfg.birimler.includes(x))).map(x=>`<option>${x}</option>`).join('');bs.value=cfg.birimler.includes(cur)?cur:cfg.birimler[0];}
   const gw=$('ms-spec-wrap');if(gw)gw.style.display=kat==='Kumaş'?'flex':'none';
@@ -3870,7 +3872,7 @@ function hamAcilisToggle(){const on=$('h-acilis')&&$('h-acilis').checked;const t
 // Tedarikçiye güncel borç metni
 function tedBorc(ad){const c=ad?db.cariler.find(x=>x.tip==='tedarikci'&&(x.ad||'').toLowerCase()===(ad||'').trim().toLowerCase()):null;if(!c)return null;const p=[];if(+c.bakiye)p.push(money(c.bakiye,'TL'));if(+c.bakiyeUSD)p.push(money(c.bakiyeUSD,'USD'));return {c,str:p.length?p.join(' + '):'0'};}
 function hamTedBorc(){const el=$('h-ted-borc');if(!el)return;const t=tedBorc($('h-ted')?.value);
-  el.innerHTML=!t?'':(t.str==='0'?`✓ Kayıtlı tedarikçi · borç yok`:`💰 Bu tedarikçiye borcun: <b style="color:var(--bad)">${t.str}</b>`);}
+  el.innerHTML=!t?'':!canSee('cari')?'✓ Kayıtlı tedarikçi':(t.str==='0'?`✓ Kayıtlı tedarikçi · borç yok`:`💰 Bu tedarikçiye borcun: <b style="color:var(--bad)">${t.str}</b>`);}
 function hamKatDegis(){const sel=$('h-kat');let kat=sel?.value||'Kumaş';
   if(kat==='__yeni'){ // yeni tür ekle
     const ad=(prompt('Yeni malzeme türü (ör. İplik, Tela, Vatka):')||'').trim();
@@ -6768,9 +6770,8 @@ function satisGeriAl(id){const s0=db.satislar.find(x=>x.id===id);
 /* ---------- CARİ ---------- */
 let cariTab='musteri', cariLokFilt='hepsi';
 function rCari(){
-  const fasoncu=db.rol==='fason';
-  const tabs=fasoncu?[['fason','🧵 Fason'],['tedarikci','🚚 Tedarikçi']]:[['musteri','👥 Müşteri'],['tedarikci','🚚 Tedarikçi'],['fason','🧵 Fason'],['gider','☕ Gider']];
-  if(fasoncu&&(cariTab==='musteri'||cariTab==='gider'))cariTab='fason';
+  if(!canSee('cari'))return go('panel');
+  const tabs=[['musteri','👥 Müşteri'],['tedarikci','🚚 Tedarikçi'],['fason','🧵 Fason'],['gider','☕ Gider']];
   let html=`<div class="tabs">`+tabs.map(t=>`<div class="tb ${cariTab===t[0]?'on':''}" onclick="cariTab='${t[0]}';rCari()">${t[1]}</div>`).join('')+`</div>`;
   html+=`<input class="search" id="ara-cari" placeholder="🔍 Ara..." oninput="rCariList()">`;
   if(cariTab==='musteri'){
@@ -6886,7 +6887,9 @@ function silCari(id){
   askKritik(`${c.ad} silinsin mi?\n(Hiç kaydı ve borcu yok)`,()=>{db.cariler=db.cariler.filter(x=>x.id!==id);save();closeM();rCari();toast('Silindi')},'Sil','Cari Sil')}
 function musLokDegistir(id){const c=cari(id);if(!c||lokListe().length<2)return;
   open_('🏬 Müşterinin mağazası',`<div class="mini">"${esc(c.ad)}" hangi mağazanın müşterisi?</div><label>Mağaza</label><select id="ml-lok">${magazaListe().map(l=>`<option value="${l.id}" ${(c.lokId||ANA_LOK)===l.id?'selected':''}>${lokIc(l.id)} ${esc(l.ad)}</option>`).join('')}</select><button class="btn" style="margin-top:12px" onclick="(function(){const c=cari(${id});if(c){c.lokId=$('ml-lok').value;save()}closeM();cariKart(${id});toast('Mağaza güncellendi ✓')})()">Kaydet</button>`);}
+function cariGizliUyar(){toast('🔒 Cari hesapları görme yetkiniz yok')}
 function cariKart(id){
+  if(!canSee('cari'))return cariGizliUyar();
   const c=cari(id);const isMus=c.tip==='musteri';
   const sat=db.satislar.filter(s=>s.mid===id).sort((a,b)=>b.tarih-a.tarih);
   const b=c.bakiye,cls=b>0?'neg':b<0?'pos':'',lbl=isMus?(b>0?'Borçlu':b<0?'Alacaklı':'Kapalı'):(b>0?'Ona borcun':b<0?(c.tip==='gider'?'Borç yazılmadan ödenen':'Senden alacağı'):'Kapalı');
@@ -7177,7 +7180,7 @@ function tahsilatHatirlat(){
     <div style="margin-top:10px">${list.length?list.map(({c,g})=>`<div class="li"><div class="lt">${esc(c.ad)}<small class="${g>=15?'':''}" style="${g>=15?'color:var(--bad);font-weight:700':''}">${g?g+' gündür ödeme yok':'ödeme yok'} · ${TL(c.bakiye)} borç</small></div><button class="btn g sm" style="width:auto;padding:8px 12px;margin:0" onclick="waHatirlat(${c.id})">📱</button></div>`).join(''):'<div class="mini">Borçlu müşteri yok 🎉</div>'}</div>
   `);
 }
-function ekstreGoster(id,pb){
+function ekstreGoster(id,pb){if(!canSee('cari'))return cariGizliUyar();
   const c=cari(id);if(!c)return;pb=pbGecerli(pb)?pb:(['TL','USD','EUR'].find(x=>Math.abs(cariBak(c,x))>=0.005)||'TL');
   const {evs,devir}=cariEkstre(id,pb);let run=devir;const f=v=>money(Math.abs(v),pb);
   const pbs=['TL','USD','EUR'].filter(x=>x===pb||Math.abs(cariBak(c,x))>=0.005||cariEkstre(id,x).evs.length);
@@ -8395,11 +8398,12 @@ function fasonKarne(fid){let is=0,adet=0,defo=0,gunTop=0,gunN=0,acikIs=0,acikAde
   return {is,adet,defo,firePct,ortGun:gunN?Math.round(gunTop/gunN):null,acikIs,acikAdet};
 }
 function fasonKarneListe(){
+  const cg=canSee('cari'); /* v257: borç yalnız cari gören role */
   const list=fasonlar().map(f=>({f,k:fasonKarne(f.id)})).sort((a,b)=>a.k.firePct-b.k.firePct||(a.k.ortGun||99)-(b.k.ortGun||99));
   open_('📊 Fason Karnesi',`<div class="mini">İş sayısı, fire oranı ve ortalama teslim süresine göre. Düşük fire + hızlı = iyi fason.</div>`+
     (list.length?list.map(({f,k})=>{const iyi=k.firePct<=3&&k.ortGun!=null&&k.ortGun<=12;
-      return `<div class="card" style="padding:12px;margin-top:9px;cursor:pointer" onclick="closeM();go('cari');setTimeout(()=>cariKart(${f.id}),150)"><div style="display:flex;align-items:center;gap:10px"><div class="av p">🧵</div><div class="mid"><div class="t">${esc(f.ad)}${iyi?' ⭐':''}</div><div class="s">${k.is} iş · ${k.adet} adet üretildi${k.acikIs?` · şu an ${k.acikAdet} fasonda`:''}</div></div></div>
-        <div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1;text-align:center;background:${k.firePct>5?'var(--bad-s)':'var(--good-s)'};border-radius:9px;padding:7px"><div style="font-weight:800;color:${k.firePct>5?'var(--bad)':'var(--good)'}">%${k.firePct}</div><div style="font-size:9px;color:var(--sub)">FİRE</div></div><div style="flex:1;text-align:center;background:var(--ln2);border-radius:9px;padding:7px"><div style="font-weight:800">${k.ortGun!=null?k.ortGun+' gün':'—'}</div><div style="font-size:9px;color:var(--sub)">ORT. SÜRE</div></div><div style="flex:1;text-align:center;background:var(--ln2);border-radius:9px;padding:7px"><div style="font-weight:800">${TL(f.bakiye||0)}</div><div style="font-size:9px;color:var(--sub)">BORÇ</div></div></div></div>`;
+      return `<div class="card" style="padding:12px;margin-top:9px"${cg?` onclick="closeM();go('cari');setTimeout(()=>cariKart(${f.id}),150)"`:''}><div style="display:flex;align-items:center;gap:10px"><div class="av p">🧵</div><div class="mid"><div class="t">${esc(f.ad)}${iyi?' ⭐':''}</div><div class="s">${k.is} iş · ${k.adet} adet üretildi${k.acikIs?` · şu an ${k.acikAdet} fasonda`:''}</div></div></div>
+        <div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1;text-align:center;background:${k.firePct>5?'var(--bad-s)':'var(--good-s)'};border-radius:9px;padding:7px"><div style="font-weight:800;color:${k.firePct>5?'var(--bad)':'var(--good)'}">%${k.firePct}</div><div style="font-size:9px;color:var(--sub)">FİRE</div></div><div style="flex:1;text-align:center;background:var(--ln2);border-radius:9px;padding:7px"><div style="font-weight:800">${k.ortGun!=null?k.ortGun+' gün':'—'}</div><div style="font-size:9px;color:var(--sub)">ORT. SÜRE</div></div>${cg?`<div style="flex:1;text-align:center;background:var(--ln2);border-radius:9px;padding:7px"><div style="font-weight:800">${TL(f.bakiye||0)}</div><div style="font-size:9px;color:var(--sub)">BORÇ</div></div>`:''}</div></div>`;
     }).join(''):emp('🧵','Fason firma yok. Cari › Fason\'dan ekle.')));
 }
 function fasonHatirlat(id,x){const i=db.isemirleri.find(v=>v.id===id);if(!i)return;const d=i.duraklar[x];const f=d.fasonId?cari(d.fasonId):null;
