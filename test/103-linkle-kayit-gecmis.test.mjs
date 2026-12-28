@@ -50,6 +50,8 @@ await page.evaluate(() => { __hata = false; __yaz = []; __onay = []; document.ge
 T('A6 "Kartsız Onayla" yalnız onaylar, sipariş bilgisi yazmaz', r.onay.length === 1 && r.onay[0].b.cariId === 0 && !r.yaz.length, r);
 await page.evaluate(() => { __onay = []; __yaz = []; document.getElementById('ku-rol-yeni-1').value = 'depocu'; return bulutKulOnayUI('yeni-1'); }); r = await durum();
 T('A7 personel onayında uyarı yok, müşteri belgesi yazılmaz', !r.sor && r.onay.length === 1 && !r.yaz.length, r);
+const p = await page.evaluate(() => { portalPaylas(); return { ic: _waG.ic, url: _waUrl(), adres: location.href.split('#')[0] + '#siparis' }; });
+T('P1 "Linki Paylaş" mesajında kayıt adımları ve doğru bağlantı var', /Kayıt Ol/.test(p.ic) && /en az 6 haneli/i.test(p.ic) && p.url === p.adres, p);
 T('Z sayfa hatası yok', errs.length === 0, errs);
 console.log(`\n${ok} PASS, ${fail} FAIL`);
 await br.close(); srv.close(); process.exit(fail ? 1 : 0);
