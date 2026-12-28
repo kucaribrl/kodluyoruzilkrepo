@@ -52,7 +52,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   Bulut 2'nin alan listesidir (`_b2Alanlar`) — yeni listeyi ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; toplanan sayaç alanları (bakiye/stok)
   `js/bulut2/cekirdek.mjs` `OZET_ALAN` / `STOK_LISTE`.
 - Kayıtlar `_m` damgası taşır; silinenler `_tomb` ile izlenir. Kayıt fiziksel silinmez: iptal = `iptal:true` (çizili kalır).
-  Tek istisna (v262, kullanıcı kararı): yalnız patron (`patronMu`; ortak değil) satışı / malzeme siparişini / ürünü "Tamamen Sil"er. Geçmişi olan ürün `silindi:true` ile ekranlardan kalkar (kâr maliyeti karttan okunur): ekranda ürün listelerken `urunListe()` ya da `!u.pasif` kullan.
+  Tek istisna (v263, kullanıcı kararı): yalnız patron (`patronMu`; ortak değil) satışı / malzeme siparişini / ürünü "Tamamen Sil"er. Geçmişi olan ürün `silindi:true` ile ekranlardan kalkar (kâr maliyeti karttan okunur): ekranda ürün listelerken `urunListe()` ya da `!u.pasif` kullan.
 - Kim / nerede (v251): `_damgala` yeni kayda `yapan:{ad,lok,t}` yazar (`_IZ_LISTE`), iptal / transfer teslimi `iptalYapan` / `teslimYapan`; `lokId`'nin yerine geçmez. Ayrı liste yok (kullanıcı kararı, v252): işleme dokununca açılan ayrıntıda yazar (`_izBlok`, `hareketDetay`). Sayım: ürün / malzeme kaydında `sayimlar` (`_sayimIz`, son 30; kartta `_sayimGecmisi`).
 - Para: `kalem.fiyat` HER ZAMAN TL; satışın `tutar`/`odenen`/`tasima`/`ekstralar` alanları satışın para biriminde (`s.pb`); çevirme `satisDiv(s)`.
   Ürün fiyatı `urunSatisTL(u)` / `urunAlisTL(u)`. Seri üründe `u.alis`/`u.satis` PARÇA başıdır, `birimAdet(u)` seri adedi.
@@ -63,6 +63,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
 - Gün sonu (v202): bulutta `isletme/{iid}/gunSonuGuncel` + yalnız eklenebilir `gunSonuGecmis` (`js/gunsonu-gecmis.mjs`); `db.gunSonu` yalnız kopya.
 - Rol/izin: `ROLLER`, `rolYetki`, `canSee`, `adminMi`, `paraGoster`, `karGoster`. İstemci kontrolü tek başına güvenlik değildir; gerekirse kurallar da güncellenir.
+- Her şeyi sıfırla (v262): bulut açıkken toplu silme yalnız `sifirlaAc` ile; yeni liste eklersen iş kaydıysa `_veriBosalt`'a da ekle (test 108).
 
 ## Kod yazma kuralları
 - `index.html` büyük ve tek dosya: değişiklikten sonra TÜM `<script>` bloklarını `new vm.Script()` ile ayrıştırarak doğrula.

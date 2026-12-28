@@ -1,4 +1,4 @@
-// v262 — PATRONA ÖZEL TAMAMEN SİLME. Gerçek index.html, yerel kip, dış ağ kapalı. A yetki · B satış / iade · C ürün · D malzeme siparişi. (Bulut 2 + sunucu denetimi: test 47 E9–E11)
+// v263 — PATRONA ÖZEL TAMAMEN SİLME. Gerçek index.html, yerel kip, dış ağ kapalı. A yetki · B satış / iade · C ürün · D malzeme siparişi. (Bulut 2 + sunucu denetimi: test 47 E9–E11)
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';

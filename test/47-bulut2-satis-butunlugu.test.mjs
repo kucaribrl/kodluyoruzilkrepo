@@ -294,7 +294,7 @@ async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'atta
   const ck = Object.keys(sahte.etki).find(k => k.startsWith('c|')); sahte.etki[ck] *= 10; const sOnce = temizAnlik();
   const rs = await sunucu.istemci().uygula(sahte);
   T('S1 cari etkisi şişirilmiş sahte satış işlemi doğrudan sunucuya: RED ve sunucuda hiçbir şey değişmedi', rs.sonuc === 'red' && temizAnlik() === sOnce, rs);
-  // E9–E11 v262 TAMAMEN SİL (patron): iptal + silme sunucu denetiminden geçer, öteki cihazdan da kalkar, etkisi bir kez
+  // E9–E11 v263 TAMAMEN SİL (patron): iptal + silme sunucu denetiminden geçer, öteki cihazdan da kalkar, etkisi bir kez
   { const nT = sunucu.denetimler.length, r0 = (await durum(A)).r + (await durum(B)).r; const c0 = so('c|9001|bakiye'), h0 = so('h|9101|bakiye'), st0 = so(SK('L-ana'));
     for (const C of [A, B]) await C.p.evaluate(() => { db.rol = 'patron'; });
     await A.p.evaluate((id) => satisTamSil(id), e1.s.id); await kritikOnay(A.p); await sakin(A, B); await bekle(400);

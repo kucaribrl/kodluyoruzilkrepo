@@ -1312,7 +1312,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-262'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-263'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1853,12 +1853,82 @@ function bosBaslat(){
   if(bulut2Aktif()||_b2)return toast('⛔ Bulut açıkken "Test verilerini temizle" kapalı — silme bütün cihazlara geçer ve geri alınamaz');
   askConfirm('🧹 Sıfırdan başla?\n\nTÜM örnek/test verileri silinecek: ürünler, cariler, satışlar, kasa hareketleri, çekler, iş emirleri, bekleyen siparişler.\n\nKORUNUR: firma bilgilerin, döviz kuru, indirim kademeleri, roller, PIN.\n\nÖnce otomatik yedek alınır (geri dönebilirsin). Devam?',()=>{
     autoYedek('sıfırdan başlamadan önce');
-    db.urunler=[];db.cariler=[];db.satislar=[];db.cekler=[];db.isemirleri=[];db.bekleyenPortal=[];db.hareketler=[];db.portalTaslak=[];db.stokBildirim=[];db.duzenliGider=[];db.hammadde=[];db.malSiparis=[];db.malKat=[];db.ortakHarcama=[];db.kuponlar=[];db.kampanya=null;
+    _veriBosalt();
     db.hesaplar=[{id:nid('oh'),ad:'Nakit Kasa',tur:'nakit',bakiye:0}]; // seq sıfırlanmaz (maliyet/kart id'leri çakışmasın); hesap kendi sayacını kullanır
     try{seqFix(db)}catch(e){}
     save();closeM();go('panel');toast('🧹 Temizlendi — sıfırdan başlayabilirsin ✓');
   },'Evet, temizle');
 }
+/* İş kayıtlarını boşaltır (kaydetmez). KALIR: firma, kur, kademe, roller, PIN, lokasyonlar, POS tanımları, durak şablonları, hesap listesi, gün sonu kayıtları, işlenmiş sipariş defteri. */
+function _veriBosalt(){['urunler','hammadde','cariler','satislar','musSiparis','bekleyenPortal','hareketler','cekler','isemirleri','maliyetler','uretimPlan','malSiparis','malKat','transferler','kirikTransfer','spBildirim','stokBildirim','ortakHarcama','duzenliGider','kuponlar','portalFav','portalTaslak'].forEach(k=>{db[k]=[];});
+  db.kampanya=null;db.kirmaToplam=0;delete db.satisTaslak;}
+/* v262 HER ŞEYİ SIFIRLA (kullanıcı isteği, 28.12.2026) — bulut AÇIKKEN bütün iş kayıtlarını siler, isteğe bağlı yeni örnek veri yükler.
+   Silme sıradan işlem olarak buluta gider (kayıt → mezar, bakiye / stok → 0): bütün cihazlar kendiliğinden boşalır, işlem ↔ bakiye mutabakatı bozulmaz.
+   Koruma: yalnız yönetici, bulut bağlı ve bekleyen işlem yok, yedek dosyası indirilmiş, PIN / "SİL". */
+let _sfYedekT=0,_sfCalisiyor=false;
+function _sfEngel(){if(_kurtarma.durum!=='tamam')return 'Veri kurtarma tamamlanmadı';if(!adminMi()||canliRol()!=='admin')return 'Yalnız yönetici sıfırlayabilir';
+  if(_sfCalisiyor)return 'Sıfırlama sürüyor';if(!_b2)return 'Bulut bağlı değil — internet bağlantısını ve bulut girişini kontrol edin';
+  if(_b2.sunucuKipi||portalSunucuAcik())return 'Güvenilir sunucu kipinde toplu silme kapalı';
+  const s=_b2.m.durum();if(!navigator.onLine||s.cevrimici===false)return 'İnternet yok — sıfırlama çevrimdışı yapılamaz';
+  if(s.bekleyen||s.reddedilen||s.hatali)return 'Buluta gitmemiş işlem var — önce Ayarlar → Bulut Senkronu ekranından tamamlayın';return '';}
+function sifirlaAc(){const e=_sfEngel();if(e)return toast('⛔ '+e,4000);_sfYedekT=0;const n=L=>(db[L]||[]).length;
+  open_('🧹 Her Şeyi Sıfırla',`<div class="warnbox">⚠️ Bütün cihazlardan ve buluttan silinir, <b>geri alınamaz</b>. Aralarında gerçek kayıt varsa o da gider.</div>
+    <div class="mini" style="line-height:1.6;margin-top:10px"><b>Silinecek:</b> ${n('urunler')} ürün ve stokları · ${n('hammadde')} malzeme · ${n('cariler')} cari · ${n('satislar')} satış · ${n('musSiparis')+n('bekleyenPortal')} sipariş · ${n('hareketler')} kasa / cari hareketi · ${n('cekler')} çek · ${n('isemirleri')} iş emri. Kasa ve banka bakiyeleri 0 olur.<br>
+    <b>Kalacak:</b> firma bilgileri, kur, mağaza / depo listesi, kasa ve banka hesaplarının adları, roller, PIN, giriş hesapları, kesinleşmiş gün sonu kayıtları.<br>Öbür telefon ve bilgisayarlar açık ve internete bağlı olsun: birinde gönderilmemiş işlem kalırsa sonradan geri gelebilir.</div>
+    <button class="btn" style="margin-top:12px" onclick="sifirlaYedek()">1 · 💾 Yedeği indir</button>
+    <label style="display:flex;gap:9px;align-items:center;margin-top:12px"><input type="checkbox" id="sf-indi" style="width:auto"> Yedek dosyası cihazıma indi, kontrol ettim</label>
+    <label style="display:flex;gap:9px;align-items:center;margin-top:8px"><input type="checkbox" id="sf-ornek" style="width:auto" checked> Silince yeni örnek verileri yükle</label>
+    <button class="btn danger" style="margin-top:12px" onclick="sifirlaOnay()">2 · 🧹 Her şeyi sıfırla</button>`);}
+function sifirlaYedek(){try{yedekAl();_sfYedekT=Date.now();}catch(e){_sfYedekT=0;toast('⛔ Yedek indirilemedi — hiçbir şey silinmedi',4000);}}
+function sifirlaOnay(){const e=_sfEngel();if(e)return toast('⛔ '+e,4000);
+  if(!_sfYedekT||Date.now()-_sfYedekT>1800000)return toast('Önce yedeği indirin');if(!$('sf-indi').checked)return toast('Yedek dosyasının indiğini kontrol edip kutuyu işaretleyin');
+  const ornek=$('sf-ornek').checked;
+  askKritik('Bütün ürünler, stoklar, müşteriler, satışlar, siparişler, kasa hareketleri, çekler ve iş emirleri BÜTÜN cihazlardan silinecek. Geri alınamaz.',()=>{_sifirla(ornek);},'Her Şeyi Sil','Her Şeyi Sıfırla');}
+async function _sifirla(ornek){const e=_sfEngel();if(e)return toast('⛔ '+e,4000);_sfCalisiyor=true;
+  open_('🧹 Sıfırlanıyor…','<div class="infobox">Kayıtlar siliniyor ve buluta gönderiliyor. Bitene kadar uygulamayı kapatmayın.</div>');
+  try{siparisDinlemeDur();autoYedek('Her şeyi sıfırlamadan önce');
+    (db.bekleyenPortal||[]).forEach(siparisIsle);_veriBosalt();(db.hesaplar||[]).forEach(h=>{h.bakiye=0;});
+    b2Etiket({tur:'hesapAc',aciklama:'Her şeyi sıfırla (yönetici)'});save();
+    const ek=await _sifirlaBulutEk();let gitti=await _b2Bosalt(120000);
+    if(gitti&&ornek){_ornekYukle();gitti=await _b2Bosalt(60000);}
+    try{if(_fb&&bulutGirisli()&&(await _fb.collection('magaza').doc(MAGAZA_ID).get()).exists){const y=db.yayinSon;await bulutYayinla();if(db.yayinSon===y)ek.push('müşteri kataloğu');}}catch(x){ek.push('müşteri kataloğu');}
+    go('panel');open_(gitti&&!ek.length?'✅ Sıfırlandı':'⚠️ Sıfırlama tamamlanmadı',`<div class="${gitti&&!ek.length?'okbox':'warnbox'}">${gitti?'Bütün kayıtlar silindi'+(ornek?', yeni örnek veriler yüklendi':'')+'.':'Bazı işlemler buluta gönderilemedi. İnternet gelince kendiliğinden yeniden denenir; Ayarlar → Bulut Senkronu ekranından izleyin.'+(ornek?' Örnek veriler yüklenmemiş olabilir.':'')}${ek.length?'<br>Silinemeyen: '+esc(ek.join(', '))+'. Sıfırlamayı yeniden çalıştırın.':''}</div><button class="btn" style="margin-top:12px" onclick="closeM()">Tamam</button>`);
+  }catch(x){console.warn('sifirla',x);open_('⚠️ Sıfırlama yarıda kaldı',`<div class="warnbox">${esc((x&&x.message)||String(x))}</div><div class="mini">Yedek dosyanız duruyor. Sıfırlamayı yeniden çalıştırabilirsiniz.</div>`);}
+  finally{_sfCalisiyor=false;_sfYedekT=0;try{siparisDinle()}catch(x){}}}
+/* Bulut 2 dışındaki belgeler: müşteri siparişleri, müşterinin gördüğü bakiye / geçmiş, fasona gönderilen işler. Silinemeyenlerin adı döner. */
+async function _sifirlaBulutEk(){const hata=[];if(!_fb||!bulutGirisli())return hata;
+  const sil=async(ad,sorgu)=>{try{const q=await sorgu.get({source:'server'}),L=[];q.forEach(d=>L.push(d.ref));for(let i=0;i<L.length;i+=20)await Promise.all(L.slice(i,i+20).map(r=>r.delete()));}catch(e){console.warn('sifirla',ad,e&&e.code);hata.push(ad);}};
+  await sil('müşteri siparişleri',_fb.collection('siparisler').where('magaza','==',MAGAZA_ID));
+  await sil('fason sipariş kopyaları',_fb.collection('fason_siparis').where('magaza','==',MAGAZA_ID));
+  await sil('fason işleri',_fb.collection('fason_isemri').where('magaza','==',MAGAZA_ID));
+  try{const q=await _fb.collection('kullanicilar').where('rol','==','musteri').get({source:'server'}),L=[];q.forEach(d=>L.push(d.id));await Promise.all(L.map(u=>_fb.collection('musteri_veri').doc(u).delete()));}catch(e){console.warn('sifirla musteri_veri',e&&e.code);hata.push('müşteri hesap özetleri');}
+  _musUidCache={};return hata;}
+/* Yeni örnek veri: her adım uygulamanın kendi yoluyla (applySatis / kasaHareket) ayrı işlem olarak yazılır → stok, kasa ve cari birbirini tutar. Telefonlar gerçek değildir (0500 000 …). */
+function _ornekYukle(){const L=magazaLokId(),depo=lokListe().find(l=>l.tip==='depo'),kaydet=(tur,ad)=>{if(bulut2Aktif())b2Etiket({tur,aciklama:'Örnek veri · '+ad});save();};
+  const cariAc=(tip,ad,tel,sehir,ek)=>{const c={id:nid('c'),tip,ad,tel,sehir,bakiye:0,...(tip==='musteri'?{lokId:L}:{}),...ek};db.cariler.push(c);return c;};
+  const m1=cariAc('musteri','Örnek · Karanfil Giyim','0500 000 00 01','İstanbul / Merter',{limit:300000,grup:'Bayi'}),m2=cariAc('musteri','Örnek · Poyraz Butik','0500 000 00 02','İzmir',{limit:150000,grup:'Bayi'}),
+    m3=cariAc('musteri','Örnek · Yıldız Mağazacılık','0500 000 00 03','Ankara',{limit:200000,grup:'Bayi'});cariAc('musteri','Örnek · Defne Moda','0500 000 00 04','Bursa',{limit:100000,grup:'Perakende'});
+  const ted=cariAc('tedarikci','Örnek · Çınar Kumaş','0500 000 00 11','Bursa',{bakiye:45000}),fas=cariAc('fason','Örnek · Usta Kesim Atölyesi','0500 000 00 21','İstanbul',{durak:'Kesim',fasIslem:'Kesim'});
+  const HEX={Siyah:'#111111',Beyaz:'#f2f2ee',Lacivert:'#1d2f52',Haki:'#6b6b47',Bordo:'#5a1220',Gri:'#8a8f98'},SERI=[{beden:'S',adet:1},{beden:'M',adet:2},{beden:'L',adet:2},{beden:'XL',adet:1}];
+  const urunAc=(ad,kod,kat,kumas,birim,alis,satis,renkler,sezon)=>{const seri=birim==='seri'?SERI.reduce((a,b)=>a+b.adet,0):1;
+    const u={id:nid('u'),ad,kod,kat,marka:'Örnek Marka',kaynak:'uretim',birim,bedenler:birim==='seri'?SERI.map(b=>({...b})):[],seri,pb:'TL',alis,satis,karYuzde:Math.round((satis/alis-1)*100),promosyon:0,kritik:10,kumas,tedarikciId:null,raf:'',agirlik:0,yil:String(new Date().getFullYear()),sezon,
+      renkler:renkler.map(([r,mag,dep])=>{const loklar={[L]:mag};if(depo)loklar[depo.id]=dep;return {ad:r,hex:HEX[r],foto:'',barkod:genBarkod(),rid:yeniRid(),stok:0,loklar,kirik:null,kirikLok:{}};})};db.urunler.push(u);return u;};
+  const u1=urunAc('Oduncu Gömlek','ORN-101','Gömlek','Pamuk flanel','seri',210,320,[['Lacivert',40,60],['Bordo',30,45]],'Kış'),u2=urunAc('Kapüşonlu Sweat','ORN-102','Sweat','Üç iplik','seri',240,365,[['Siyah',50,80],['Gri',35,50],['Haki',20,30]],'Kış'),
+    u3=urunAc('Bisiklet Yaka Tişört','ORN-103','Tişört','Süprem','seri',85,140,[['Beyaz',60,100],['Siyah',60,100]],'Yaz'),u4=urunAc('Kargo Pantolon','ORN-104','Pantolon','Gabardin','adet',290,430,[['Haki',45,70],['Siyah',8,0]],'4 Mevsim');
+  const malz=(ad,kat,birim,stok,alis,kritik)=>{const h={id:nid('h'),ad,kat,birim,detay:'',stok,renkler:[],alis,pb:'TL',kritik,ted:ted.ad,tedId:ted.id,foto:'',acilis:true};db.hammadde.push(h);return h;};
+  malz('Süprem Kumaş','Kumaş','kg',420,190,80);malz('Karton Etiket','Etiket','adet',3500,1.5,1000);malz('Kilitli Poşet','Ambalaj','adet',5000,2,1500);
+  if(!db.hesaplar.some(h=>_nakitMi(h)&&hesapPB(h)==='TL'))db.hesaplar.push({id:nid('oh'),ad:'Nakit Kasa',tur:'nakit',lokId:L,bakiye:0});
+  const kasa=nakitKasaSec(L,'TL');kasa.bakiye=75000;stokProjYukle();kaydet('hesapAc','açılış');
+  const sat=(m,sat0,odemeler,ek)=>{const kalemler=sat0.map(([u,renkler])=>({uid:u.id,urun:u.ad,mik:renkler.reduce((a,r)=>a+r[1],0),birim:u.birim,fiyat:urunSatisTL(u),renkler:renkler.map(([ad,mik])=>({ad,mik,rid:u.renkler.find(r=>r.ad===ad).rid}))}));
+    const tutar=kalemler.reduce((a,k)=>a+k.mik*k.fiyat,0),od=odemeler.map(([tur,oran])=>({tur,tutar:Math.round(tutar*oran),pb:'TL',hesapId:tur==='Çek'?0:kasa.id,vade:tur==='Çek'?Date.now()+45*86400000:0,foto:''})),odenen=od.reduce((a,o)=>a+o.tutar,0);
+    const s={id:nid('s'),tip:'satis',lokId:L,mid:m.id,mus:m.ad,tarih:Date.now(),kalemler,araToplam:tutar,iskonto:0,vadeFarki:0,vadeGun:0,kdv:0,kdvTutar:0,tasima:0,sevkiyat:'',tutar,odenen,kesik:0,pb:'TL',satisKur:1,durum:'tamam',ekstralar:[],teslimDurum:'teslim',depo:null,depoIs:null,foto:'',odemeler:od,odemeTur:od.length?od[0].tur:'—',...ek};
+    _satisCariPBIsaretle(s);db.satislar.push(s);applySatis(s);kaydet('satis','satış · '+m.ad);};
+  sat(m1,[[u1,[['Lacivert',4],['Bordo',2]]],[u3,[['Beyaz',6]]]],[['Nakit',1]]);sat(m2,[[u2,[['Siyah',5],['Gri',3]]]],[['Nakit',.4]]);sat(m3,[[u4,[['Haki',12]]],[u3,[['Siyah',4]]]],[['Çek',1]]);
+  sat(m1,[[u2,[['Haki',3]]]],[],{teslimDurum:'ayrildi',depo:'bekliyor',depoIs:'yolla'});
+  kasaHareket(kasa.id,'out',1250,'Gider','Örnek · kargo ücreti');kaydet('gider','gider');
+  const dagilim={Beyaz:30,Siyah:30},is={gonderilen:60,gelen:0,defolu:0,gonderilenRenk:dagilim,renkGelen:{},renkDefo:{},durum:'devam',borclandi:false,borclanan:0,baslama:Date.now(),foto:'',not:''};
+  db.isemirleri.push({id:nid('ie'),urunId:u3.id,urun:u3.ad,kod:u3.kod,foto:'',birim:'seri',seriAdet:u3.seri,bedenler:SERI.map(b=>({...b})),hedef:60,renkDagilim:Object.entries(dagilim).map(([ad,adet])=>({ad,adet})),malzeme:[],duraklar:[{ad:'Kesim',fasonId:fas.id,ucret:6,...is,kontrol:sablonKopya('Kesim')}],genelGiderBirim:0,baslangic:Date.now(),gun:15,durum:'devam',stoklandi:false});
+  kaydet('uretim','iş emri');}
 
 /* =================== YARDIMCI =================== */
 const $=id=>document.getElementById(id);
@@ -2045,7 +2115,7 @@ function satisGizliUyar(){toast(db.rol==='depocu'?'🔒 Depocu satış fişini g
 // 👑 YÖNETİCİ KAPISI — rol/izin/sıfırlama/yedek/çıkış gibi yıkıcı ya da yükseltici işler yalnız buradan geçer
 // ("para görür" izni yönetici yetkisi DEĞİLDİR; personel modunda hiçbir zaman yönetici sayılmaz)
 function adminMi(){if(db.personelMod)return false;try{if(typeof bulutKul!=='undefined'&&bulutKul&&bulutKul.rol==='admin')return true}catch(e){}return db.rol==='patron'||db.rol==='ortak'}
-/* v262 YALNIZ PATRON: kaydı tamamen silme (ortak dahil başka hiçbir rolde yok) */
+/* v263 YALNIZ PATRON: kaydı tamamen silme (ortak dahil başka hiçbir rolde yok) */
 function patronMu(){if(db.personelMod||db.rol!=='patron')return false;return bulutKul?canliRol()==='admin':!bulut2Aktif();}
 function patronDegil(){if(patronMu())return false;toast('🔒 Tamamen silmeyi yalnız patron yapar');return true;}
 function canUrunYaz(){return !!yetki().urunYaz}
@@ -3626,7 +3696,7 @@ function silUrun(id){if(patronDegil())return;const u=urun(id);if(!u)return toast
     else{const bos=x=>{x.stok=0;Object.keys(x.loklar||{}).forEach(l=>x.loklar[l]=0);['kirik','kirikLok'].forEach(a=>{if(x[a])x[a]={};});if(x.defo)x.defo=0;delete x.foto;delete x.barkod;};
       bos(u);renkObjs(u).forEach(bos);delete u.fotolar;u.kod='';u.pasif=true;u.silindi=true;u.silTarih=Date.now();if(bulut2Aktif())b2Etiket({tur:'stok',aciklama:'Ürün silindi · '+u.ad});save();}
     closeM();render();toast('🗑 Ürün tamamen silindi');},'Tamamen Sil','Ürünü Tamamen Sil');}
-/* v262: ürün silme YALNIZ patronda. Açık işi olan ürün silinmez. Geçmişte kullanılmamış ürün listeden çıkar; satılmış / üretilmiş ürün bütün ekranlardan kalkar, ama kartı
+/* v263: ürün silme YALNIZ patronda. Açık işi olan ürün silinmez. Geçmişte kullanılmamış ürün listeden çıkar; satılmış / üretilmiş ürün bütün ekranlardan kalkar, ama kartı
    arka planda (silindi:true, stoksuz, kodsuz, fotoğrafsız) durur: eski satışların kârı alış fiyatını, iptali / iadesi renk kaydını bu karttan okur. */
 function urunListe(){return db.urunler.filter(u=>!u.silindi);}
 /* ---- Ürün Çoğalt ---- */
@@ -6791,7 +6861,7 @@ function _satisIptalYap(id,neden){
   if(bulut2Aktif()){const _ipN=+s.iptalSay||0;s.iptalSay=_ipN+1;b2Etiket({tur:'satisIptal',id:'ipt-'+_b2Parca(id)+'-'+_ipN,aciklama:'Satış iptal #'+id});} /* kimlik satıştan + iptal sırasından türetilir → iki cihaz AYNI iptali yaparsa ikincisi REDDEDİLİR (stok/bakiye iki kez geri alınmaz); geri alıp yeniden iptal yeni kimlik alır */if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
   if(p.tak>0&&p.m)setTimeout(()=>toast('ℹ️ Ödenmiş taksitler ('+money(p.tak,s.pb||'TL')+') müşteri alacağına yazıldı — kasa değişmedi'),900);
   return s;}
-/* v262 TAMAMEN SİL (yalnız patron): iptal edilmemişse önce normal iptal (stok, bakiye, ödeme, çek geri döner), sonra kayıt — geri alınmış iadeleriyle birlikte —
+/* v263 TAMAMEN SİL (yalnız patron): iptal edilmemişse önce normal iptal (stok, bakiye, ödeme, çek geri döner), sonra kayıt — geri alınmış iadeleriyle birlikte —
    listeden çıkar; Bulut 2 silmeyi mezar taşıyla bütün cihazlara taşır (sunucu denetimi K9 yalnız İPTAL edilmiş satışın silinmesini kabul eder). Kasa / çek geçmişi kalır. */
 function satisTamSil(id){if(patronDegil())return;const s0=db.satislar.find(x=>x.id===id);if(!s0)return toast('Satış bulunamadı — başka cihazdan silinmiş olabilir');const iade=s0.tip==='iade';
   if(!s0.iptal){if(iade)return toast('Önce "İadeyi Geri Al" — sonra tamamen silinebilir');
@@ -11712,7 +11782,7 @@ function rAyarlar(){
     <div class="row" onclick="renkGecisHazirlikEkrani()"><div class="av" style="background:var(--ind2)">🧭</div><div class="mid"><div class="t">Renk Geçiş Hazırlığı</div><div class="s">eski renkler: aday / elle mutabakat / engelli · kimlik atamaz</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="yedekAl()"><div class="av g">💾</div><div class="mid"><div class="t">Yedek Al (indir)</div><div class="s">tüm verini dosya olarak kaydet</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="$('yedekFile').click()"><div class="av" style="background:var(--ind2)">📂</div><div class="mid"><div class="t">Yedekten Yükle</div><div class="s">${bulut2Aktif()?'bulut açıkken kapalı · veriler bulutta':'daha önce aldığın yedeği geri yükle'}</div></div><span style="color:var(--sub)">›</span></div>
-    ${bulut2Aktif()?'':`<div class="row" onclick="bosBaslat()"><div class="av" style="background:var(--warn)">🧹</div><div class="mid"><div class="t">Test verilerini temizle (sıfırdan başla)</div><div class="s">örnek ürün/cari/satışları siler · firma+roller kalır</div></div><span style="color:var(--sub)">›</span></div>`}
+    ${bulut2Aktif()?(canliRol()==='admin'?`<div class="row" onclick="sifirlaAc()"><div class="av" style="background:var(--bad)">🧹</div><div class="mid"><div class="t">Her Şeyi Sıfırla</div><div class="s">bütün kayıtları siler · önce yedek indirilir · istersen yeni örnek veri</div></div><span style="color:var(--sub)">›</span></div>`:''):`<div class="row" onclick="bosBaslat()"><div class="av" style="background:var(--warn)">🧹</div><div class="mid"><div class="t">Test verilerini temizle (sıfırdan başla)</div><div class="s">örnek ürün/cari/satışları siler · firma+roller kalır</div></div><span style="color:var(--sub)">›</span></div>`}
   </div><input type="file" id="yedekFile" accept="application/json" style="display:none" onchange="yedekYukle(this)">
   <div class="mini" style="margin:8px 3px">💡 Veriler telefonunun tarayıcısında saklanır. Önemli verini ara sıra <b>yedek al</b> — tarayıcı geçmişini silsen bile kaybolmaz.</div>`;
   html+=`<div style="text-align:center;margin-top:18px"><button class="btn ghost sm" style="width:auto;display:inline-block" onclick="uygulamayiGuncelle()">🔄 Uygulamayı Güncelle (son sürüm)</button></div>`;
