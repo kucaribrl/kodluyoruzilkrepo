@@ -1,4 +1,4 @@
-// v261 — PATRONA ÖZEL TAMAMEN SİLME. Gerçek index.html, yerel kip, dış ağ kapalı. A yetki · B satış / iade · C ürün · D malzeme siparişi. (Bulut 2 + sunucu denetimi: test 47 E9–E11)
+// v262 — PATRONA ÖZEL TAMAMEN SİLME. Gerçek index.html, yerel kip, dış ağ kapalı. A yetki · B satış / iade · C ürün · D malzeme siparişi. (Bulut 2 + sunucu denetimi: test 47 E9–E11)
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';
@@ -78,7 +78,7 @@ T('C1 stok varsa onayda yazar', /Stokta 10/.test(await page.textContent('#mB')))
 T('C2 geçmişi olmayan ürün listeden tamamen çıkar', await ev(() => !urun(9531)));
 const s2 = await sat(9532); const kar = () => ev(() => { const s = db.satislar[0]; return urunAlisTL(urun(s.kalemler[0].uid)); }); const kar0 = await kar();
 await ev(() => silUrun(9532)); await wait(150); await sil();
-{ const o = await ev(() => { go('stok'); stokKat = 'Tümü'; rStok(); const st = $('app').innerHTML; urunDetay(9532); const t = $('toast').textContent; formSatis(); $('s-urun-in').value = 'Sentetik Sat'; try { urunAra(); } catch (e) {} const sec = ($('s-urun-list') || {}).innerHTML || ''; closeM();
+{ const o = await ev(() => { go('stok'); stokKat = 'Tümü'; rStok(); let st = $('app').innerHTML; stokPasif = true; rStok(); st += $('app').innerHTML; stokPasif = false; urunDetay(9532); const t = $('toast').textContent; formSatis(); $('s-urun-in').value = 'Sentetik Sat'; try { urunAra(); } catch (e) {} const sec = ($('s-urun-list') || {}).innerHTML || ''; closeM();
     const u = urun(9532); return { st: /Satılmış|Yalnız9532/.test(st), t, sec: /Satılmış/.test(sec), gizli: u && u.silindi, stok: u && stokTop(u), kod: u && u.kod, foto: u && u.fotolar, bk: u && u.renkler[0].barkod }; }).catch(e => ({ hata: e.message }));
   T('C3 satılmış ürün silinir: stok listesinde, kategorilerde ve satışta görünmez; kartı açılmaz; stoğu sıfır, kodu / barkodu boşa çıkar', o.gizli === true && !o.st && !o.sec && /silinmiş/.test(o.t) && o.stok === 0 && o.kod === '' && !o.foto && !o.bk, o); }
 T('C4 eski satışın maliyeti (kâr hesabı) değişmez, fiş açılır', kar0 === 100 && await kar() === 100 && await ev(id => { satisFis(id); const x = /Sentetik Satılmış/.test($('mB').textContent); closeM(); return x; }, s2));
