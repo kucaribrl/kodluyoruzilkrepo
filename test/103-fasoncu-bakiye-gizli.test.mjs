@@ -1,4 +1,4 @@
-// v255 — Fasoncu işletmenin cari bakiyelerini hiçbir ekranda göremez; Rol İzinleri de açamaz. Fason takipçi de görmez, patron eskisi gibi görür.
+// v256 — Fasoncu işletmenin cari bakiyelerini hiçbir ekranda göremez; Rol İzinleri de açamaz. Fason takipçi de görmez, patron eskisi gibi görür.
 // Sentetik veri; Firebase yok.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
