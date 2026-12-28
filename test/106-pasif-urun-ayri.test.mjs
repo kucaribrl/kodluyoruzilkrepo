@@ -1,4 +1,4 @@
-// v259 — Satışı pasif ürün normal stok listesinde görünmez, Stok → 🗄️ Pasif sekmesinde durur; stok miktarı değişmez.
+// v260 — Satışı pasif ürün normal stok listesinde görünmez, Stok → 🗄️ Pasif sekmesinde durur; stok miktarı değişmez.
 // Sentetik veri; Firebase yok.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
