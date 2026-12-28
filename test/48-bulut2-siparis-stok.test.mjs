@@ -242,7 +242,7 @@ const satisNo = (C, id) => C.p.evaluate((id) => (db.satislar.find(s => s.id === 
   await A.p.evaluate((id) => spDetay(id), sp2.id); await A.p.click('#ov button:has-text("Onayla ve ayır")'); await sakin(A, B);
   await A.p.click('#ov button:has-text("Onayı geri al")'); await sakin(A, B);
   T('E7 rezervasyon bırakıldı: stok satılabilir kovaya döndü (rezerve 0, kullanılabilir 2)', so(SK('L-ana~R')) === 0 && so(SK('L-ana')) === 2000);
-  await A.p.click('#ov button:has-text("Siparişi iptal et")'); await A.p.click('#cYes'); await sakin(A, B);
+  await A.p.click('#ov button:has-text("Siparişi iptal et")'); await A.p.fill('#cEk [data-iptal-neden]', 'Test'); await A.p.click('#cYes'); await sakin(A, B);
   T('E7 sipariş iptal edildi (durum iptal), stok ve cari değişmedi', (await A.p.evaluate((id) => db.musSiparis.find(o => o.id === id).durum, sp2.id)) === 'iptal' && so(SK('L-ana')) === 2000);
   // E8 beden bazlı sipariş: 3S 10M 2L 5XL, stok S4 M8 L2 XL0 → 13 teslim, 7 bekler
   await A.p.evaluate(() => spYeniForm()); await A.p.selectOption('#spn-m', '9001'); await A.p.selectOption('#spn-u', '9301'); await A.p.dispatchEvent('#spn-u', 'change');

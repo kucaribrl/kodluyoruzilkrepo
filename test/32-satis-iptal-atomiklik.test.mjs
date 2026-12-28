@@ -72,7 +72,7 @@ const YARDIMCI = `
     lok(uid, i, L = 'L-ana') { const r = urun(uid).renkler ? urun(uid).renkler[i] : urun(uid); return +((r.loklar || {})[L]) || 0; },
     async iptal(id, araIslem) {
       $('toast').textContent = ''; let hata = null, pencere = false; { const eski = $('kk-txt'); if (eski) eski.remove(); }
-      try { silSatis(id); const t = $('kk-txt'); if (t) { pencere = true; if (araIslem) araIslem(); t.value = 'SİL'; await kritikOnayla(); } } catch (e) { hata = String(e && e.message || e); }
+      try { silSatis(id); const t = $('kk-txt'); if (t) { pencere = true; if (araIslem) araIslem(); t.value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); } } catch (e) { hata = String(e && e.message || e); }
       const s = db.satislar.find(x => x.id === id); return { toast: $('toast').textContent, hata, pencere, iptal: !!(s && s.iptal) };
     },
   };

@@ -47,7 +47,7 @@ async function sayfa() {
   return { c, p, HATA };
 }
 const onayla = async (p) => { await bekle(120); for (let i = 0; i < 4; i++) { if (await p.locator('#cov.show').count()) { await p.click('#cYes'); await bekle(150); continue; }
-  if (await p.locator('#kk-txt').count() && await p.locator('#kk-txt').isVisible()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => kritikOnayla()); await bekle(200); continue; } break; } };
+  if (await p.locator('#kk-txt').count() && await p.locator('#kk-txt').isVisible()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla())); await bekle(200); continue; } break; } };
 const sonToast = (p) => p.evaluate(() => { const t = document.getElementById('toast'); return t ? t.textContent : ''; });
 const lok = (p, rid, L) => p.evaluate(([rid, L]) => { const r = db.urunler.find(u => u.id === 9541).renkler.find(x => x.rid === rid); return +((r.loklar || {})[L]) || 0; }, [rid, L]);
 const satisYap = (p, { id, lokId, mid, pb = 'TL', kur = 1, adet, odemeler = [] }) => p.evaluate(({ id, lokId, mid, pb, kur, adet, odemeler }) => {
