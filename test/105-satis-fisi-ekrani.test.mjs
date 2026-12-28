@@ -1,4 +1,4 @@
-// v257 — SATIŞ FİŞİ EKRANI: sık kullanılan düğmeler + sıradaki iş dışarıda, öbürleri "Diğer işlemler"de; işlev kaybı yok. Gerçek index.html, yerel kip, dış ağ kapalı.
+// v258 — SATIŞ FİŞİ EKRANI: sık kullanılan düğmeler + sıradaki iş dışarıda, öbürleri "Diğer işlemler"de; işlev kaybı yok. Gerçek index.html, yerel kip, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';
