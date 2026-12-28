@@ -163,7 +163,7 @@ const akis = await dene(() => p2.evaluate(async () => {
   const s = { id: 's-ak', tip: 'satis', lokId: 'L-ana', mid: 'c-ak', mus: 'Akış Müşteri', pb: 'TL', tarih: 1700000000000, tutar: 60, araToplam: 60, odenen: 20, odemeler: [{ tur: 'Nakit', tutar: 20, pb: 'TL', hesapId: 'h-ak' }],
     kalemler: [{ uid: 7001, urun: 'Akış Polo', mik: 3, birim: 'adet', fiyat: 20, renkler: [{ ad: 'Siyah', mik: 3 }] }] };
   db.satislar.push(s); applySatis(s); sonuc.satis = [lok('L-ana'), db.cariler[0].bakiye, db.hesaplar[0].bakiye];
-  silSatis('s-ak'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await kritikOnayla(); } sonuc.iptal = [lok('L-ana'), db.cariler[0].bakiye, db.hesaplar[0].bakiye, !!s.iptal];
+  silSatis('s-ak'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); } sonuc.iptal = [lok('L-ana'), db.cariler[0].bakiye, db.hesaplar[0].bakiye, !!s.iptal];
   transferStokUygula([{ uid: 7001, renk: 'Siyah', adet: 2 }], 'L-depo', -1); transferStokUygula([{ uid: 7001, renk: 'Siyah', adet: 2 }], 'L-ana', 1); sonuc.transfer = [lok('L-ana'), lok('L-depo')];
   kasaHareket('h-ak', 'in', 50, 'Test', 'akış', null, 'L-ana'); sonuc.finans = [db.hesaplar[0].bakiye, db.hareketler.length];
   stokUygula({ uid: 7001, mik: 1, renkler: [{ ad: 'Yeşil', mik: 1 }] }, -1, 'L-ana'); sonuc.otoRenk = urun(7001).renkler.map(r => r.ad).join(',');
@@ -288,7 +288,7 @@ const r28k = calis('28-renk-cozumleme.test.mjs');
 T('T35 Ders 44 testleri (28) geçiyor', r28k.kod === 0 && /0 FAIL/.test(r28k.son), r28k);
 const t29Hash = createHash('sha256').update(oku('test/29-satis-iptal-guvenligi.test.mjs') || '').digest('hex').slice(0, 16);
 const r29k = calis('29-satis-iptal-guvenligi.test.mjs');
-T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === '00aeb183a28e4c48' /* v236: T39 silinen test 27'yi saymaz (imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
+T('T36 Ders 45 testi (29) değişmedi ve bilinçli KIRMIZI kalıyor (çıkış kodu 1, FAIL > 0)', t29Hash === 'a21bb2bec3e97e1d' /* v258: iptal sebebi zorunlu → yardımcı sebep yazar (imza 37/9 aynı) */ && r29k.kod === 1 && /[1-9]\d* FAIL/.test(r29k.son), { t29Hash, r29k });
 T('T37 bu çalıştırma commit/push yapmadı (HEAD aynı) ve motor/test git veya yayın komutu içermiyor', gitHead() === headBasta && !/git (commit|push)|gh-pages|deploy/i.test((motorKaynak || '') + (yardimci || '')), null);
 T('T38 Firebase / gerçek veri erişimi yok (localhost dışı istekler engellendi; normal ve SW\'li bağlamda Firebase SDK yüklenmedi)', fb1 === 'undefined' && fb2 === 'undefined' && disari.length > 0, { fb1, fb2, disari: [...new Set(disari)] });
 T('T39 testler gerçek davranışı çalıştırıyor (Node + tarayıcı + SW davranış kontrolü ≥ 25), parmak izi yalnız ek kanıt', davranis >= 25, davranis);

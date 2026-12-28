@@ -1878,14 +1878,15 @@ const jsq=s=>(s==null?'':String(s)).replace(/\\/g,'\\\\').replace(/'/g,"\\'").re
 const guvenliRenk=s=>{s=String(s==null?'':s).trim();return /^(#[0-9a-f]{3,8}|[a-z]{3,20}|var\(--[a-z0-9-]+\)|rgba?\([0-9.,%\s]+\)|linear-gradient\([a-z0-9#(),.%\s-]+\))$/i.test(s)?s:'#ccc';};
 function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),Math.max(1200,+ms||1900))}
 let _cYes=null;
-/* v258: iptal sebebi (isteğe bağlı) — onay penceresine eklenir; yazılan sebep onYes'e verilir, kayıtta iptalNedeni olarak durur */
+/* v258: iptal sebebi (ZORUNLU, kullanıcı kararı 28.12.2026) — onay penceresine eklenir; yazılan sebep onYes'e verilir, kayıtta iptalNedeni olarak durur */
 const IPTAL_NEDENLERI=['Müşteri vazgeçti','Ürün yok','Yanlış girildi','Ödeme gelmedi','Fiyatta anlaşılamadı'];
 function _nedenAlani(){return `<label style="margin-top:12px">İptal sebebi</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${IPTAL_NEDENLERI.map(n=>`<button type="button" class="btn ghost sm" style="width:auto;padding:6px 10px" onclick="this.parentNode.nextElementSibling.value=this.textContent">${esc(n)}</button>`).join('')}</div><input data-iptal-neden maxlength="200" placeholder="Sebep seç ya da yaz">`;}
 function _nedenOku(kutu){const i=$(kutu).querySelector('[data-iptal-neden]');return i?i.value.trim().slice(0,200):undefined;}
+function _nedenEksik(kutu){if(_nedenOku(kutu)!=='')return false;$(kutu).querySelector('[data-iptal-neden]').focus();toast('İptal sebebi seçin ya da yazın');return true;}
 function _nedenYaz(r,neden){if(neden)r.iptalNedeni=neden;else delete r.iptalNedeni;}
 function _nedenHtml(r){return r.iptal&&r.iptalNedeni?`<div><b>Sebep:</b> ${esc(r.iptalNedeni)}</div>`:'';}
 function askConfirm(msg,onYes,yesLabel,ek){$('cEk').innerHTML=ek?`<div style="margin-bottom:16px">${ek}</div>`:'';$('cMsg').textContent=msg;$('cYes').textContent=yesLabel||'Evet';_cYes=onYes;$('cov').classList.add('show')}
-$('cYes').onclick=()=>{$('cov').classList.remove('show');const f=_cYes;_cYes=null;if(f)f(_nedenOku('cEk'))};
+$('cYes').onclick=()=>{if(_nedenEksik('cEk'))return;$('cov').classList.remove('show');const f=_cYes;_cYes=null;if(f)f(_nedenOku('cEk'))};
 $('cNo').onclick=()=>{$('cov').classList.remove('show');_cYes=null};
 $('cov').addEventListener('click',e=>{if(e.target.id==='cov'){$('cov').classList.remove('show');_cYes=null}});
 /* 🔐 KRİTİK SİLME ONAYI — PIN kuruluysa PIN sorar, yoksa "SİL" yazdırır. onYes yalnız doğrulanınca çalışır. */
@@ -1903,6 +1904,7 @@ function askKritik(msg,onYes,yesLabel,baslik,ek){
 }
 function kritikVazgec(){_kkYes=null;closeM();}
 async function kritikOnayla(){
+  if(_nedenEksik('mB'))return;
   if(_kkPinli){const v=$('kk-pin')?.value||'';if(!(await pinDogrula(v))){const i=$('kk-pin');if(i){i.value='';i.focus();}return toast('❌ Yanlış PIN');}}
   else{const t=($('kk-txt')?.value||'').trim().toLocaleUpperCase('tr-TR');if(t!=='SİL'&&t!=='SIL')return toast('Onay için SİL yazın');}
   const f=_kkYes,neden=_nedenOku('mB');_kkYes=null;closeM();if(f)f(neden);

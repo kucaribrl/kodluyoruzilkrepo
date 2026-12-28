@@ -25,7 +25,7 @@ const ev = (fn, a) => page.evaluate(fn, a);
 const wait = ms => page.waitForTimeout(ms);
 const evet = async () => { await wait(150); await ev(() => document.getElementById('cYes').click()); await wait(250); };
 // Kritik işlem onayı (askKritik): PIN yoksa "SİL" yazılıp onaylanır
-const kritik = async () => { await wait(150); await ev(() => { const t = document.getElementById('kk-txt'); if (t) t.value = 'SİL'; }); await ev(() => kritikOnayla()); await wait(300); };
+const kritik = async () => { await wait(150); await ev(() => { const t = document.getElementById('kk-txt'); if (t) t.value = 'SİL'; }); await ev(() => (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla())); await wait(300); };
 
 // ---- Y7: bosBaslat sonrası hesap id çakışması yok ----
 await ev(() => bosBaslat()); await evet();

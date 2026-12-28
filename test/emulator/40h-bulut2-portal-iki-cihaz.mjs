@@ -208,8 +208,8 @@ await A.p.evaluate((id) => portalOnay(id), bp2.id); await bekle(300); await A.p.
 const sp2 = await A.p.evaluate(() => JSON.parse(JSON.stringify(db.musSiparis.filter(o => o.kaynak === 'portal' && o.mid === 9001 && !o.iptal).slice(-1)[0] || null)));
 const g4b = await bekleMetin(MA, t => /0\/2/.test(t) && /stok bekleniyor/.test(kucuk(t)));
 T('H4 stok 0 → bekleyen sipariş (0/2); müşteri "Stok bekleniyor 0/2" görüyor', sp2 && sp2.satirlar[0].teslim === 0 && g4b.ok, { sp2: sp2 && sp2.satirlar, g4b });
-await agKes(A); await A.p.evaluate((id) => spIptal(id), sp2.id); await bekle(300); if (await A.p.locator('#cov.show').count()) await A.p.click('#cYes');
-if (await A.p.locator('#kk-txt').count() && await A.p.locator('#kk-txt').isVisible()) { await A.p.fill('#kk-txt', 'SİL'); await A.p.evaluate(() => kritikOnayla()); }
+await agKes(A); await A.p.evaluate((id) => spIptal(id), sp2.id); await bekle(300); if (await A.p.locator('#cov.show').count()) { await A.p.fill('#cEk [data-iptal-neden]', 'Test'); await A.p.click('#cYes'); }
+if (await A.p.locator('#kk-txt').count() && await A.p.locator('#kk-txt').isVisible()) { await A.p.fill('#kk-txt', 'SİL'); await A.p.evaluate(() => (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla())); }
 await bekle(2500); const t4c = await metin(MA);
 await agAc(A); await sakin(A); const g4c = await bekleMetin(MA, t => !/0\/2/.test(t));
 T('H4 yönetici çevrimdışıyken iptal etti: müşteri o sırada hâlâ 0/2 görüyordu; yönetici bağlanınca iptal hem buluta (sipariş işlemi) hem müşteriye gitti', /0\/2/.test(t4c) && g4c.ok && (await durum(A)).r === 0 && (await durum(A)).b === 0, { t4c: t4c.slice(0, 200), g4c: g4c.ok, d: await durum(A) });

@@ -155,7 +155,7 @@ T('I1 yeni kimlikler güvenli tamsayı ve eski kimliklerden büyük (≥ 2^33); 
   T('I3 küçük kimlikli eski satışa (4321) yeni iade: iade YENİ teknik kimlik alır, kaynakId eski kimliği gösterir; sunucu kabul etti', iade && iade.id >= 2 ** 33 && iade.kaynakId === 4321 && await durumR() === 0, iade && { id: iade.id, k: iade.kaynakId });
   const tr0 = tum.tr[0]; await B.p.evaluate((id) => transferTeslim(id), tr0); await sakin(...H);
   T('I3 başka cihazın açtığı transfer (yeni kimlik) öteki cihazda teslim alındı; bağ çalışıyor', sk('transferler', tr0).durum === 'teslim' && await durumR() === 0);
-  const sp0 = tum.ms[0]; await D.p.evaluate((id) => spIptal(id), sp0); await bekle(150); try { await D.p.click('#cYes', { timeout: 1500 }); } catch (e) { /* onaysız */ } await sakin(...H);
+  const sp0 = tum.ms[0]; await D.p.evaluate((id) => spIptal(id), sp0); await bekle(150); await D.p.fill('#cEk [data-iptal-neden]', 'Test'); try { await D.p.click('#cYes', { timeout: 1500 }); } catch (e) { /* onaysız */ } await sakin(...H);
   T('I3 başka cihazın siparişi (yeni kimlik) öteki cihazda iptal edildi; kayıt silinmedi, iptal işaretli', sk('musSiparis', sp0) && sk('musSiparis', sp0).iptal === true && await durumR() === 0); }
 
 // ---------- I5 İŞLEM kimliği çakışması (v188): aynı işlem kimliği, FARKLI içerik → "zaten" sayılıp düşmez; içerikten türetilen kimlikle bir kez gider ----------

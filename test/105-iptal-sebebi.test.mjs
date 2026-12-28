@@ -48,10 +48,14 @@ T('A3 listede ve fişte sebep yazar, HTML olarak çalışmaz', /Sebep:/.test(awa
 await ev(id => satisGeriAl(id), a); await wait(150);
 T('A4 iptali geri alma penceresinde sebep sorulmaz', !(await page.$('#mB [data-iptal-neden]'))); await sil();
 T('A5 satış yeniden aktifken sebep görünmez', !(await oku(a)).iptal && !/Sebep:/.test(await liste()));
-await ev(id => silSatis(id), a); await wait(150); await sil();
-{ const o = await oku(a); T('A6 sebepsiz iptal edilebilir, eski sebep kalmaz', o.iptal && o.neden === undefined && !/Sebep:/.test(await liste()), o); }
+await ev(id => silSatis(id), a); await wait(150); await page.fill('#mB [data-iptal-neden]', '   '); await sil();
+{ const o = await oku(a); T('A6 sebep boşsa iptal edilmez, pencere açık kalır, uyarı çıkar', !o.iptal && o.stok === 8 && await ev(() => $('ov').classList.contains('show') && /İptal sebebi/.test($('toast').textContent)), o); }
+await page.fill('#mB [data-iptal-neden]', 'Yeni sebep'); await sil();
+{ const o = await oku(a); T('A7 sebep yazılınca iptal olur, eski sebebin yerine geçer', o.iptal && o.neden === 'Yeni sebep' && o.stok === 10, o); }
 
 const sp = await ev(() => { const o = _spYeni({ mid: 9501, mus: 'Sentetik Müşteri', lokId: aktifLok, pb: 'TL', satisKur: 1, satirlar: [{ uid: 9521, urun: 'Sentetik Polo', birim: 'adet', fiyat: 250, renk: 'Siyah', istenen: 3 }] }); save(); spIptal(o.id); return o.id; });
+await page.click('#cYes'); await wait(150);
+T('B0 ön sipariş sebepsiz iptal edilmez', await covAcik() && await ev(id => !_spBul(id).iptal, sp));
 await page.click('#cEk button:has-text("Ürün yok")'); await page.click('#cYes'); await wait(300);
 T('B1 ön sipariş: sebep kayıtta ve ayrıntıda', await ev(id => { const o = _spBul(id); return o.iptal && o.iptalNedeni === 'Ürün yok' && /Sebep: Ürün yok/.test($('mB').textContent); }, sp));
 T('B2 ön sipariş listesinde üzeri çizili + sebep', await ev(() => { spListe(); const h = $('mB').innerHTML; return /line-through/.test(h) && /Sebep:<\/b> Ürün yok/.test(h); }));

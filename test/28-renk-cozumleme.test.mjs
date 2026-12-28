@@ -183,7 +183,7 @@ try {
     db.urunler = [{ id: 8001, ad: 'T39', birim: 'adet', pb: 'TL', stok: 0, renkler: [{ ad: 'Siyah', rid: 'r_11111111-1111-4111-8111-111111111111', stok: 0, loklar: { 'L-ana': 5 } }] }];
     db.cariler = [{ id: 'c39', ad: 'M', tip: 'musteri', bakiye: 0 }]; db.hesaplar = []; db.satislar = []; db.cekler = []; db.hareketler = []; stokProjYukle();
     const s = { id: 's39', tip: 'satis', lokId: 'L-ana', mid: 'c39', mus: 'M', pb: 'TL', tarih: 1, tutar: 10, odenen: 0, odemeler: [], kalemler: [{ uid: 8001, mik: 2, fiyat: 5, renkler: [{ ad: 'Siyah', mik: 2 }] }] };
-    db.satislar.push(s); applySatis(s); silSatis('s39'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await kritikOnayla(); }
+    db.satislar.push(s); applySatis(s); silSatis('s39'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); }
     transferStokUygula([{ uid: 8001, renk: 'Siyah', adet: 1 }], 'L-ana', 1); stokUygula({ uid: 8001, mik: 1, renkler: [{ ad: 'Siyah', mik: 1 }] }, -1, 'L-ana');
     return { once, sonra: globalThis.__t39, hazir: window.renkMotoru.hazir, iptal: !!s.iptal, stok: urun(8001).renkler[0].loklar['L-ana'] }; });
   await br.close(); srv.close();

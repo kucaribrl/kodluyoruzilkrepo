@@ -85,7 +85,7 @@ await page.addScriptTag({ content: `
     // GERÇEK iptal akışı: silSatis → kritik onay penceresi → "SİL" → kritikOnayla
     async iptal(id, secenek) {
       $('toast').textContent = ''; let hata = null, pencere = false;
-      try { secenek === undefined ? silSatis(id) : silSatis(id, secenek); const t = $('kk-txt'); if (t) { pencere = true; t.value = 'SİL'; await kritikOnayla(); } }
+      try { secenek === undefined ? silSatis(id) : silSatis(id, secenek); const t = $('kk-txt'); if (t) { pencere = true; t.value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); } }
       catch (e) { hata = String(e && e.message || e); }
       const s = db.satislar.find(x => x.id === id);
       return { toast: $('toast').textContent, hata, pencere, iptal: !!(s && s.iptal) };

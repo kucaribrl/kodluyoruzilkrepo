@@ -49,7 +49,7 @@ await p.goto(U + '/'); await p.waitForFunction(() => window.kurtarmaDurumu && ku
 await p.evaluate(() => { bulutKul = { rol: 'admin', ad: 'K20 yönetici', uid: 'x' }; db.personelMod = false; setAktifLok('L-merkez'); }); /* kapora iadesi rolü bulut girişinden okur (canliRol) */
 T('S0 cihaz yönetici (kapora iadesi / satış iptali yetkisi)', await p.evaluate(() => _finansYonetici() && spYonetici()));
 const onayla = async () => { await bekle(150); for (let i = 0; i < 4; i++) { if (await p.locator('#cov.show').count()) { await p.click('#cYes'); await bekle(200); continue; }
-  if (await p.locator('#kk-txt').count() && await p.locator('#kk-txt').isVisible()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => kritikOnayla()); await bekle(250); continue; } break; } };
+  if (await p.locator('#kk-txt').count() && await p.locator('#kk-txt').isVisible()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla())); await bekle(250); continue; } break; } };
 const satis = (o) => p.evaluate((o) => { db.satisTaslak = null; formSatis(); musSec(o.mid); if (o.pb && o.pb !== sPB) setPB(o.pb);
   urunSec(o.uid); const u = urun(o.uid); renkObjs(u).forEach((r, i) => { const el = $('rq-' + i); if (el) el.value = r.ad === 'Siyah' ? String(o.adet) : '0'; }); sepEkle(); sOdemeler.splice(0, sOdemeler.length);
   for (const x of o.odemeler || []) { odemeEkle(); const i = sOdemeler.length - 1; odemeSet(i, 'tur', x.tur); odemeSet(i, 'pb', x.pb || o.pb || 'TL'); odemeSet(i, 'tutar', x.tutar); if (x.hesapId !== undefined) odemeSet(i, 'hesapId', x.hesapId); }

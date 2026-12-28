@@ -114,7 +114,7 @@ const b = await ev(() => { const s = db.satislar[db.satislar.length - 1]; urun(9
 T('T3 renk adı satış anı snapshot\'ı olarak korunur (Siyah)', b.ad === 'Siyah', b);
 T('T4 renk adı sonradan değişse de satıştaki RID sabit kalır', b.rid === R.S1, b);
 T('T45 satış kaydı tarihsel adını korur (ürün rengi artık Antrasit)', b.ad === 'Siyah' && (await ev(() => urun(9601).renkler[0]?.ad)) === 'Antrasit', b);
-const t31 = await ev(async () => { const s = db.satislar[db.satislar.length - 1]; urun(9601).renkler[0].ad = 'Siyah'; save(); silSatis(s.id); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await kritikOnayla(); }
+const t31 = await ev(async () => { const s = db.satislar[db.satislar.length - 1]; urun(9601).renkler[0].ad = 'Siyah'; save(); silSatis(s.id); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); }
   return { iptal: !!s.iptal, siyah: Y.lok(9601, 0), gri: Y.lok(9601, 2), kasa: db.hesaplar[0].bakiye, bakiye: db.cariler[0].bakiye }; });
 T('T31 satış iptali davranışı değişmez (stok 50/50, kasa 1000, bakiye 0)', t31.iptal && t31.siyah === 50 && t31.gri === 50 && t31.kasa === 1000 && t31.bakiye === 0, t31);
 

@@ -229,7 +229,7 @@ const HAZIRLIK = () => { // ortak sentetik ek kayıtlar (tabandan ÖNCE): tedari
 const sayfa = {
   onayEvet: async (C) => { await C.page.waitForFunction(() => $('cov').classList.contains('show'), null, { timeout: 5000 }); await C.page.evaluate(() => $('cYes').click()); await bekle(80); },
   onayKapat: async (C) => { await bekle(450); await C.page.evaluate(() => { if ($('cov').classList.contains('show')) $('cNo').click(); }); },
-  kritik: async (C) => { await C.page.waitForFunction(() => !!$('kk-txt'), null, { timeout: 5000 }); await C.page.evaluate(async () => { $('kk-txt').value = 'SİL'; await kritikOnayla(); }); await bekle(80); },
+  kritik: async (C) => { await C.page.waitForFunction(() => !!$('kk-txt'), null, { timeout: 5000 }); await C.page.evaluate(async () => { $('kk-txt').value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); }); await bekle(80); },
   tahsilat: async (C, cid, t, tur = 'Nakit', hesap = 9101) => { await C.page.evaluate(([cid, t, tur, hesap]) => { formOdeme(cid); $('o-t').value = String(t); $('o-tur').value = tur; $('o-hesap').value = String(hesap); kaydetOdeme(cid); }, [cid, t, tur, hesap]); await sayfa.onayKapat(C); },
   sonCek: (C) => C.page.evaluate(() => db.cekler[db.cekler.length - 1].id),
   satisTutar: (C, cid, tutar, ek = {}) => C.page.evaluate(([cid, tutar, ek]) => { const u = urun(9201), m = cari(cid);
