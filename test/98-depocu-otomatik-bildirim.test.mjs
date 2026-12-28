@@ -22,7 +22,7 @@ const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail+
 
 await page.evaluate(() => {
   window.__toast = []; const o = window.toast; window.toast = (m, ...a) => { window.__toast.push(String(m)); return o(m, ...a); };
-  window.__wa = 0; waLink = () => { window.__wa++; }; window.__yaz = []; window.__hata = false;
+  window.__wa = 0; waAc = () => { window.__wa++; }; window.__yaz = []; window.__hata = false;
   _fb = { collection: (ad) => ({ doc: (id) => ({ set: (b) => { if (window.__hata) return Promise.reject({ code: 'unavailable' }); window.__yaz.push({ ad, id, b: JSON.parse(JSON.stringify(b)) }); return Promise.resolve(); } }),
     where: () => ({ get: () => Promise.resolve({ forEach: () => {} }) }) }) };
   bulutBaslat = () => true; bulutGirisli = () => true; portalSunucuAcik = () => false;

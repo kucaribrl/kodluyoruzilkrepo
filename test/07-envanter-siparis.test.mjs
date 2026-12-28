@@ -94,12 +94,13 @@ await ev(id => malSipDetay(id), sipW.id);
 await wait(200);
 const detB = await ev(() => document.getElementById('mB').innerHTML);
 T('bekleyen detay: Teslim + İş Emri + Düzenle + İptal var; WhatsApp ve Fiş ekle YOK', detB.includes('malSipTeslim') && detB.includes('malSipPdf') && detB.includes('malSipForm') && detB.includes('malSipIptal') && !detB.includes('malSipGonder(') && !detB.includes('malSipFisEkle'));
-// WhatsApp yazı yolu (önizlemeden): link açılır, modal kapanır, ekran yerinde kalır
+// WhatsApp kısa özet yolu (önizlemeden): v251 gönderme penceresi açılır, modal kapanır, ekran yerinde kalır
 await ev(() => { window.__opened = []; window.open = u => { window.__opened.push(u); return { ok: 1 }; }; });
 await ev(id => malSipGonder(id), sipW.id);
 await wait(600);
-const waSon = await ev(() => ({ opened: window.__opened.length, modalAcik: document.getElementById('ov').classList.contains('show'), ekran: document.getElementById('app').innerHTML.includes('Bekleyenler') }));
-T('WA: link açıldı, modal kapandı, sipariş ekranı yerinde (beyaz ekran yok)', waSon.opened === 1 && !waSon.modalAcik && waSon.ekran, waSon);
+const waSon = await ev(() => ({ opened: window.__opened.length, modalAcik: document.getElementById('ov').classList.contains('show'), pencere: document.getElementById('sov').classList.contains('show'), ekran: document.getElementById('app').innerHTML.includes('Bekleyenler') }));
+await ev(() => document.getElementById('sov').classList.remove('show'));
+T('WA: gönderme penceresi açıldı (düz yazı bağlantısı yok), modal kapandı, sipariş ekranı yerinde (beyaz ekran yok)', waSon.opened === 0 && waSon.pencere && !waSon.modalAcik && waSon.ekran, waSon);
 
 // ---- 5) Aksesuar: çeşit satırları (renk/boy), kod/kartela yok, teslimde parti yok ----
 await ev(() => { malSipForm(0); document.getElementById('ms-kat').value = 'Aksesuar'; msKatDegis(); });
