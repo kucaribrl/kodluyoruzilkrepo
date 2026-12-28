@@ -140,7 +140,7 @@ E=/tmp/iq-emu-araclar; mkdir -p $E && (cd $E && npm i --no-audit --no-fund fireb
 ```
 ```bash
 IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40e-bulut2-kurallar.mjs  # BULUT 2: gerçek SDK + firestore.v2.rules — S2b/S2c/S2e, tekrar gönderim, kapanıp açılma, yetki ihlalleri, büyük veri (≈25 dk; IQ_TEKRAR, IQ_DENEY=E1..E9)
-IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40f-bulut2-uygulama.mjs  # BULUT 2: GERÇEK index.html + gerçek SDK + v2 kuralları — mağaza tahsilatı (kesikli) sunucu para kuralını geçer, ihlal reddedilir ve geri döner, S2e, çift teslim (≈10 dk; IQ_TEKRAR, IQ_DENEY=F1..F4)
+IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40f-bulut2-uygulama.mjs  # BULUT 2: GERÇEK index.html + gerçek SDK + v2 kuralları — mağaza tahsilatı (kesikli) sunucu para kuralını geçer, ihlal reddedilir ve geri döner, S2e, çift teslim (≈10 dk; IQ_TEKRAR, IQ_DENEY=F1..F4; F11 = v262 her şeyi sıfırla)
 IQ_EMU_DIR=/tmp/iq-emu-araclar IQ_FN_DIR=/tmp/iq-fn node test/emulator/40g-bulut2-sunucu.mjs  # BULUT 2 Cloud Functions (Firestore + Auth + Functions emülatörü): islemDenetle tetikleyicisi, mutabakat, yetki; IQ_FN_DIR = firebase-functions + firebase-admin kurulu klasör (depo DIŞI)
 IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40h-bulut2-portal-iki-cihaz.mjs  # BULUT 2 v187: müşteri portalı iki müşteri cihazı + yönetici uçtan uca (canlı güncelleme, gizlilik, çevrimdışı / yeniden bağlanma) (≈3 dk)
 IQ_EMU_DIR=/tmp/iq-emu-araclar node test/emulator/40i-bulut2-kirik-gecis-provasi.mjs  # BULUT 2 v187: lokasyonsuz eski kırık stok geçiş provası (tahmin yok, korunum, hatalı plan, eşzamanlı, eski cihaz) (≈3 dk)
@@ -284,6 +284,7 @@ PLAYWRIGHT_CHROMIUM=/usr/bin/chromium node test/01-hata-duzeltmeleri.test.mjs
 | 105 | v258 SATIŞ FİŞİ EKRANI (gerçek index.html, yerel): teslim edilmiş / hazırlanan / iptal satışta ana düğmeler ve "Diğer işlemler" içeriği, hiçbir işlevin kaybolmadığı, borçsuz satışta "Ödeme Planı" çıkmadığı, yetkisizde "İade Al" fişi kapatmaz · "Teslim ›" aşama düğmeleri (fiş + sipariş takibi) depo kontrolü yapılmadan teslim etmez |
 | 106 | v260 İPTAL SEBEBİ (gerçek index.html, yerel): satış ve ön sipariş iptalinde sebep seçilir / yazılır (zorunlu, boşken iptal olmaz), listede ve ayrıntıda görünür · iptal geri alınınca kaybolur · başka onay penceresine sızmaz |
 | 107 | v261 PASİF ÜRÜN AYRI YERDE (gerçek index.html, sentetik veri). Satışı pasif ürün normal stok listesinde, aramasında ve ana ekranın kritik stok uyarısında çıkmaz; Stok → 🗄️ Pasif sekmesinde durur, stoğu değişmez, aktif edilince geri döner. |
+| 108 | v262 HER ŞEYİ SIFIRLA (gerçek index.html, iki cihaz, bellek sunucusu): yalnız yönetici, yedek + kutu + "SİL" şartı, çevrimdışı kapalı · kayıtlar iki cihazdan silinir, sunucuda stok / bakiye 0 · firma, hesap adı, lokasyon, gün sonu kalır · yeni örnek veri tutarlı, sunucu denetimi uyuşmaz bulmaz |
 | 15 | Satış ekranında
  ₺ → $ / € değişince yazılı tutarların (parça fiyatı, taşıma, ek ücret, kesik, ödeme satırı) kura göre çevrilmesi + POS kaydı; ön sipariş kilidi (mal stoğa girmeden teslim/toplama/kargo yok, FIFO açılma, portal); toplama emrinde kırık seri ekle/düzenle/kaldır (tutar, bakiye, stok, seri bozma ve birebir geri alma). v191: PB10 kart satırı POS'un para biriminde (TL, 960 = 24 × 40) girilir — USD satırı TL POS'a yazmak artık engellenir (test 57 U6) |
 
