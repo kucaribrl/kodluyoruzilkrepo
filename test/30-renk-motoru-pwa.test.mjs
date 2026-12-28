@@ -248,23 +248,33 @@ const tF = await dene(async () => { await page.goto(URL0, { timeout: 8000 }); re
 T('T45 çevrimdışı İLK ziyarette uygulama açılmaz (kurulmamış PWA için çevrimdışı iddiası yok)', tF && tF.HATA, tF);
 await ctx.close();
 
-// G: güncelleme akışı korunur: yeni SW kendiliğinden devralmaz; SKIP_WAITING → controllerchange; eski önbellek silinir
+// G (v252): sayfa zaten yeni sürümse bekleyen SW'yi sayfa sormadan ve yenilemeden devralır; eski önbellek silinir
 SV.swIcerik = (sw || '').replace(/const CACHE = '[^']+'/, "const CACHE = 'iqbasics-test-eski'");
 ctx = await baglam(true); page = korumali(await ctx.newPage()); await page.goto(URL0);
 const tG = await dene(async () => {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true)); await page.reload(); await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
   SV.swIcerik = null; // sunucu artık gerçek sw.js veriyor
-  const a = await page.evaluate(async () => { const reg = await navigator.serviceWorker.getRegistration(); await reg.update();
-    for (let i = 0; i < 100 && !reg.waiting; i++) await new Promise(r => setTimeout(r, 100));
-    const bekliyor = !!reg.waiting, eskiKontrol = navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL;
-    const degisti = new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', () => r(true), { once: true }));
-    reg.waiting && reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-    const cc = await Promise.race([degisti, new Promise(r => setTimeout(() => r(false), 10000))]);
+  return await page.evaluate(async () => { window.__ayni = 1; const reg = await navigator.serviceWorker.getRegistration();
+    const degisti = new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', () => r(true), { once: true })); await reg.update();
+    const cc = await Promise.race([degisti, new Promise(r => setTimeout(() => r(false), 15000))]);
     let keys = await caches.keys(); for (let i = 0; i < 50 && keys.includes('iqbasics-test-eski'); i++) { await new Promise(r => setTimeout(r, 100)); keys = await caches.keys(); }
-    return { bekliyor, cc, keys }; });
-  return a; });
-T('T33 SW güncelleme davranışı korunur (yeni sürüm bekler, SKIP_WAITING ile devralır, eski önbellek silinir)', tG && tG.bekliyor === true && tG.cc === true && tG.keys.includes(CACHE) && !tG.keys.includes('iqbasics-test-eski'), tG);
-await ctx.close(); SV.swIcerik = null; davranis += 3;
+    await new Promise(r => setTimeout(r, 1500)); return { ayni: window.__ayni, cc, keys, soru: $('cov').classList.contains('show') }; }); });
+T('T33 sayfa zaten yeniyse yeni SW sormadan, yenilemeden devralır; eski önbellek silinir', tG && tG.ayni === 1 && tG.cc === true && !tG.soru && tG.keys.includes(CACHE) && !tG.keys.includes('iqbasics-test-eski'), tG);
+// G2 (v252): sormadan yenilenir, ama yalnız ekran boştayken
+const tM = await dene(async () => { await page.goto(URL0); await page.waitForFunction(() => typeof guncelleMusait === 'function' && window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam');
+  return await page.evaluate(() => { const g = {}; ['ov', 'sov', 'cov'].forEach(i => $(i).classList.remove('show')); document.querySelectorAll('#senkron-kilit').forEach(e => e.remove());
+    _sonDokunma = Date.now(); g.yeni = guncelleMusait(); const bos = () => { _sonDokunma = Date.now() - 61000; return guncelleMusait(); }; g.bos = bos();
+    for (const i of ['ov', 'sov', 'cov']) { $(i).classList.add('show'); g[i] = bos(); $(i).classList.remove('show'); }
+    $('app').insertAdjacentHTML('afterbegin', '<input id="t-y" value="a">'); g.yazisiz = bos(); $('t-y').value = 'ab'; g.yazi = bos(); $('t-y').remove();
+    $('kilit').style.display = 'flex'; g.kilit = bos(); $('kilit').style.display = 'none'; $('pov').style.display = 'block'; g.pov = bos(); bulutMusteriMod = true; g.mus = bos(); portalSepet = [{}]; g.sepet = bos(); return g; }); });
+T('T47 kendiliğinden yenileme yalnız boş ekranda: pencere, onay, yarım yazı, kilit, yöneticideki müşteri sayfası, dolu sepet engeller', tM && tM.bos && tM.yazisiz && tM.mus && !['yeni', 'ov', 'sov', 'cov', 'yazi', 'kilit', 'pov', 'sepet'].some(k => tM[k] !== false), tM);
+const tY = await dene(async () => { const say = []; page.on('load', () => say.push(1)); await page.goto(URL0); await page.waitForFunction(() => typeof guncelleMusait === 'function'); const taban = say.length;
+  await page.evaluate(() => { window.__eski = 1; window.guncelleMusait = () => false; }); SV.swIcerik = (sw || '').replace(/const CACHE = '[^']+'/, "const CACHE = 'iqbasics-v99999'");
+  await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); await r.update(); }); await page.waitForTimeout(7000);
+  const mesgul = await page.evaluate(() => ({ eski: window.__eski, soru: $('cov').classList.contains('show') })); await page.evaluate(() => { window.guncelleMusait = () => true; });
+  await page.waitForFunction(() => !window.__eski, null, { timeout: 15000 }); await page.waitForTimeout(8000); return { mesgul, yenileme: say.length - taban }; });
+T('T48 yeni sürüm: meşgulken bekler ve soru çıkmaz; boşalınca bir kez yenilenir (döngü yok)', tY && tY.mesgul && tY.mesgul.eski === 1 && tY.mesgul.soru === false && tY.yenileme === 1, tY);
+await ctx.close(); SV.swIcerik = null; davranis += 5;
 
 // H: sürüm uyumu ve SW kaynağı
 const no = (s) => ((s || '').match(/(\d+)$/) || [])[1];

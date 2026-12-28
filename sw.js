@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v251';
+const CACHE = 'iqbasics-v252';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -41,8 +41,7 @@ self.addEventListener('install', (e) => {
   );
 });
 
-/* Yeni sürüm hazır olunca sayfa kullanıcıya sorar; onaylayınca bu mesajla devreye alınır
-   (satış ortasında kendiliğinden yenileme olmasın) */
+/* v252: yeni sürüm sorulmadan yüklenir; ne zaman devralacağına sayfa karar verir (ekran boştayken, satış / form ortasında değil: guncelleMusait) */
 self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });

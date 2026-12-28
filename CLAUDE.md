@@ -50,7 +50,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   Bulut 2'nin alan listesidir (`_b2Alanlar`) — yeni listeyi ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; toplanan sayaç alanları (bakiye/stok)
   `js/bulut2/cekirdek.mjs` `OZET_ALAN` / `STOK_LISTE`.
 - Kayıtlar `_m` damgası taşır; silinenler `_tomb` ile izlenir. Kayıt fiziksel silinmez: iptal = `iptal:true` (çizili kalır).
-- Kim / nerede (v251): `_damgala` yeni kayda `yapan:{ad,lok,t}` yazar (`_IZ_LISTE`), iptal / transfer teslimi `iptalYapan` / `teslimYapan`; `lokId`'nin yerine geçmez. Liste: `islemGecmisi`.
+- Kim / nerede (v251): `_damgala` yeni kayda `yapan:{ad,lok,t}` yazar (`_IZ_LISTE`), iptal / transfer teslimi `iptalYapan` / `teslimYapan`; `lokId`'nin yerine geçmez. Ayrı liste yok (kullanıcı kararı, v252): işleme dokununca açılan ayrıntıda yazar (`_izBlok`, `hareketDetay`). Sayım: ürün / malzeme kaydında `sayimlar` (`_sayimIz`, son 30; kartta `_sayimGecmisi`).
 - Para: `kalem.fiyat` HER ZAMAN TL; satışın `tutar`/`odenen`/`tasima`/`ekstralar` alanları satışın para biriminde (`s.pb`); çevirme `satisDiv(s)`.
   Ürün fiyatı `urunSatisTL(u)` / `urunAlisTL(u)`. Seri üründe `u.alis`/`u.satis` PARÇA başıdır, `birimAdet(u)` seri adedi.
 - Çok lokasyon: ürün stoğu `renk.loklar[lokId]` (ya da `u.loklar`) gerçek kaynak; `.stok` sadece aktif lokasyonun yansıması
