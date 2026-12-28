@@ -1311,7 +1311,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-253'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-254'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -4651,7 +4651,7 @@ function satisFis(id){
     ${(s.odemeler&&s.odemeler.length)?`<div class="sec" style="margin-top:12px">Ödemeler</div>`+s.odemeler.map(l=>`<div class="kv"><span class="k">${esc(l.tur)}${l.tur==='Çek'&&l.vade?' · vade '+dstr(l.vade):l.tur==='Kredi Kartı'?' · ≈34 gün':''}</span><span class="v pos">${money(l.tutar,l.pb)}</span></div>`).join(''):''}
     ${s.sevkiyat?`<div class="infobox" style="margin-top:12px">📦 <b>Sevkiyat:</b> ${esc(s.sevkiyat)}</div>`:''}
     ${s.foto?`<div class="sec" style="margin-top:12px">📷 Sipariş Fotoğrafı</div><img src="${guvenliSrc(s.foto)}" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px">`:''}
-    <div class="g2" style="margin-top:14px"><button class="btn sm" onclick="fisTermalOnizle(${id})">🧾 Termal Fiş</button><button class="btn g sm" onclick="waFisPreview(${id})">📱 WhatsApp</button></div>
+    <div class="g2" style="margin-top:14px"><button class="btn sm" onclick="fisTermalOnizle(${id})">🧾 Termal Fiş</button><button class="btn g sm" onclick="fisWhatsapp(${id})">📱 WhatsApp</button></div>
     ${(bulutVar()&&bulutGirisli())?`<button class="btn sm" style="margin-top:8px" onclick="yaziciyaGonder(${id})">🖨️ Bilgisayardaki Yazıcıya Gönder</button>`:''}
     <div class="g2" style="margin-top:10px"><button class="btn ghost sm" onclick="faturaYazdir(${id},false)">🧾 A4 Fatura</button><button class="btn ghost sm" onclick="faturaYazdir(${id},true)">📋 İrsaliye (fiyatsız)</button></div>
     ${s.depo?`<button class="btn ${s.depo==='hazir'?'ghost':'g'} sm" style="margin-top:10px" onclick="closeM();setTimeout(()=>depoEmri(${id}),160)">📦 Toplama Emri${s.depo==='hazir'?' (hazır)':''}</button>`:''}
@@ -5462,41 +5462,13 @@ function fisPortalLink(s){
     return base+'#siparis?s='+enc;}catch(e){return base+'#siparis';}}
 const _TESEKKUR='Bizi tercih ettiğiniz için teşekkürler.';
 function _belgeSaat(t){return new Date(t).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});}
-function fisBelge(s){const dv=satisDiv(s)||1,ara=(+s.araToplam||0)/dv,iade=s.tip==='iade',para=n=>money(n,s.pb),d=new Date(s.tarih),link=fisPortalLink(s);
-  const top=[];if(s.iskonto||s.kdv||s.tasima||s.vadeFarki||(s.ekstralar&&s.ekstralar.length))top.push(['Ara toplam',para(s.araToplam!=null?ara:s.tutar)]);
-  if(s.iskonto)top.push(['İskonto %'+s.iskonto,'−'+para(ara*s.iskonto/100)]);
-  if(s.vadeFarki)top.push(['Vade farkı %'+s.vadeFarki,'+'+para(ara*(1-(s.iskonto||0)/100)*s.vadeFarki/100)]);
-  if(s.kdv)top.push(['KDV %'+s.kdv,'+'+para(s.kdvTutar||0)]);
-  if(s.tasima)top.push(['Taşıma','+'+para(s.tasima)]);
-  (s.ekstralar||[]).forEach(x=>top.push([x.ad,'+'+para(x.tutar)]));
-  top.push([iade?'İADE TOPLAMI':'TOPLAM',para(s.tutar),'g']);
-  if(!iade){const kalan=Math.max(0,s.tutar-s.odenen-(s.kesik||0));top.push(['Ödenen',para(s.odenen)]);if(s.kesik)top.push(['Kesik',para(s.kesik)]);top.push(kalan>0.5?['Kalan',para(kalan),'k']:['Ödendi','✓','y']);}
-  return {bas:iade?'İADE':'İRSALİYE',alt:'No '+s.id+(s.iptal?' · İPTAL':''),dosya:(iade?'iade-':'irsaliye-')+s.id,link,son:_TESEKKUR,kutu:[['Müşteri',s.mus],['Tarih',d.toLocaleDateString('tr-TR')],['Saat',_belgeSaat(d)]],govde:[
-    {tablo:{bas:['Ürün','Miktar','Fiyat','Tutar'],sat:s.kalemler.map(k=>({h:[k.urun,k.mik+' '+(k.birim||''),paraD(k.fiyat/dv,s.pb),para(k.mik*k.fiyat/dv)],alt:(k.renkler||[]).map(r=>(k.kirik&&r.beden)?r.ad+': '+kirikStr(r.beden):r.ad+' ×'+r.mik).join(' · ')}))}},{toplam:top},
-    s.odemeler&&s.odemeler.length>1?{baslik:'Ödemeler'}:null,s.odemeler&&s.odemeler.length>1?{toplam:s.odemeler.map(l=>[l.tur+(l.tur==='Çek'&&l.vade?' (vade '+dstr(l.vade)+')':''),money(l.tutar,l.pb)]),tam:1}:null,
-    s.sevkiyat?{yazi:'Sevkiyat: *'+s.sevkiyat+'*'}:null,{link,t:'Tüm modellerimiz burada, aldıklarınız sepette hazır'}]};}
+/* v254 (kullanıcı kararı): müşteriye giden fiş, termal yazıcıdan çıkan fişin aynısıdır — ayrı tasarım yok, fisTermalCiz yazıcıya giden satırları çizer */
+function fisBelge(s){return {fis:s,dosya:'fis-'+s.id,link:fisPortalLink(s)};}
 // Fiş ekranından: katalog linkini (aldıkları sepette) WhatsApp'tan gönder
 function fisKatalogLinkGonder(id){const s=db.satislar.find(x=>x.id===id);if(!s)return toast('Satış bulunamadı');const m=cari(s.mid);
   const link=fisPortalLink(s);const firma=db.firma||'IQ Basics';
   const msg=`Merhaba${m?' '+m.ad:''} 👋\n*${firma}* — siparişiniz için teşekkürler! 🙏\n\n🛍️ Tüm modellerimize buradan göz atabilir, *aldığınız ürünler sepetinizde hazır* — dilediğinizi ekleyip tekrar sipariş verebilirsiniz:\n${link}`;
   waAc(m?m.tel:'',msg,{bas:'KATALOG'});}
-function waFisPreview(id){const s=db.satislar.find(x=>x.id===id);if(!s)return toast('Satış bulunamadı');const m=cari(s.mid);
-  const _masaustu=!('ontouchstart' in window)&&(navigator.maxTouchPoints||0)===0; // Mac/PC — dosya doğrudan WhatsApp'a verilemez
-  open_('Müşteriye Fiş Gönder',`
-    <div class="card" style="padding:12px 13px;border:1.5px solid var(--good);background:var(--good-s,#eafaf1)"><b>🛍️ Pazar yeri linki</b><div class="mini" style="margin-top:4px;line-height:1.5">Müşteri linke girince <b>tüm modellerinizi</b> görür; <b>aldıkları ürünler sepetinde hazır</b> gelir — dilediğini ekleyip tekrar sipariş verebilir.</div><button class="btn g sm" style="margin-top:9px" onclick="fisKatalogLinkGonder(${id})">🔗 Katalog linkini gönder (sepet dolu)</button></div>
-    <div class="okbox" style="margin-top:12px">📄 <b>En net (vektörel) fiş:</b> aşağıdaki <b>"Net Fiş — Yazdır/PDF"</b> ile aç, çıkan ekranda hedefi <b>"PDF olarak kaydet"</b> seç → PDF'i WhatsApp'tan paylaş. (Metin gerçek yazı, sınırsız net.)</div>
-    <button class="btn g" style="margin-top:10px" onclick="closeM();setTimeout(()=>fisTermal(${id}),160)">🖨️ Net Fiş — Yazdır / PDF olarak kaydet</button>
-    <div class="sec" style="margin-top:14px">Alternatif — Resimli fiş (fotoğraflı)</div>
-    <div class="mini">Aldığı ürünler <b>fotoğrafı, adedi, fiyatıyla</b> tek görselde. Fotoğraf içerdiği için resim kalitesindedir.</div>
-    <div style="display:flex;justify-content:center;margin:12px 0"><div id="mfis-wrap" style="min-height:120px;display:flex;align-items:center;justify-content:center"><span class="mini">🧾 Fiş hazırlanıyor…</span></div></div>
-    <div class="g2"><button class="btn ghost sm" onclick="musteriFisGonder(${id},'pdf')">📄 PDF (resimli)</button><button class="btn ghost sm" onclick="musteriFisGonder(${id},'jpg')">🖼️ Resim</button></div>
-    <button class="btn ghost sm" style="margin-top:8px" onclick="fisWhatsapp(${id})">🖼️ Kısa fiş (fotoğrafsız resim)</button>
-    ${(!m||!m.tel)?'<div class="mini" style="margin-top:6px">Müşteri telefonu yok — paylaşımda kişi seçtirir.</div>':''}
-    ${_masaustu?`<div class="okbox" style="margin-top:14px">💻 <b>Bilgisayardasın.</b> Mac/PC tarayıcısı dosyayı WhatsApp'a doğrudan veremiyor (paylaş menüsünde WhatsApp çıkmaz). Yukarıdan <b>PDF/Resim indir</b> → aşağıdan sohbeti aç → indirdiğin dosyayı sohbete <b>sürükle</b> (ya da 📎 ile ekle).<br><span class="mini">📱 Telefondan açarsan tek dokunuşla direkt WhatsApp'a gönderebilirsin.</span></div>${(m&&m.tel)?`<button class="btn g sm" style="margin-top:8px" onclick="window.open('https://wa.me/${waTel(m.tel)}','_blank')">💬 WhatsApp Web'de ${esc(m.ad)} sohbetini aç</button>`:''}`:''}
-  `);
-  musteriFisResim(s,(blob)=>{const w=$('mfis-wrap');if(!w)return;if(!blob){w.innerHTML='<span class="mini">Önizleme oluşturulamadı</span>';return;}
-    const url=URL.createObjectURL(blob);w.innerHTML=`<img src="${url}" style="max-width:100%;border-radius:12px;box-shadow:0 3px 16px rgba(0,0,0,.22)">`;});
-}
 // Müşteriye özel resimli fiş — ürün fotoğrafları + adet + fiyat + toplam
 function musteriFisResim(s,cb){
   const W=720,P=26,rowH=106;const m=cari(s.mid);
@@ -5648,7 +5620,7 @@ async function musteriFisGonder(id,fmt){const s=db.satislar.find(x=>x.id===id);i
   });
 }
 function dataURLtoFile(durl,name){const arr=durl.split(',');const mime=(arr[0].match(/:(.*?);/)||[])[1]||'image/jpeg';const bstr=atob(arr[1]);let n=bstr.length;const u8=new Uint8Array(n);while(n--)u8[n]=bstr.charCodeAt(n);return new File([u8],name,{type:mime})}
-function fisWhatsapp(id){const s=db.satislar.find(x=>x.id===id);if(!s)return toast('Satış bulunamadı');const m=cari(s.mid);waAc((m&&m.tel)||s.tel||'',fisBelge(s),{ad:s.mus});}
+function fisWhatsapp(id){const s=db.satislar.find(x=>x.id===id);if(!s)return toast('Satış bulunamadı');const m=cari(s.mid);waAc((m&&m.tel)||s.tel||'',fisBelge(s),{ad:s.mus,diger:`<button class="btn ghost sm" style="margin-top:8px" onclick="fisKatalogLinkGonder(${+id})">🔗 Katalog linkini gönder (aldıkları sepette hazır)</button><div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="musteriFisGonder(${+id},'pdf')">📄 Fotoğraflı fiş (PDF)</button><button class="btn ghost sm" onclick="musteriFisGonder(${+id},'jpg')">🖼️ Fotoğraflı fiş (resim)</button></div>`});}
 // Profesyonel A4 Fatura (fiyatlı) / İrsaliye (fiyatsız)
 function faturaYazdir(id,irsaliye){const s=db.satislar.find(x=>x.id===id);if(!s)return;const m=cari(s.mid);
   const pf=x=>money(x,s.pb);
@@ -5698,15 +5670,8 @@ function fisTermalOnizle(id){const s=db.satislar.find(x=>x.id===id);if(!s)return
   open_('Fiş',`<div class="mini">Gerçek yazı — net ve keskin. Yazdır ile PDF olarak da kaydedebilirsin.</div>
     <div style="display:flex;justify-content:center;margin:12px 0;background:repeating-conic-gradient(#e9ebf2 0% 25%,#fff 0% 50%) 50%/16px 16px;border-radius:10px;padding:14px"><div style="width:380px;max-width:100%;box-shadow:0 3px 16px rgba(0,0,0,.25);background:#fff;border-radius:4px;overflow:hidden">${fisHTML(s)}</div></div>
     <button class="btn" onclick="fisTermal(${id})">🖨️ Yazdır / PDF olarak kaydet</button>
-    <button class="btn ghost sm" style="margin-top:8px" onclick="fisGorselPaylas(${id})">📤 Görsel olarak paylaş</button>
+    <button class="btn ghost sm" style="margin-top:8px" onclick="fisWhatsapp(${id})">📱 WhatsApp'tan gönder</button>
     ${(bulutVar()&&bulutGirisli())?`<button class="btn ghost sm" style="margin-top:8px" onclick="closeM();yaziciyaGonder(${id})">💻 Termal yazıcıya gönder (otomatik)</button>`:''}`);
-}
-// Fişi yüksek çözünürlüklü görsel olarak paylaş (WhatsApp vb.)
-async function fisGorselPaylas(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;fisResimLogoHazirla();
-  try{const url=fisResimData(s);const bl=await (await fetch(url)).blob();const f=new File([bl],'fis-'+s.id+'.png',{type:'image/png'});
-    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Fiş #'+s.id});return;}
-    const a=document.createElement('a');a.href=url;a.download='fis-'+s.id+'.png';a.click();toast('Fiş indirildi');
-  }catch(e){toast('Paylaşılamadı');}
 }
 // Telefon/bilgisayar tarayıcısından yazdır — TEMİZ GÖRSEL bas (ufak/silik değil),
 // ayrı iframe ile → format doğru, koyu, ve tekrar baskı sorunsuz çalışır.
@@ -5797,10 +5762,13 @@ function fisHTML(s){
 window.addEventListener('afterprint',()=>{if(document.body.classList.contains('printing'))fisPrintTemizle();});
 /* ===== OTOMATİK YAZDIRMA — fişi resme çevir, buluttaki kuyruğa gönder =====
    Bilgisayardaki "yazıcı ajanı" bu kuyruğu dinler ve termal yazıcıya basar. */
-function fisResimData(s,termal){
+function fisResimData(s,termal){const c=fisResimCiz(s,termal).c;return c.toDataURL('image/png');}
+function fisResimCiz(s,termal){
   // 80mm termal — Satış Fişi (OSSY HOMER örneği: temiz, kesik çizgili, çok para birimli)
   // termal=true → 1-bit siyah-beyaz (yazıcı için); değilse pürüzsüz (ekran/PDF/paylaşım)
-  const W=576,P=20,dpr=2,R=W-P,CX=W/2; // dpr 2: 1152×8000 px — iOS canvas alan sınırının altında (dpr 3 ile 20 MP → boş görüntü riski)
+  const W=576,P=20,R=W-P,CX=W/2;
+  const HMAX=1600+s.kalemler.reduce((a,k)=>a+34+(k.renkler||[]).length*22,0)+((s.odemeler||[]).length+(s.ekstralar||[]).length)*40; // boy fişe göre: uzun fişin altı kesilmez
+  const dpr=Math.min(2,Math.sqrt(16e6/(W*HMAX)),16000/HMAX); // iOS tuval sınırı (16 MP)
   const SYM={TL:'₺',USD:'$',EUR:'€'};
   const pb=s.pb||'TL';
   const num=v=>(+v||0).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -5811,17 +5779,16 @@ function fisResimData(s,termal){
   const _dv=satisDiv(s)||1;const araToplam=(s.araToplam!=null?(+s.araToplam||0)/_dv:(+s.tutar||0));const iskT=araToplam*(s.iskonto||0)/100;
   const kdvHaric=(araToplam-iskT)*(1+(+s.vadeFarki||0)/100);const kdvTutar=+s.kdvTutar||0;
   const satici=s.satici||db.satici||'';
-  const HMAX=4000;
-  const c=document.createElement('canvas');c.width=W*dpr;c.height=HMAX*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
+  const c=document.createElement('canvas');c.width=Math.round(W*dpr);c.height=Math.round(HMAX*dpr);const g=c.getContext('2d');g.scale(dpr,dpr);
   g.textRendering='geometricPrecision';g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
   g.fillStyle='#fff';g.fillRect(0,0,W,HMAX);g.fillStyle='#000';g.textBaseline='alphabetic';
   const clip=(t,f,mw)=>{g.font=f;t=''+t;if(g.measureText(t).width<=mw)return t;while(t.length>1&&g.measureText(t+'…').width>mw)t=t.slice(0,-1);return t+'…';};
   const dash=(yy)=>{g.save();g.strokeStyle='#000';g.lineWidth=2.2;g.setLineDash([6,4]);g.beginPath();g.moveTo(P,yy);g.lineTo(R,yy);g.stroke();g.restore();};
   const dbox=(x,yy,w,h)=>{g.save();g.strokeStyle='#000';g.lineWidth=1.6;g.setLineDash([4,3]);g.strokeRect(x,yy,w,h);g.restore();};
-  let y=P+6;
+  const baglar=[];let y=P+6;
   // ===== LOGO / FİRMA =====
-  fisResimLogoHazirla();const lg=fisResimData._logo;
-  if(lg&&lg.complete&&lg.naturalWidth>0){let iw=lg.naturalWidth,ih=lg.naturalHeight;const sc=Math.min(260/iw,120/ih);iw*=sc;ih*=sc;g.drawImage(lg,CX-iw/2,y,iw,ih);y+=ih+10;}
+  const lg=_belgeLogo();
+  if(lg){let iw=lg.naturalWidth,ih=lg.naturalHeight;const sc=Math.min(260/iw,120/ih);iw*=sc;ih*=sc;g.drawImage(lg,CX-iw/2,y,iw,ih);y+=ih+10;}
   else{g.textAlign='center';g.font='800 44px sans-serif';g.fillText(clip((db.firma||'IQ BASICS').toLocaleUpperCase('tr-TR'),'800 44px sans-serif',W-40),CX,y+40);y+=58;}
   // ===== BAŞLIK =====
   dash(y);y+=8;g.textAlign='center';g.font='800 34px sans-serif';g.fillText('Sipariş Fişi',CX,y+28);y+=40;dash(y);y+=26;
@@ -5882,10 +5849,10 @@ function fisResimData(s,termal){
     const qr=window.qrcode(0,'M');qr.addData(qtext);qr.make();const n=qr.getModuleCount();const qs=Math.max(4,Math.floor(230/n));const qpx=n*qs;const qx=Math.round(CX-qpx/2),qy=y+8;
     g.fillStyle='#fff';g.fillRect(qx-10,qy-10,qpx+20,qpx+20);g.fillStyle='#000';
     for(let r=0;r<n;r++)for(let cc=0;cc<n;cc++){if(qr.isDark(r,cc))g.fillRect(qx+cc*qs,qy+r*qs,qs,qs);}
-    y=qy+qpx+14;
+    y=qy+qpx+14;if(!termal)baglar.push({x:qx*dpr,y:qy*dpr,w:qpx*dpr,h:qpx*dpr,url:qtext});
   }catch(e){}}
   // ---- kırp + çıktı ----
-  const endY=Math.min(HMAX,y+4);const srcW=W*dpr,srcH=Math.round(endY*dpr);
+  const endY=Math.min(HMAX,y+4);const srcW=c.width,srcH=Math.round(endY*dpr);
   // termal → yazıcının DOĞAL genişliğine (W=576px) pürüzsüz küçült, sonra 1-bit;
   // ekran/PDF → tam çözünürlük, pürüzsüz (eşikleme yok)
   const outW=termal?W:srcW, outH=termal?Math.round(endY):srcH;
@@ -5895,10 +5862,8 @@ function fisResimData(s,termal){
   if(termal){try{const idata=fg.getImageData(0,0,outW,outH);const px=idata.data;
     for(let i=0;i<px.length;i+=4){const lum=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];const v=(px[i+3]<128||lum>150)?255:0;px[i]=px[i+1]=px[i+2]=v;px[i+3]=255;}
     fg.putImageData(idata,0,0);}catch(e){}}
-  return fc.toDataURL('image/png');
+  return {c:fc,baglar};
 }
-// Firma logosu resimde çıksın diye önceden yükle
-function fisResimLogoHazirla(){if(db.firmaLogo&&(!fisResimData._logo||fisResimData._logo.src!==db.firmaLogo)){const im=new Image();im.src=db.firmaLogo;fisResimData._logo=im;}}
 // ===== HAM ESC/POS (termal yazıcıya doğrudan) =====
 // Windows sürücüsü resmi ölçekleyip bulanıklaştırıyordu. Bunun yerine fişi yazıcının
 // DOĞAL genişliğinde (576 nokta) 1-bit raster'a çevirip ESC/POS "GS v 0" komutuyla
@@ -5963,9 +5928,10 @@ function yazOzelHarita(){
   });
   return Object.keys(m).length?m:null;
 }
-function fisEscPosText(s){
+/* kayit verilirse (dizi) baytların yanında satırlar da yazılır: {t,al,b,w,hh} | {qr} → fisTermalCiz aynı fişi resme çizer */
+function fisEscPosText(s,kayit){
   const pb=s.pb||'TL';const SYMT={TL:'TL',USD:'$',EUR:'€'};
-  const _pr=yazProfil();const MAP=_pr.map==='CP1254'?CP1254:(_pr.map==='CP857'?CP857:null);
+  const _pr=yazProfil();const MAP=kayit?CP1254:_pr.map==='CP1254'?CP1254:(_pr.map==='CP857'?CP857:null);
   const num=v=>(+v||0).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}); // 7.400,00
   const fmt=(v,cur)=>num(v)+(SYMT[cur||pb]||'TL');
   const m=cari(s.mid);
@@ -5975,11 +5941,11 @@ function fisEscPosText(s){
   const kdvHaric=(araToplam-iskT)*(1+(+s.vadeFarki||0)/100);const kdvTutar=+s.kdvTutar||0;
   const satici=s.satici||db.satici||'';const LINE=48;
   const out=[];const raw=(...b)=>b.forEach(x=>out.push(x&0xFF));
-  const OZEL=yazOzelHarita();
-  const enc=str=>{str=''+str;for(const ch of str){const c=ch.codePointAt(0);if(c<128){out.push(c);}else if(OZEL&&OZEL[ch]!=null){out.push(OZEL[ch]);}else if(MAP&&MAP[ch]!=null){out.push(MAP[ch]);}else if(TR_FOLD[ch]!=null){for(const f of TR_FOLD[ch])out.push(f.charCodeAt(0));}else{out.push(0x3F);}}};
+  const OZEL=yazOzelHarita(),bic={al:0,b:0,w:1,hh:1};
+  const enc=str=>{str=''+str;if(kayit)kayit.push({...bic,t:[...str].map(ch=>ch.codePointAt(0)<128||MAP[ch]!=null?ch:TR_FOLD[ch]||ch).join('')});for(const ch of str){const c=ch.codePointAt(0);if(c<128){out.push(c);}else if(OZEL&&OZEL[ch]!=null){out.push(OZEL[ch]);}else if(MAP&&MAP[ch]!=null){out.push(MAP[ch]);}else if(TR_FOLD[ch]!=null){for(const f of TR_FOLD[ch])out.push(f.charCodeAt(0));}else{out.push(0x3F);}}};
   const nl=()=>out.push(0x0A);const line=str=>{enc(str);nl();};
-  const align=n=>raw(0x1B,0x61,n);const bold=on=>raw(0x1B,0x45,on?1:0);
-  const size=(w,h)=>raw(0x1D,0x21,((Math.max(1,w)-1)<<4)|(Math.max(1,h)-1));
+  const align=n=>{bic.al=n;raw(0x1B,0x61,n);};const bold=on=>{bic.b=on?1:0;raw(0x1B,0x45,on?1:0);};
+  const size=(w,h)=>{bic.w=w;bic.hh=h;raw(0x1D,0x21,((Math.max(1,w)-1)<<4)|(Math.max(1,h)-1));};
   const wlen=str=>{let n=0;for(const ch of(''+str)){n+=(TR_FOLD[ch]&&TR_FOLD[ch].length>1&&!(MAP&&MAP[ch]!=null))?TR_FOLD[ch].length:1;}return n;};
   const cutx=(str,max)=>{str=''+str;if(wlen(str)<=max)return str;let r='',n=0;for(const ch of str){const w=(TR_FOLD[ch]&&TR_FOLD[ch].length>1&&!(MAP&&MAP[ch]!=null))?TR_FOLD[ch].length:1;if(n+w>max-1)break;r+=ch;n+=w;}return r+'.';};
   const padR=(str,len)=>{str=cutx(str,len);return str+' '.repeat(Math.max(0,len-wlen(str)));};
@@ -6063,7 +6029,7 @@ function fisEscPosText(s){
   div();
   // QR — yazıcının DONANIM QR komutu (GS ( k) → net
   try{const qtext=fisPortalLink(s); // müşteriye özel pazar-yeri linki (saf ASCII — donanım QR net basar)
-    align(1);
+    if(kayit)kayit.push({qr:qtext});align(1);
     raw(0x1D,0x28,0x6B,0x04,0x00,0x31,0x41,0x32,0x00); // model 2
     raw(0x1D,0x28,0x6B,0x03,0x00,0x31,0x43,0x06);       // modül boyutu 6
     raw(0x1D,0x28,0x6B,0x03,0x00,0x31,0x45,0x31);       // hata düzeltme M
@@ -6074,13 +6040,27 @@ function fisEscPosText(s){
   let bin='';for(let i=0;i<out.length;i+=8192){bin+=String.fromCharCode.apply(null,out.slice(i,i+8192));}
   return btoa(bin);
 }
+/* Termal fişi (yazıcı ayarı neyse: metin ya da resim baskısı) paylaşılacak tuvale çizer → {c,baglar}, mesajCiz ile aynı biçim. ek: gönderirken yazılan not */
+function fisTermalCiz(s,ek){if(ek)s={...s,not:[s.not||s.sevkiyat||'',ek.replace(/\s+/g,' ')].filter(Boolean).join(' · ')};
+  if(db.yaziciMetin===false)return fisResimCiz(s);
+  const kayit=[];fisEscPosText(s,kayit);if(s.iptal)kayit.unshift({al:1,b:1,w:2,hh:2,t:'İPTAL EDİLDİ'});
+  const HU=12,K=36,W=48*HU+2*K,sat=[];let H=K;
+  kayit.forEach(o=>{if(o.qr){try{const q=window.qrcode(0,'M');q.addData(o.qr);q.make();const n=q.getModuleCount(),k=Math.max(2,Math.min(6,Math.floor(48*HU/n)));sat.push({q,n,k,url:o.qr,y:H+14});H+=n*k+28;}catch(e){}return;}
+    const h=[...o.t],en=Math.floor(48/o.w);do{sat.push({...o,h:h.splice(0,en),y:H});H+=o.hh*24+6;}while(h.length);}); /* yazıcı da 48 karakterde alt satıra geçer */
+  H+=K;const dpr=Math.min(2,Math.sqrt(16e6/(W*H)),16000/H),c=document.createElement('canvas');c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);
+  const g=c.getContext('2d'),F='ui-monospace,Menlo,"Roboto Mono","DejaVu Sans Mono",Consolas,monospace',baglar=[];g.scale(dpr,dpr);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.fillStyle='#000';g.textAlign='center';g.textBaseline='alphabetic';
+  g.font='500 20px '+F;const boy=20*HU/g.measureText('0').width;
+  sat.forEach(o=>{if(o.q){const x0=Math.round((W-o.n*o.k)/2);for(let r=0;r<o.n;r++)for(let i=0;i<o.n;i++)if(o.q.isDark(r,i))g.fillRect(x0+i*o.k,o.y+r*o.k,o.k,o.k);baglar.push({x:x0*dpr,y:o.y*dpr,w:o.n*o.k*dpr,h:o.n*o.k*dpr,url:o.url});return;}
+    const hw=HU*o.w,x0=K+(o.al===1?(48*HU-o.h.length*hw)/2:0);g.font=(o.b?800:500)+' '+boy+'px '+F;
+    o.h.forEach((ch,i)=>{if(ch===' ')return;g.save();g.translate(x0+(i+.5)*hw,o.y+o.hh*19);g.scale(o.w,o.hh);g.fillText(ch,0,0,HU*1.15);g.restore();});});
+  return {c,baglar};}
 async function yaziciyaGonder(id,sessiz){
   const s=db.satislar.find(x=>x.id===id);if(!s)return;
   if(!(bulutVar()&&bulutBaslat()&&_fb&&bulutGirisli&&bulutGirisli())){if(!sessiz)toast('☁️ Önce buluta giriş yap (otomatik baskı için gerekli)');return;}
   try{
     /* v236: resim (1152 px genişlikte büyük tuval, onlarca MB bellek) YALNIZ gerektiğinde çizilir — metin modunda (varsayılan) her otomatik baskıda çizilip
        gönderilmeden atılıyordu. Metin üretilemezse resme düşülür (eski davranışla aynı). */
-    let resim='';const resimAl=()=>{if(!resim){fisResimLogoHazirla();resim=fisResimData(s,true);}return resim;}; // termal yazıcı → 1-bit keskin
+    let resim='';const resimAl=()=>{if(!resim){resim=fisResimData(s,true);}return resim;}; // termal yazıcı → 1-bit keskin
     let escpos='';
     try{escpos=(db.yaziciMetin!==false)?fisEscPosText(s):await fisEscPos(resimAl());}catch(e){try{escpos=await fisEscPos(resimAl());}catch(_){}}
     // Firestore belge sınırı 1 MiB: metin modunda ESC/POS yeterli → resim gönderilmez (ajan escpos'u basar); resim modunda sığmazsa hata ver
@@ -7037,11 +7017,11 @@ function waOtoAyar(){
 /* v251: WhatsApp'a giden her mesaj RESİM ya da PDF'tir (düz yazı gitmez — kullanıcı kararı). waAc mesajı belgeye çevirip önizler; tarayıcı dosya paylaşımını
    yalnız dokunuşla açtığından gönderim düğmeyledir. Telefonda paylaşım ekranı açılır (kişiyi kullanıcı seçer: WhatsApp dosyayla birlikte kişi
    seçtirmez); bilgisayarda dosya iner + sohbet açılır. Bağlantılı mesajda PDF'teki bağlantı tıklanır, resimde QR vardır.
-   ic: düz mesaj ya da belge nesnesi (mesajCiz). o: ad (kişi), bas (düz mesajda belge adı), not (yalnız gönderene gösterilir), sonra (gönderilince çalışır).
+   ic: düz mesaj ya da belge nesnesi (mesajCiz). o: ad (kişi), bas (düz mesajda belge adı), not (yalnız gönderene gösterilir), diger (ek düğmeler, HTML), sonra (gönderilince çalışır).
    Düz mesajın yazısı düzenlenir; belgede sayılar değişmez, yalnız altına not eklenir. */
 let _waG=null;
 const _WA_URL=/https?:\/\/[^\s]+/;
-function _waIc(){const g=_waG;return typeof g.ic==='string'?g.ic:g.ek.trim()?{...g.ic,govde:[...g.ic.govde,{yazi:'*Not:* '+g.ek.trim()}]}:g.ic;}
+function _waIc(){const g=_waG;return typeof g.ic==='string'?g.ic:g.ic.fis?{...g.ic,ek:g.ek.trim()}:g.ek.trim()?{...g.ic,govde:[...g.ic.govde,{yazi:'*Not:* '+g.ek.trim()}]}:g.ic;}
 function _waUrl(){const g=_waG;return !g?'':typeof g.ic==='string'?(_WA_URL.exec(g.ic)||[])[0]||'':g.ic.link||'';}
 function waAc(tel,ic,o){o=o||{};const n=telNorm(tel),k=n.length===10?db.cariler.find(c=>telNorm(c.tel)===n):null;
   const duz=!(ic&&typeof ic==='object');_waG={tel:tel||'',ic:duz?String(ic||''):ic,bas:o.bas||'',ek:'',sonra:o.sonra||null};const url=_waUrl(),ad=o.ad||(k&&k.ad)||'';
@@ -7052,20 +7032,21 @@ function waAc(tel,ic,o){o=o||{};const n=telNorm(tel),k=n.length===10?db.cariler.
     <img id="wa-on" alt="Gidecek belge" style="display:block;width:100%;margin-top:10px;border-radius:12px;border:1px solid var(--ln)">
     ${B.map((x,i)=>b(x[0],x[1],i)).join('')}
     ${url?`<div class="mini" style="margin-top:6px">🔗 PDF'teki bağlantıya dokununca açılır; resimde karekod vardır.</div><button class="btn ghost sm" style="margin-top:8px" onclick="waLinkKopya()">📋 Yalnız bağlantıyı kopyala</button>`:''}
-    <details style="margin-top:10px"><summary class="mini">✏️ ${duz?'Mesajı düzenle':'Altına not ekle'}</summary><textarea id="wa-txt" rows="${duz?8:3}" style="width:100%;margin-top:6px" oninput="_waG.${duz?'ic':'ek'}=this.value;waOnizle()">${duz?esc(_waG.ic):''}</textarea></details>
+    <details style="margin-top:10px"><summary class="mini">✏️ ${duz?'Mesajı düzenle':'Not ekle'}</summary><textarea id="wa-txt" rows="${duz?8:3}" style="width:100%;margin-top:6px" oninput="_waG.${duz?'ic':'ek'}=this.value;waOnizle()">${duz?esc(_waG.ic):''}</textarea></details>
+    ${o.diger?`<details style="margin-top:10px"><summary class="mini">➕ Başka seçenekler</summary>${o.diger}</details>`:''}
     <div class="mini" style="margin-top:8px">${_telefonMu()?'Açılan paylaşım ekranında <b>WhatsApp</b>\'ı, sonra kişiyi seç.':'Dosya bilgisayara iner ve WhatsApp sohbeti açılır; dosyayı sohbete sürükle.'}</div>`;
   $('sov').classList.add('show');waOnizle();}
 function waOnizle(){const e=$('wa-on');if(e&&_waG)e.src=mesajCiz(_waIc(),_waG.bas).c.toDataURL('image/jpeg',0.85);}
 function waLinkKopya(){const u=_waUrl();if(!u)return;try{navigator.clipboard.writeText(u).then(()=>toast('📋 Bağlantı kopyalandı'),()=>toast('Kopyalanamadı'));}catch(e){toast('Kopyalanamadı');}}
 /* v253 KURUMSAL BELGE (kullanıcının seçtiği "Örnek 2"): lacivert başlık, bilgi kutusu, tablo, toplam bandı. ic düz mesaj (yazı) ya da belge nesnesidir:
    {bas, alt, dosya, kutu:[[etiket,değer]], link, govde:[ {tablo:{bas,sat:[{h,alt}]}} | {toplam:[[ad,değer,tip]],tam} | {yazi} | {baslik} | {link,t} ], son}
-   toplam tipi: 'g' lacivert band, 'k' kırmızı (borç), 'y' yeşil, 'b' kalın. Eşzamanlı çizer (dokunuşta paylaşım için); baglar: PDF'te dokunulan alanlar. */
+   toplam tipi: 'g' lacivert band, 'b' kalın. Satış fişi bu tasarımda DEĞİL: {fis} → fisTermalCiz (v254). Eşzamanlı çizer (dokunuşta paylaşım için); baglar: PDF'te dokunulan alanlar. */
 const _BF='system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif';
 let _bLogo=null;
 function _belgeLogo(){const u=db.firmaLogo||'';if(!u){_bLogo=null;return null;}
   if(!_bLogo||_bLogo._u!==u){const im=new Image();im._u=u;if(/^https?:/.test(u))im.crossOrigin='anonymous';im.onload=()=>{if($('sov').classList.contains('show'))waOnizle();};im.src=u;_bLogo=im;}
   return _bLogo.complete&&_bLogo.naturalWidth?_bLogo:null;}
-function mesajCiz(ic,bas){const W=720,P=44,IW=W-2*P,LAC='#17305c',MUR='#1c2536',SOL='#66738a',CZ='#d3dae6',ACIK='#b9c8e4';
+function mesajCiz(ic,bas){if(ic&&ic.fis)return fisTermalCiz(ic.fis,ic.ek);const W=720,P=44,IW=W-2*P,LAC='#17305c',MUR='#1c2536',SOL='#66738a',CZ='#d3dae6',ACIK='#b9c8e4';
   const firma=db.firma||'IQ Basics',iletisim=db.firmaWp||db.firmaTel||'',x=document.createElement('canvas').getContext('2d'),F=(k,b)=>k+' '+b+'px '+_BF,logo=_belgeLogo();
   const b=typeof ic==='string'?{bas:bas||'BİLGİ',alt:new Date().toLocaleDateString('tr-TR'),govde:[{yazi:ic}],son:firma}:ic;
   const en=(t,f)=>{x.font=f;return x.measureText(t).width;},kirp=(t,f,m)=>{t=String(t==null?'':t);if(en(t,f)<=m)return t;while(t.length>1&&en(t+'…',f)>m)t=t.slice(0,-1);return t+'…';};
@@ -7100,7 +7081,7 @@ function mesajCiz(ic,bas){const W=720,P=44,IW=W-2*P,LAC='#17305c',MUR='#1c2536',
       T.sat.forEach(z=>{const ad=sar(z.h[0],21,w[0]-24,1),alt=z.alt?sar(z.alt,18,w[0]-12):[],h=26+ad.length*27+(alt.length?4+alt.length*24:0);
         ek(h,y=>{ad.forEach((st,j)=>satYaz(st,P+12,y+33+j*27,21,MUR));alt.forEach((st,j)=>satYaz(st,P+12,y+37+ad.length*27+j*24-4,18,SOL));for(let i=1;i<n;i++)yaz(String(z.h[i]==null?'':z.h[i]),sag(i),y+33,F(i===n-1?700:400,21),MUR,'right');cizgi(y+h,'#e4e9f1');});});
       return ek(22,()=>{});}
-    if(o.toplam){const w=o.tam?IW:Math.min(IW,430),px=W-P-w;o.toplam.forEach(z=>{const gz=z[2]==='g',f=F(z[2]?700:400,gz?27:22),de=String(z[1]),dw=en(de,f),et=sar(z[0],gz?27:22,Math.max(110,w-44-dw),!!z[2]),ls=gz?34:28,h=(gz?28:14)+et.length*ls,ren=gz?'#fff':z[2]==='k'?'#b3261e':z[2]==='y'?'#12764a':MUR;
+    if(o.toplam){const w=o.tam?IW:Math.min(IW,430),px=W-P-w;o.toplam.forEach(z=>{const gz=z[2]==='g',f=F(z[2]?700:400,gz?27:22),de=String(z[1]),dw=en(de,f),et=sar(z[0],gz?27:22,Math.max(110,w-44-dw),!!z[2]),ls=gz?34:28,h=(gz?28:14)+et.length*ls,ren=gz?'#fff':MUR;
         ek(h+(gz?12:0),y=>{let ty=y;if(gz){ty+=6;g.fillStyle=LAC;roundRectPath(g,px,ty,w,h,6);g.fill();}const by=ty+(gz?41:28);et.forEach((st,j)=>satYaz(st,px+14,by+j*ls,gz?27:22,ren));yaz(de,W-P-14,by,f,ren,'right');});});
       return ek(16,()=>{});}});
   const BAS=132,AYAK=74,H=Math.ceil(BAS+30+ops.reduce((a,o)=>a+o.h,0)+AYAK);dpr=Math.min(2,Math.sqrt(16e6/(W*H)),16000/H);
@@ -9772,7 +9753,7 @@ function sipAsamaSet(sid,key,opt){opt=opt||{};const s=db.satislar.find(x=>x.id==
   save();try{sipMusteriYansit()}catch(e){}
   if(db.rol==='depocu')return; /* v245: depocuda WhatsApp / fiş sorusu açılmaz; durum müşterinin uygulamasına kendiliğinden gider (sipMusteriYansit) */
   if(db.otoSipBildir!==false&&!opt.bildirme)setTimeout(()=>{try{sipBildir(sid,true,key)}catch(e){}},250);
-  if(key==='teslim'&&!opt.fisYok&&satisGorur(s))setTimeout(()=>{try{askConfirm('🎉 Teslim edildi.\nMüşteriye *teslim fişini* de WhatsApp\'tan gönderelim mi?',()=>{try{waFisPreview(sid)}catch(e){}},'Fişi Gönder')}catch(e){}},750);
+  if(key==='teslim'&&!opt.fisYok&&satisGorur(s))setTimeout(()=>{try{askConfirm('🎉 Teslim edildi.\nMüşteriye *teslim fişini* de WhatsApp\'tan gönderelim mi?',()=>{try{fisWhatsapp(sid)}catch(e){}},'Fişi Gönder')}catch(e){}},750);
 }
 function portalOnay(id,override,force){
   const o=db.bekleyenPortal.find(x=>x.id===id);if(!o)return;

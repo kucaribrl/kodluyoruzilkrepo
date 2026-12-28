@@ -47,14 +47,17 @@ T('A6 "Haber Ver" belgesinde öteki müşterilerin adı / telefonu yazmaz, gönd
 o = await pc.evaluate(() => { const g = mesajCiz('Uzun '.repeat(60) + '\n' + 'x'.repeat(300) + '\n━━━━\nson'), b = mesajCiz(('satır\n').repeat(900)); return { h: g.c.height, w: g.c.width, piksel: b.c.width * b.c.height, bh: b.c.height }; });
 T('A7 uzun satır alta geçer; çok uzun liste cihaz sınırını aşmaz', o.w === 1440 && o.h > 800 && o.piksel <= 16.1e6 && o.bh <= 16001, o);
 
-// A8+ (v253) kurumsal belge: satış fişi, makbuz, ekstre… tablo olarak; sayılar kaydın kendi para biriminde
+// A8+ (v254) satış fişi = termal yazıcıdan çıkan fiş: yazıcıya giden baytların yazısı, resme çizilen satırlarla aynı
 o = await pc.evaluate(() => { const s = { id: 1284, tarih: Date.now(), mid: 9001, mus: 'Ayşe Butik', pb: 'USD', satisKur: 40, araToplam: 12000, iskonto: 10, tutar: 270, odenen: 100, kesik: 0, kalemler: [{ uid: 1, urun: 'Oversize Tişört', mik: 3, birim: 'seri', fiyat: 4000, renkler: [{ ad: 'Siyah', mik: 2 }, { ad: 'Beyaz', mik: 1 }] }] };
-  const b = fisBelge(s), i = fisBelge({ ...s, tip: 'iade' }), m = makbuzBelge({ ad: 'A', bakiye: 1500, bakiyeUSD: 50 }, 20, 0, 'Nakit', 'USD', 'USD'); waAc('', b); const once = JSON.stringify(_waIc()), url = _waUrl(); const y = $('wa-txt'); y.value = 'Cuma kargoda'; y.oninput(); const sonra = JSON.stringify(_waIc()), ayni = JSON.stringify(_waG.ic) === once;
-  const c = mesajCiz(b), px = [...c.c.getContext('2d').getImageData(10, 10, 1, 1).data].slice(0, 3); $('sov').classList.remove('show');
-  return { sat: b.govde[0].tablo.sat[0], top: b.govde[1].toplam, iade: i.govde[1].toplam, mak: m.govde[0].toplam, url, once: once.includes('Cuma'), sonra: sonra.includes('Cuma'), ayni, px, bag: c.baglar.length }; });
-T('A8 fiş: ürün / miktar / fiyat / tutar tablosu, iskonto, toplam, ödenen, kalan satışın para biriminde', JSON.stringify(o.sat.h) === '["Oversize Tişört","3 seri","$100","$300"]' && o.sat.alt === 'Siyah ×2 · Beyaz ×1' && /300/.test(o.top[0][1]) && /30/.test(o.top[1][1]) && /270/.test(o.top[2][1]) && o.top[2][2] === 'g' && /170/.test(o.top[4][1]) && o.top[4][2] === 'k', o);
-T('A9 iadede ödenen / kalan yok; dövizli tahsilat makbuzu ₺ yazmaz', o.iade.length === 3 && /İADE/.test(o.iade[2][0]) && /\$/.test(o.mak[1][1]) && /\$50/.test(o.mak[2][1]) && !/₺/.test(JSON.stringify(o.mak)), [o.iade, o.mak]);
-T('A10 belgeye not eklenir, sayılar elle değişmez; başlık lacivert; bağlantı dokunulur', !o.once && o.sonra && o.ayni && JSON.stringify(o.px) === '[23,48,92]' && o.bag === 2 && !!o.url, o);
+  const kayit = [], duz = atob(fisEscPosText(s)); fisEscPosText(s, kayit); const satir = kayit.filter(x => x.t).map(x => x.t), eksik = satir.filter(x => /^[\x20-\x7e]+$/.test(x) && !duz.includes(x));
+  const b = fisBelge(s), m = makbuzBelge({ ad: 'A', bakiye: 1500, bakiyeUSD: 50 }, 20, 0, 'Nakit', 'USD', 'USD'); waAc('', b); const url = _waUrl(), once = $('wa-on').src; const y = $('wa-txt'); y.value = 'Cuma kargoda'; y.oninput(); const notlu = $('wa-on').src !== once, saf = !JSON.stringify(b).includes('Cuma'); $('sov').classList.remove('show');
+  const c = mesajCiz(b), uzunS = { ...s, kalemler: Array.from({ length: 300 }, () => s.kalemler[0]) }, u = mesajCiz(fisBelge(uzunS)), kSon = fisResimCiz({ ...s, kalemler: Array.from({ length: 150 }, () => s.kalemler[0]) }), alt = [...kSon.c.getContext('2d').getImageData(0, kSon.c.height - 330, kSon.c.width, 200).data].some((v, i) => i % 4 === 0 && v < 90);
+  const gy = db.yaziciMetin; db.yaziciMetin = false; const r = mesajCiz(b); db.yaziciMetin = gy;
+  return { satir, eksik, mak: m.govde[0].toplam, url, notlu, saf, w: c.c.width, bag: c.baglar.length, uzun: [u.c.width * u.c.height, u.c.height], alt, resim: [r.c.width, r.baglar.length] }; });
+T('A8 fiş satırları yazıcıya giden satırlarla aynı; tutar, kalan, bakiye var', o.eksik.length === 0 && o.satir.length > 25 && ['Siyah', 'Toplam Adet:  3', '270,00$', '170,00$', 'Son Bakiye'].every(x => o.satir.some(z => z.includes(x))), o);
+T('A9 dövizli tahsilat makbuzu ₺ yazmaz', /\$/.test(o.mak[1][1]) && /\$50/.test(o.mak[2][1]) && !/₺/.test(JSON.stringify(o.mak)), o.mak);
+T('A10 fişe not eklenir, kayıt değişmez; karekod PDF\'te dokunulur; resim baskısı seçiliyse o fiş gider', o.notlu && o.saf && o.bag === 1 && !!o.url && o.resim[0] === 1152 && o.resim[1] === 1, o);
+T('A11 çok kalemli fiş kesilmez, tuval sınırı aşılmaz', o.uzun[0] <= 16.1e6 && o.uzun[1] <= 16001 && o.alt, [o.uzun, o.alt]);
 
 // ---- B) gider
 o = await pc.evaluate(() => { db.rol = 'patron'; formKasaHareket(0, 'out'); const sec = $('kh-out').classList.contains('on') && !$('kh-in').classList.contains('on'); $('kh-t').value = '750'; $('kh-a').value = 'Elektrik'; kaydetKasaHareket();
