@@ -294,6 +294,23 @@ if (secili('F10')) { if (!(await temizle())) throw new Error('temizlenemedi'); a
   T('F10 yeniden girişte bekleyen tahsilat buluta gitti (cari 500 → 470, kasa 1000 → 1030); örnek veri buluta GİTMEDİ', s.join() === '47000,103000,1,2' && a.c === '9001:470,9002:300' && !a.ornek, { s, a });
   await kapat(A); }
 
+// ================= F11 v261 her şeyi sıfırla: 400'ü aşan (parçalı) silme + bulut yan belgeleri gerçek kurallardan geçer =================
+if (secili('F11')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar(); const d = JSON.parse(veri());
+  for (let i = 0; i < 130; i++) d.urunler.push({ id: 20000 + i, ad: 'Toplu ' + i, kod: 'T' + i, kat: 'Test', birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 14, renkler: ['Siyah', 'Beyaz'].map((r, k) => ({ ad: r, hex: '#111111', barkod: '', rid: `r_${String(i).padStart(8, '0')}-4040-4404-8404-40404040404${k}`, stok: 7, loklar: { 'L-ana': 7, 'L-dep': 3 } })) });
+  for (let i = 0; i < 200; i++) d.cariler.push({ id: 30000 + i, ad: 'Toplu Cari ' + i, tip: 'musteri', bakiye: 100 + i });
+  const A = await uygulama('admin', { db: JSON.stringify(d), no: 11 }); await sakin(A); const B = await uygulama('admin2', { no: 22 }); await sakin(A, B);
+  const uid = KUL.fason.uid; await sunucuYaz('kullanicilar/mus-1', { rol: 'musteri', onay: true, cariId: 9001, ad: 'Sentetik' }); await sunucuYaz('musteri_veri/mus-1', { bakiye: 5 });
+  const MID = await A.p.evaluate(() => MAGAZA_ID); await sunucuYaz('magaza/' + MID, { urunler: [{ ad: 'eski ürün' }] });
+  for (const [k, v] of [['siparisler/s1', { magaza: MID, durum: 'yeni', uid: 'mus-1', mus: 'Sentetik', kalemler: [], tarih: Date.now() }], ['siparisler/s2', { magaza: MID, durum: 'onay', uid: 'mus-1' }], ['siparisler/baska', { magaza: 'baska', durum: 'yeni' }], ['fason_siparis/f1', { magaza: MID, tarih: 1, kalemler: [] }], ['fason_isemri/i_0', { magaza: MID, fasonUid: uid }]]) await sunucuYaz(k, v);
+  await bekle(1500); await A.p.evaluate(() => { window.__h = []; const w = console.warn; console.warn = (...a) => { window.__h.push(a.map(String).join(' ')); w(...a); }; sifirlaAc(); sifirlaYedek(); $('sf-indi').checked = true; $('sf-ornek').checked = true; sifirlaOnay(); $('kk-txt').value = 'SİL'; kritikOnayla(); });
+  let m = ''; for (let i = 0; i < 400 && !/✅|⚠️/.test(m); i++) { await bekle(300); m = await A.p.evaluate(() => $('mT').textContent + ' | ' + $('mB').innerText); } await sakin(A, B); await bekle(2500);
+  const say2 = (C) => C.p.evaluate(() => [db.urunler.length, db.cariler.length, db.satislar.length, db.cekler.length, db.isemirleri.length, db.bekleyenPortal.length].join());
+  const var_ = async (y) => (await istek(P.firestore, `${DOK}/${y}`)).s === 200, yan = {}; for (const y of ['siparisler/s1', 'siparisler/s2', 'fason_siparis/f1', 'fason_isemri/i_0', 'musteri_veri/mus-1', 'siparisler/baska', 'kullanicilar/mus-1']) yan[y] = await var_(y);
+  const kat = (await istek(P.firestore, `${DOK}/magaza/${MID}`)).b, a = await say2(A), b = await say2(B), da = await durum(A), db_ = await durum(B), dog = await A.p.evaluate(async () => (await _b2.m.dogrulaSunucu(_b2.C.dogrula)).tamam);
+  T('F11a parçalı silme gerçek kurallardan geçti: iki cihazda yalnız yeni örnek veri, eski bakiye / stok 0, reddedilen yok, defter = bakiyeler', /✅/.test(m) && a === '4,6,4,1,1,0' && b === a && !da.r && !da.h && !db_.r && dog && await ozetOku('c|30050|bakiye') === 0 && await ozetOku('c|9001|bakiye') === 0 && await ozetOku(RK + 'L-ana') === 0, { m, a, b, da, db_, dog, h: await A.p.evaluate(() => window.__h.slice(0, 6)) });
+  T('F11b siparişler, fason kopyaları ve müşteri özeti silindi; başka işletme ve giriş hesabı durur; katalog yenilendi', !yan['siparisler/s1'] && !yan['siparisler/s2'] && !yan['fason_siparis/f1'] && !yan['fason_isemri/i_0'] && !yan['musteri_veri/mus-1'] && yan['siparisler/baska'] && yan['kullanicilar/mus-1'] && !kat.includes('eski ürün') && kat.includes('Oduncu'), { yan, kat: kat.slice(0, 200) });
+  await kapat(A, B); }
+
 // ---------- yalıtım kanıtı, kapanış ----------
 T('Z hiçbir cihazda sayfa hatası oluşmadı', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 5));
 const host = (u) => new URL(u).hostname, disaGiden = AG.gecen.filter(u => !['localhost', '127.0.0.1'].includes(host(u)));

@@ -62,6 +62,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
 - Gün sonu (v202): bulutta `isletme/{iid}/gunSonuGuncel` + yalnız eklenebilir `gunSonuGecmis` (`js/gunsonu-gecmis.mjs`); `db.gunSonu` yalnız kopya.
 - Rol/izin: `ROLLER`, `rolYetki`, `canSee`, `adminMi`, `paraGoster`, `karGoster`. İstemci kontrolü tek başına güvenlik değildir; gerekirse kurallar da güncellenir.
+- Her şeyi sıfırla (v261): bulut açıkken toplu silme yalnız `sifirlaAc` ile; yeni liste eklersen iş kaydıysa `_veriBosalt`'a da ekle (test 107).
 
 ## Kod yazma kuralları
 - `index.html` büyük ve tek dosya: değişiklikten sonra TÜM `<script>` bloklarını `new vm.Script()` ile ayrıştırarak doğrula.
