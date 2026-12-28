@@ -66,7 +66,7 @@ const out = await page.evaluate(async () => {
 
     // ===== 3) FİŞ ÜRETİMLERİ (3 tür de hatasız çalışmalı) =====
     let f1 = '', f2 = '', f3 = '';
-    try { f1 = typeof fisText === 'function' ? fisText(s) : 'yok'; ok('fiş: WhatsApp metni üretildi', !!f1); } catch (e) { ok('fiş: WhatsApp metni üretildi', false, e.message); }
+    try { f1 = JSON.stringify(fisBelge(s)); ok('fiş: WhatsApp metni üretildi', !!f1); } catch (e) { ok('fiş: WhatsApp metni üretildi', false, e.message); }
     try { f2 = fisEscPosText(s); ok('fiş: ESC/POS üretildi', !!f2 && f2.length > 100); } catch (e) { ok('fiş: ESC/POS üretildi', false, e.message); }
     try { f3 = typeof fisResimData === 'function' ? 'fn-var' : 'yok'; ok('fiş: resim fonksiyonu mevcut', f3 === 'fn-var'); } catch (e) { ok('fiş: resim', false, e.message); }
 

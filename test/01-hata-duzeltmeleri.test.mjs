@@ -136,7 +136,7 @@ const out = await page.evaluate(async () => {
     ok('H13: kalem fiyatı PB (10$)', html.includes('10.0$')||html.includes('10$'), '');
     const esc1 = fisEscPosText(sFis);
     ok('fiş: ESC/POS hatasız', !!esc1 && esc1.length > 100);
-    const wa = fisText(sFis);
+    const wa = JSON.stringify(fisBelge(sFis));
     ok('H16: WA fişinde 10$ kalem', wa.includes('10,00$') || wa.includes('$10'), wa.slice(0, 200));
 
     // ===== H39: vade farkı seçimi kaldırıldı; eski satışın vade farkı düzenlemede korunur =====
