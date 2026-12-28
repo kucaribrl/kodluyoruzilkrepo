@@ -1,4 +1,4 @@
-// v256 — SATIŞ FİŞİ EKRANI: sık kullanılan düğmeler + sıradaki iş dışarıda, öbürleri "Diğer işlemler"de; işlev kaybı yok. Gerçek index.html, yerel kip, dış ağ kapalı.
+// v257 — SATIŞ FİŞİ EKRANI: sık kullanılan düğmeler + sıradaki iş dışarıda, öbürleri "Diğer işlemler"de; işlev kaybı yok. Gerçek index.html, yerel kip, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';
@@ -50,6 +50,16 @@ const e = await ev(() => { const es = _b2YoneticiIsi; _b2YoneticiIsi = () => tru
 T('E1 iade yetkisi olmayanda "İade Al" fişi kapatmaz', e.acik && e.bas === 'Satış Fişi', e);
 await ev(() => { satisFis(1); $('sf-diger').open = true; [...document.querySelectorAll('#sf-diger button')].find(b => /Teslimi Geri Al/.test(b.textContent)).click(); });
 T('E2 "Teslimi Geri Al" satışı ayrıldıya döndürür; tutar / ödenen değişmez', await ev(() => { const s = db.satislar.find(x => x.id === 1); return s.teslimDurum === 'ayrildi' && s.sipDurum === 'kargoda' && s.tutar === 500 && s.odenen === 500; }));
+/* F: kontrol edilmemiş mal hiçbir teslim düğmesinden teslim edilemez */
+const teslim = async (yol, depo, zorunlu) => { await ev(([yol, depo, zorunlu]) => { ['cov', 'sov'].forEach(x => $(x).classList.remove('show')); db.teslimKontrolZorunlu = zorunlu; const s = db.satislar.find(x => x.id === 2); Object.assign(s, { sipDurum: 'kargoda', teslimDurum: 'ayrildi', depo });
+    if (yol === 'fis') { satisFis(2); [...document.querySelectorAll('#mB button')].find(b => /Teslim ›/.test(b.textContent)).click(); } else sipIlerlet(2); }, [yol, depo, zorunlu]);
+  await page.waitForTimeout(950); /* 750 ms sonra gelen "fişi gönder" sorusu sonraki adıma kalmasın */ return ev(() => { const s = db.satislar.find(x => x.id === 2); return { t: s.teslimDurum, a: s.sipDurum, soru: $('cov').classList.contains('show') ? $('cMsg').textContent : '' }; }); };
+for (const yol of ['fis', 'takip']) {
+  const o = await teslim(yol, 'bekliyor', true); T('F1 ' + yol + ': kontrolsüz mal teslim edilmez, kontrole yönlendirir', o.t === 'ayrildi' && o.a === 'kargoda' && /KONTROL EDİLMEDEN/.test(o.soru), o);
+  if (yol === 'fis') { await ev(() => $('cYes').click()); await page.waitForTimeout(400); T('F2 "Kontrole Git" toplama emrini açar', /Toplama Emri/.test(await ev(() => $('mT').textContent))); }
+  const h = await teslim(yol, 'hazir', true); T('F3 ' + yol + ': hazırlanmış mal teslim edilir', h.t === 'teslim' && h.a === 'teslim' && !/KONTROL/.test(h.soru), h);
+  const k = await teslim(yol, 'bekliyor', false); T('F4 ' + yol + ': ayarda zorunluluk kapalıysa sorulmaz', k.t === 'teslim' && !/KONTROL/.test(k.soru), k);
+}
 T('Z sayfa hatası yok', errs.length === 0, errs);
 await br.close(); srv.close();
 console.log(`${ok} PASS, ${fail} FAIL`);
