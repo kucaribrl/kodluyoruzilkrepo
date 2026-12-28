@@ -1,4 +1,4 @@
-// Test 107 — v261 HER ŞEYİ SIFIRLA (Bulut 2 açıkken; GERÇEK index.html, bellek sunucusu köprüsü, iki cihaz; sentetik veri).
+// Test 108 — v262 HER ŞEYİ SIFIRLA (Bulut 2 açıkken; GERÇEK index.html, bellek sunucusu köprüsü, iki cihaz; sentetik veri).
 // Korumalar (yönetici, yedek, kutu, "SİL", bekleyen işlem, çevrimdışı) · silme öbür cihaza geçer, sunucudaki stok / bakiye 0 · kalanlar (firma, hesap adı,
 // lokasyon, gün sonu, kur) · yeni örnek veri tutarlı, sunucu denetimi uyuşmaz bulmaz · ikinci kez çalışır.
 import { chromium } from 'playwright';

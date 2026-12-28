@@ -294,7 +294,7 @@ if (secili('F10')) { if (!(await temizle())) throw new Error('temizlenemedi'); a
   T('F10 yeniden girişte bekleyen tahsilat buluta gitti (cari 500 → 470, kasa 1000 → 1030); örnek veri buluta GİTMEDİ', s.join() === '47000,103000,1,2' && a.c === '9001:470,9002:300' && !a.ornek, { s, a });
   await kapat(A); }
 
-// ================= F11 v261 her şeyi sıfırla: 400'ü aşan (parçalı) silme + bulut yan belgeleri gerçek kurallardan geçer =================
+// ================= F11 v262 her şeyi sıfırla: 400'ü aşan (parçalı) silme + bulut yan belgeleri gerçek kurallardan geçer =================
 if (secili('F11')) { if (!(await temizle())) throw new Error('temizlenemedi'); await kullanicilar(); const d = JSON.parse(veri());
   for (let i = 0; i < 130; i++) d.urunler.push({ id: 20000 + i, ad: 'Toplu ' + i, kod: 'T' + i, kat: 'Test', birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 14, renkler: ['Siyah', 'Beyaz'].map((r, k) => ({ ad: r, hex: '#111111', barkod: '', rid: `r_${String(i).padStart(8, '0')}-4040-4404-8404-40404040404${k}`, stok: 7, loklar: { 'L-ana': 7, 'L-dep': 3 } })) });
   for (let i = 0; i < 200; i++) d.cariler.push({ id: 30000 + i, ad: 'Toplu Cari ' + i, tip: 'musteri', bakiye: 100 + i });
