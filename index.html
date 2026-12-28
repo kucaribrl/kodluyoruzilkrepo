@@ -1313,7 +1313,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-256'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-257'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1646,8 +1646,16 @@ function programHesabiAc(){if(!bulutAdminMi())return toast('⛔ Program hesabın
       <label>sifre</label><input readonly value="${esc(pw)}" onclick="this.select()">
       <div class="mini" style="margin-top:8px">Hesabı kapatmak için Bulut Kullanıcıları'nda "🚫 Erişimi Kapat".</div>`);
   },'Hesap Aç');}
+/* v256: linkten kayıt olan müşteri onaylanınca önceki satışları + bakiyesi hemen hesabına yazılır (eskiden sonraki satışa / yayına kadar boş görünüyordu) */
 async function bulutKulOnayUI(uid){const rol=$('ku-rol-'+uid)?.value||'musteri';const cariId=+($('ku-cari-'+uid)?.value||0);
-  if(await bulutKullaniciOnayla(uid,rol,cariId)){toast('✓ Onaylandı');bulutKullaniciYonet();}}
+  if(rol==='musteri'&&!cariId)return askConfirm('Müşteri kartı seçilmedi. Böyle onaylarsanız müşteri modelleri görür ama önceki siparişlerini ve bakiyesini GÖREMEZ.\n\nGörmesi için vazgeçip "Cari bağla" kutusundan müşteriyi seçin.',()=>{_bulutKulOnayla(uid,rol,0);},'Kartsız Onayla');
+  return _bulutKulOnayla(uid,rol,cariId);}
+async function _bulutKulOnayla(uid,rol,cariId){if(!(await bulutKullaniciOnayla(uid,rol,cariId)))return;
+  _musUidCache={}; /* bağlantı değişti: sonraki satışlar da doğru hesaba gitsin */
+  const c=rol==='musteri'&&cariId?cari(cariId):null;let m='✓ Onaylandı';
+  if(c&&!portalSunucuAcik()){try{await _fb.collection('musteri_veri').doc(uid).set(musVeriBelge(c));m='✓ Onaylandı — önceki siparişleri ve bakiyesi hesabında';}
+    catch(e){console.warn('musteri_veri',e&&e.code);m='✓ Onaylandı ama önceki siparişleri gönderilemedi — Portal → "☁️ Buluta Yayınla"ya basın';}}
+  toast(m,3500);bulutKullaniciYonet();}
 function bulutKulSilUI(uid){askConfirm('⚠️ Bu kullanıcı KALICI olarak silinsin mi? Bu işlem geri ALINAMAZ. Sadece girişini engellemek istiyorsan "🚫 Erişimi Kapat" kullan (kayıt durur, sonra tekrar açabilirsin).\n\n(Firebase Auth hesabı ayrıca Authentication panelinden silinmeli.)',async()=>{if(await bulutKullaniciSil(uid)){toast('Silindi');bulutKullaniciYonet();}},'Evet, KALICI sil')}
 function bulutKulPasifUI(uid){askConfirm('Bu kullanıcının erişimi kapatılsın mı? Kaydı SİLİNMEZ — girişi engellenir, istediğinde "Onayla" ile tekrar açabilirsin.',async()=>{if(await bulutKullaniciPasif(uid)){toast('🚫 Erişim kapatıldı');bulutKullaniciYonet();}},'Erişimi Kapat')}
 // Yönetici: bir kullanıcıya şifre sıfırlama bağlantısı gönder (yalnız gerçek e-postayla kayıtlıysa çalışır)
@@ -2000,7 +2008,7 @@ const ROLLER={
   fasontakip:{ad:'Fason Takipçi',ic:'🧵',kar:false,maliyet:false,para:false,urunYaz:false,hammadde:true,views:'panel,uretim,stok,ayarlar'},
 };
 // Rolün EFEKTİF yetkisi: koddaki varsayılan + patronun Ayarlar'dan yaptığı değişiklik (db.rolAyar)
-/* v256: fasoncu işletmenin cari bakiyelerini göremez; Rol İzinleri de bunu açmaz (eskiden açılmış izin geçersizdir) */
+/* v257: fasoncu işletmenin cari bakiyelerini göremez; Rol İzinleri de bunu açmaz (eskiden açılmış izin geçersizdir) */
 function rolKilitli(rol,k){return rol==='fason'&&(k==='cari'||k==='para')}
 function rolYetki(rol){
   const base=ROLLER[rol]||ROLLER.patron;
@@ -8383,7 +8391,7 @@ function fasonKarne(fid){let is=0,adet=0,defo=0,gunTop=0,gunN=0,acikIs=0,acikAde
   return {is,adet,defo,firePct,ortGun:gunN?Math.round(gunTop/gunN):null,acikIs,acikAdet};
 }
 function fasonKarneListe(){
-  const cg=canSee('cari'); /* v256: borç yalnız cari gören role */
+  const cg=canSee('cari'); /* v257: borç yalnız cari gören role */
   const list=fasonlar().map(f=>({f,k:fasonKarne(f.id)})).sort((a,b)=>a.k.firePct-b.k.firePct||(a.k.ortGun||99)-(b.k.ortGun||99));
   open_('📊 Fason Karnesi',`<div class="mini">İş sayısı, fire oranı ve ortalama teslim süresine göre. Düşük fire + hızlı = iyi fason.</div>`+
     (list.length?list.map(({f,k})=>{const iyi=k.firePct<=3&&k.ortGun!=null&&k.ortGun<=12;
