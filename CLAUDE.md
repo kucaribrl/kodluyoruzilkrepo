@@ -32,8 +32,9 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
 - Sunucu yok: iş mantığı tarayıcıda. Bulut = Firebase (Firestore, Auth, Storage). Güvenlik sınırı `firestore.v2.rules` / `storage.rules` (+ `functions/`).
 - `yazici-agent/` (Node.js, Windows): buluttaki `yazdirma` kuyruğunu dinler (program hesabıyla, rol `ajan`). `sessiz-yazici/`: sessiz baskı betiği.
   WhatsApp v238'den beri yalnız elle: mesaj uygulamada hazırlanır, WhatsApp'ta açılır (`waAc`); otomatik gönderim / `wa_kuyruk` / `wa-agent` yok.
-  v251: mesaj düz yazı değil resim / PDF gider: yeni gönderim `waAc(tel, metin ya da belge, {ad, bas, not, sonra})` ile yazılır (test 101).
-  v253: görünüm "Kurumsal" (kullanıcının seçimi; `mesajCiz`: lacivert başlık + logo, bilgi kutusu, tablo, toplam bandı); tutar / kalem taşıyan mesaj belge nesnesidir (`fisBelge`, `makbuzBelge`, `ekstreBelge`…).
+  v251: mesaj düz yazı değil resim / PDF gider: yeni gönderim `waAc(tel, metin ya da belge, {ad, bas, not, diger, sonra})` ile yazılır (test 101).
+  v253: görünüm "Kurumsal" (kullanıcının seçimi; `mesajCiz`: lacivert başlık + logo, bilgi kutusu, tablo, toplam bandı); tutar / kalem taşıyan mesaj belge nesnesidir (`makbuzBelge`, `ekstreBelge`…).
+  v254: satış fişi bu görünümde değil, termal yazıcıdan çıkan fişin AYNISI gider (kullanıcı kararı): `fisTermalCiz`, `fisEscPosText`'in satırlarını çizer; fişi değiştirince ikisi birlikte değişir.
   v245: depocuda WhatsApp hiç açılmaz; sipariş aşaması müşterinin portal belgesine yönetici / ortak cihazından kendiliğinden yazılır (`sipMusteriYansit`), uygulamada bildirim çıkar (test 98).
 - Yayın: GitHub Pages, `main` dalından. Çalışma dalına push yalnız GitHub testlerini çalıştırır.
 
