@@ -123,7 +123,7 @@ async function ikiCihaz() { sunucu = bellekSunucu(); const A = await cihaz('A', 
   T('TR2 aynı transfer iki cihazda (çevrimdışı) teslim alındı: hedef stok BİR kez +2 (bulut + iki cihaz = 2)', dep.join() === '2000,2,2', dep);
   // aynı satışın iki cihazda iptali
   await agKes(A); await agKes(B);
-  for (const C of [A, B]) await C.p.evaluate((id) => { silSatis(id); $('kk-txt') && ($('kk-txt').value = 'SİL'); kritikOnayla(); }, sB);
+  for (const C of [A, B]) await C.p.evaluate((id) => { silSatis(id); $('kk-txt') && ($('kk-txt').value = 'SİL'); (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); }, sB);
   await agAc(A); await sakin(A); await agAc(B); await sakin(A, B);
   const ip = [so(RIDK + 'L-ana'), so('c|9002|bakiye'), await A.p.evaluate(() => db.urunler[0].renkler[0].loklar['L-ana']), await bakiye(B)];
   T('İP1 aynı satış iki cihazda (çevrimdışı) iptal edildi: stok ve cari BİR kez geri alındı (L-ana 1+4=5, 9002=300)', ip[0] === 5000 && ip[1] === 30000 && ip[2] === 5 && ip[3] === '800,300|1000|0', ip);

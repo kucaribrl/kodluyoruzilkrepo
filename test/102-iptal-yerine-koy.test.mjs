@@ -36,7 +36,7 @@ await ev(() => {
 const wait = ms => page.waitForTimeout(ms);
 const sat = async () => { await ev(() => { formSatis(); sMusId = 9501; sepet = [{ uid: 9521, urun: 'Sentetik Polo', mik: 5, birim: 'adet', fiyat: 250, renkler: [{ ad: 'Siyah', mik: 2 }, { ad: 'Beyaz', mik: 3 }] }]; cizSepet(); kaydetSatis(); });
   await wait(200); return ev(() => db.satislar[db.satislar.length - 1].id); };
-const kritik = async () => { await wait(150); await ev(() => { $('kk-txt').value = 'SİL'; return kritikOnayla(); }); await wait(400); };
+const kritik = async () => { await wait(150); await ev(() => { $('kk-txt').value = 'SİL'; return (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); }); await wait(400); };
 const iptal = async id => { await ev(id => { db.rol = 'patron'; silSatis(id); }, id); await kritik(); };
 const oku = id => ev(id => { const s = db.satislar.find(x => x.id === id), u = urun(9521); return { iptal: !!s.iptal, depo: s.depo, geri: s.depoGeri || null, siyah: u.renkler[0].stok, beyaz: u.renkler[1].stok, bak: cari(9501).bakiye, bek: depoGeriBekleyen().map(x => x.id), top: depoBekleyen().map(x => x.id) }; }, id);
 await ev(() => { window.__bil = []; _yeniIsBildir = (m, alt) => window.__bil.push([m, alt]); });

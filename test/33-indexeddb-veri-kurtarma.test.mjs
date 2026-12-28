@@ -217,7 +217,7 @@ S = await ac({ ls: js(dal()), idb: js(yeni()), init: [DONGU] }); d = await durum
 T('K23g teknik engelde (döngü) kilit kurulur; localStorage ve IndexedDB aynen kalır, birleşim korumalı kopyada bekler', kilitli(d) && d.lsHam === js(dal()) && d.idbHam === js(yeni()) && d.kurtarmaBekleyen && JSON.parse(d.kurtarmaBekleyen).cariler[0].bakiye === -40, d.kd);
 // kilitli modda veri değiştiren işlemler
 const kil = await S.ev(async (KEY) => { const once = JSON.stringify(db), lsOnce = localStorage.getItem(KEY), idbOnce = await __idb.oku(KEY); const sonuc = {};
-  try { $('toast').textContent = ''; silSatis('s-eski'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await kritikOnayla(); } } catch (e) { sonuc.iptalHata = e.message; }
+  try { $('toast').textContent = ''; silSatis('s-eski'); const t = $('kk-txt'); if (t) { t.value = 'SİL'; await (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla()); } } catch (e) { sonuc.iptalHata = e.message; }
   sonuc.iptalToast = $('toast').textContent;
   try { kasaHareket('h-33', 'in', 50, 'Test', 'kilit', null, 'L-ana'); save(); } catch (e) { sonuc.kasaHata = e.message; }
   try { formSatis(); sMusId = 'c-33'; sUrunId = 9301; urnBilgi(); const el = $('rq-0'); if (el) el.value = '2'; sepEkle(); $('toast').textContent = ''; kaydetSatis(); } catch (e) { sonuc.satisHata = e.message; }

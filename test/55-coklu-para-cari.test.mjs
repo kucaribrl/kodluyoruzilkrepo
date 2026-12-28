@@ -57,7 +57,7 @@ await p.goto(U + '/'); await p.waitForFunction(() => typeof seed === 'function' 
 for (const [k, v] of [[`c|${CL}|TL`, 4200], [`c|${TU}|USD`, 1000], [`c|${FE}|TL`, 300], [`c|${FE}|EUR`, 100], [`h|${HT}`, 100000], [`h|${HU}`, 5000], [`h|${HE}`, 2000], [`h|${HB}`, 50000]]) bk(k, K(v));
 
 const onayla = async () => { await bekle(100); for (let i = 0; i < 4; i++) { if (await p.locator('#cov.show').count()) { await p.click('#cYes'); await bekle(120); continue; }
-  if (await p.locator('#kk-txt').count() && await p.locator('#kk-txt').isVisible()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => kritikOnayla()); await bekle(150); continue; } break; } await p.evaluate(() => { try { closeM(); } catch (e) {} }); };
+  if (await p.locator('#kk-txt').count() && await p.locator('#kk-txt').isVisible()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla())); await bekle(150); continue; } break; } await p.evaluate(() => { try { closeM(); } catch (e) {} }); };
 const durum = () => p.evaluate(([cs, hs]) => ({ c: Object.fromEntries(cs.map(id => { const x = cari(id); return [id, { TL: Math.round((+x.bakiye || 0) * 100), USD: Math.round((+x.bakiyeUSD || 0) * 100), EUR: Math.round((+x.bakiyeEUR || 0) * 100) }]; })),
   h: Object.fromEntries(hs.map(id => [id, Math.round((+hesap(id).bakiye || 0) * 100)])) }), [[CA, CB, CC, CD, CL, TU, FE], [HT, HU, HE, HB]]);
 const defterAyni = async (ad, x) => { const d = await durum(); const fark = [];

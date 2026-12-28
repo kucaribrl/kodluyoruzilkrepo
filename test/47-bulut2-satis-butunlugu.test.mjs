@@ -231,7 +231,7 @@ async function ekrandanSatis(C, { mus, urun, adet, renkli = true, pb = 'TL', isk
   await bekle(150); if (await p.locator('#cov.show').count()) await p.click('#cYes');
   await bekle(250); return p.evaluate(() => { const s = db.satislar[db.satislar.length - 1]; return { toast: $('toast').textContent, s: JSON.parse(JSON.stringify(s || null)) }; });
 }
-async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'attached', timeout: 3000 }).catch(() => {}); if (await p.locator('#kk-txt').count()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => kritikOnayla()); } else if (await p.locator('#cov.show').count()) await p.click('#cYes'); await bekle(250); }
+async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'attached', timeout: 3000 }).catch(() => {}); if (await p.locator('#kk-txt').count()) { await p.fill('#kk-txt', 'SİL'); await p.evaluate(() => (document.querySelectorAll('[data-iptal-neden]').forEach(n => { n.value = 'Test'; }), kritikOnayla())); } else if (await p.locator('#cov.show').count()) await p.click('#cYes'); await bekle(250); }
 
 { const A = await cihaz('A', { db: veri(), no: 11 }); await sakin(A); const B = await cihaz('B', { no: 22 }); await sakin(A, B); await bekle(300);
   const n0 = sunucu.denetimler.length;
