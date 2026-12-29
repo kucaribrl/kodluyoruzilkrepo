@@ -1,4 +1,4 @@
-// v269 — BİLDİRİME DOKUNUNCA İLGİLİ SAYFA AÇILIR: yönetici yeni siparişte Portal'daki siparişe, depocu toplama emrine, mağaza sipariş ayrıntısına gider.
+// v270 — BİLDİRİME DOKUNUNCA İLGİLİ SAYFA AÇILIR: yönetici yeni siparişte Portal'daki siparişe, depocu toplama emrine, mağaza sipariş ayrıntısına gider.
 // Yarım yazı sorulmadan silinmez; PIN / müşteri sayfası açıkken bekler; hiçbir işlem kendiliğinden yapılmaz. Sahte Firestore, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
@@ -22,11 +22,11 @@ const b1 = await p.evaluate(() => { db.rol = 'patron'; window.__bil = []; Object
   bulutBaslat = () => true; bulutGirisli = () => true; portalSunucuAcik = () => false; siparisDinlemeDur(); siparisDinle();
   const k = { urun: 'Polo', mik: 1, birim: 'adet', fiyat: 10 }; __dinle({ forEach: f => f({ id: 'sipX', data: () => ({ mus: 'Ali', tel: '', tutar: 10, tarih: Date.now(), kalemler: [k] }) }) });
   return new Promise(r => setTimeout(() => r({ bil: __bil, id: _bpId('sipX') }), 200)); });
-T('B1 yönetici bildirimi kimden geldiğini ve hangi siparişi açacağını taşır', b1.bil.length === 1 && /Ali · yeni sipariş geldi/.test(b1.bil[0][0]) && b1.bil[0][1].data.ac === 'portal:' + b1.id, b1);
+T('B1 yönetici bildirimi kimden geldiğini ve hangi siparişi açacağını taşır', b1.bil.length === 1 && /Ali · 1 yeni sipariş geldi/.test(b1.bil[0][0]) && b1.bil[0][1].data.ac === 'portal:sipX', b1);
 const o1 = await S(); await p.evaluate(() => __son.onclick()); const s1 = await S();
 const g1 = await p.evaluate(id => { const e = document.getElementById('bp-' + id), r = e && e.getBoundingClientRect(); return !!r && r.top >= 0 && r.top < innerHeight && !!e.style.outline; }, b1.id);
 T('B2 dokununca Portal sayfası o siparişin üstünde açılır; sipariş onaylanmaz', s1.cur === 'portal' && g1 && s1.bek === o1.bek && s1.sat === o1.sat, { o1, s1, g1 });
-await p.evaluate(id => { go('panel'); _yeniIsBildir('x', '', { data: { ac: 'portal:' + id } }); }, b1.id); await p.waitForTimeout(400); await p.click('#toast');
+await p.evaluate(() => { go('panel'); _yonBildir('x', '', 'siparis', 'sipX'); }); await p.waitForTimeout(400); await p.click('#toast');
 T('B3 uygulama açıkken ekrandaki yazıya dokunmak da aynı yere götürür', (await S()).cur === 'portal');
 await p.evaluate(() => toast('düz yazı')); T('B4 sıradan ekran yazısı dokunulmaz kalır', await p.evaluate(() => getComputedStyle(document.getElementById('toast')).pointerEvents === 'none'));
 
@@ -57,5 +57,8 @@ const tik = async (data, urller) => { const r = {}, b = []; self_.clients = { ma
   isle.notificationclick({ notification: { data, close() {} }, waitUntil: x => b.push(x) }); await Promise.all(b); return r; };
 const t1 = await tik({ ac: 'portal:5' }, []), t2 = await tik({ ac: 'portal:5' }, ['x/#siparis', 'x/']);
 T('A2 servis çalışanı: kapalıysa hedefle açar, açıksa yönetim penceresini öne getirip hedefi söyler', t1.acilan === './#bildirim=portal%3A5' && t2.one === 'x/' && t2.mesaj.type === 'BILDIRIM_AC' && t2.mesaj.ac === 'portal:5', { t1, t2 });
+const gn = []; self_.registration.showNotification = async (b, o) => { gn.push(o.data); };
+for (const [yonetim, etiket] of [['siparis', 'yeni-siparis-sipX'], ['kayit', 'yeni-kayit-a'], ['', 'siparis-7']]) isle.push({ data: { json: () => ({ data: { yonetim, etiket } }) }, waitUntil() {} });
+T('A3 sunucudan gelen yönetici bildirimi o siparişi / kayıt onayını, müşteri bildirimi "Hesabım"ı hedefler', JSON.stringify(gn) === '[{"ac":"portal:sipX"},{"ac":"kayit"},{"musteri":1}]', gn);
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);
