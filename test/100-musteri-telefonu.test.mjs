@@ -72,6 +72,15 @@ await Promise.all([
     T('C1 girişli müşteri ana adresi açınca kendi sayfası gelir; yönetim ekranı hiçbir karede görünmez', k && d.ekran === 'musteri' && d.adres === '#siparis' && !g.includes('YONETIM'), { k, d, g }); await c.close(); })(),
   (async () => { const c = await telefon({ __kul: JSON.stringify({ uid: 'm2', email: 'm2@deneme.com' }) }), p = await ac(c, ''); await bekle(p, () => bulutKul && /onay bekliyor/.test((document.getElementById('sk-baslik') || {}).textContent || '')); const d = await durum(p);
     T('C2 onaysız hesap ana adreste yine "Hesap onay bekliyor" görür (yönlendirilmez)', d.baslik === 'Hesap onay bekliyor' && d.adres === '' && !d.musteriModu, d); await c.close(); })(),
+  // H — v280: ana ekran simgesi yönetim giriş ekranını açtıysa müşteri oradan da girer
+  ...[['m1', 'H1'], ['m2', 'H2']].map(async ([uid, ad]) => { const c = await telefon(), p = await ac(c, ''); await bekle(p, () => { senkronKilitDenetle(); return /Giriş yapın/.test((document.getElementById('sk-baslik') || {}).textContent || ''); }); await p.evaluate(() => oturumKilidiGoster());
+    await p.fill('#ok-mail', uid + '@deneme.com'); await p.fill('#ok-pw', '123456'); await p.click('#oturumKilit button');
+    if (uid === 'm1') { const k = await katalogda(p), d = await durum(p), man = await p.getAttribute('link[rel=manifest]', 'href'), g = await p.isVisible('#oturumKilit'); await p.close(); const q = await ac(c, ''), k2 = await katalogda(q), g2 = await q.isVisible('#oturumKilit');
+      T('H1 onaylı müşteri yönetim giriş ekranından girince reddedilmez, kendi sayfası açılır; simge müşteri sayfasını açar; sonraki açılışta giriş istemez', k && !g && d.ekran === 'musteri' && d.adres === '#siparis' && man === './musteri.webmanifest' && k2 && !g2, { k, d, man, g, k2, g2 }); }
+    else { const y = await bekle(p, () => /henüz onaylanmadı/.test(document.getElementById('ok-msg').textContent)), d = await durum(p); T('H2 onaysız hesaba "onaylanmadı" yazar, giriş açılmaz', y && !d.rol && !d.musteriModu && await p.isVisible('#oturumKilit'), { y, d }); }
+    await c.close(); }),
+  (async () => { const c = await telefon({ oztekstil_v2: JSON.stringify(YONETICI) }), p = await ac(c, ''); await p.evaluate(() => oturumKilidiGoster()); await p.fill('#ok-mail', 'm1@deneme.com'); await p.fill('#ok-pw', '123456'); await p.click('#oturumKilit button');
+    const y = await bekle(p, () => /onaylı personeli/.test(document.getElementById('ok-msg').textContent)), d = await durum(p); T('H3 işletme verisi olan cihazı müşteri hesabı yine açamaz', y && !d.rol && !d.musteriModu, { y, d }); await c.close(); })(),
   // D — yöneticinin kendi telefonu
   (async () => { const c = await telefon({ oztekstil_v2: JSON.stringify(YONETICI), __kul: A1 }), p = await ac(c, '#siparis'); await bekle(p, () => bulutKul && !!_b2 && document.getElementById('pov').style.display === 'block');
     const d = await durum(p), cari = await p.evaluate(() => db.cariler.some(c => c.ad === 'Gerçek Cari')), x = await kapat(p), d2 = await durum(p);

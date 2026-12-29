@@ -1327,7 +1327,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-279'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-280'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2506,6 +2506,9 @@ async function oturumKilitGiris(){
     // 🔐 Kilidi yalnız BU işletmenin onaylı personeli/yöneticisi açabilir (müşteri hesabı açamaz)
     const rr=bulutKul&&bulutKul.rol;
     const yetkili=!!bulutKul&&(rr==='admin'||(bulutKul.onay===true&&['ortak','magaza','depocu','fasontakip'].includes(rr)));
+    /* v280: müşteri / fason hesabı burada reddedilmez, kendi sayfası açılır (ana ekran simgesi yönetim adresini açmış olabilir). İşletme verisi olan cihazda eskisi gibi reddedilir. */
+    if(!yetkili&&portalHesabiAc()){localStorage.removeItem('iq_oturumKilit');const p=$('ok-pw');if(p)p.value='';$('oturumKilit').style.display='none';return;}
+    if(!yetkili&&bulutKul&&rr!=='?'&&bulutKul.onay!==true){try{await firebase.auth().signOut()}catch(e){}bulutKul=null;if(m)m.textContent='⏳ Hesabınız henüz onaylanmadı — onaylanınca giriş yapabilirsiniz';return;}
     if(!yetkili){try{await firebase.auth().signOut()}catch(e){}bulutKul=null;if(m)m.textContent='❌ Bu hesap bu işletmenin onaylı personeli/yöneticisi değil';return;}
     localStorage.removeItem('iq_oturumKilit');
     const r=bulutKul&&bulutKul.rol;
@@ -12119,6 +12122,7 @@ portalHashAc();
 window.addEventListener('hashchange',()=>{portalHashAc();bildirimHashOku();});
 /* v248: onaylı müşteri / çalışan / fason hesabı ana adresi açarsa (eski ana ekran simgesi, elle yazılan adres) yönetim ekranının kilidi yerine kendi sayfası açılır */
 function portalHesabiAc(){const k=bulutKul;if(!k||k.onay!==true||!['musteri','calisan','fason'].includes(k.rol)||gercekVeriVar())return false;
+  document.querySelector('link[rel="manifest"]').href='./musteri.webmanifest'; /* v280: buradan ana ekrana eklenen simge de müşteri sayfasını açsın */
   if(!/^#(siparis|kayit)/.test(location.hash)){history.replaceState(null,'',location.pathname+location.search+'#siparis');portalHashAc();senkronKilitDenetle();}return true;}
 // 🩹 WhatsApp paylaşımı / yazdırma dönüşünde iOS PWA bazen ekranı beyaz bırakıyor (tıklanmıyor) — geri gelince toparla
 function _ekranToparla(){try{
