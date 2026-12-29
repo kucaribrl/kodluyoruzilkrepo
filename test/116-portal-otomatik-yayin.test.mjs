@@ -1,4 +1,4 @@
-// v269 — Müşteri portalı kataloğu yönetici cihazından HER ZAMAN kendiliğinden yayınlanır (ayar yok); yarım / örnek / boş veri yayınlanmaz. Sahte Firestore, dış ağ kapalı.
+// v271 — Müşteri portalı kataloğu yönetici cihazından HER ZAMAN kendiliğinden yayınlanır (ayar yok); yarım / örnek / boş veri yayınlanmaz. Sahte Firestore, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';
@@ -24,11 +24,11 @@ await page.evaluate(() => {
   _fb = { collection: (ad) => ({ doc: (id) => ({ set: (b) => { if (window.__hata) return Promise.reject({ code: 'unavailable' }); window.__yaz.push({ ad, id, b: JSON.parse(JSON.stringify(b)) }); return Promise.resolve(); } }) }) };
   bulutVar = () => true; bulutBaslat = () => true; bulutGirisli = () => true; sipMusteriYansit = () => {}; telIzinTetik = () => {};
   window.__d = { cevrimici: true, dinleyiciHatalari: {} }; _b2 = { mod: 'katil', m: { durum: () => window.__d, yakala: () => [] } }; _b2Yakala = () => {};
-  db.ornek = false; delete db.otoYayin; db.rol = 'patron'; bulutKul = { uid: 'y1', rol: 'admin', onay: true };
+  db.ornek = false; db.rol = 'patron'; bulutKul = { uid: 'y1', rol: 'admin', onay: true };
   const f = (id, ek) => ({ id, ad: 'Ürün ' + id, kod: 'K' + id, birim: 'adet', seri: 1, satis: 100, alis: 50, pb: 'TL', stok: 5, renkler: [], ...ek });
   window.__f = f; db.urunler = [f(1), f(2, { stok: 0 }), f(3, { pasif: true }), f(4, { pasif: true, silindi: true }), f(5, { fiyatGizli: true })];
-  window.__yap = async () => { clearTimeout(_otoYayinT); _otoYayinT = null; __yaz = []; await _otoYayinYap(); const t = !!_otoYayinT; clearTimeout(_otoYayinT); _otoYayinT = null; return { k: __yaz.filter(x => x.ad === 'magaza').map(x => x.b), t }; };
-  clearTimeout(_otoYayinT); _otoYayinT = null; localStorage.removeItem('iq_yayinImza');
+  window.__yap = async () => { clearTimeout(_otoYayinT); _otoYayinT = null; __yaz = []; await otoYayinYap(); const t = !!_otoYayinT; clearTimeout(_otoYayinT); _otoYayinT = null; return { k: __yaz.filter(x => x.ad === 'magaza').map(x => x.b), t }; };
+  clearTimeout(_otoYayinT); _otoYayinT = null; localStorage.removeItem('iq_katalogOzet');
 });
 T('O1 kayıt, hiçbir ayar açılmadan yayını sıraya koyar', await page.evaluate(() => { save(); return !!_otoYayinT; }));
 const o2 = await page.evaluate(() => __yap());
@@ -42,14 +42,14 @@ for (const [ad, kur, geri] of [
   ['bulut bağlanmadı', () => { window.__b = _b2; _b2 = null; }, () => { _b2 = window.__b; }],
   ['ürün listesi boş', () => { window.__u = db.urunler; db.urunler = []; }, () => { db.urunler = window.__u; }]]) {
   await page.evaluate(() => { db.urunler[0].satis++; }); await page.evaluate(kur); const r = await page.evaluate(() => __yap()); await page.evaluate(geri);
-  T('O5 ' + ad + ': yayınlanmaz, sonra yeniden denenir', r.k.length === 0 && r.t, r); }
+  T('O5 ' + ad + ': yayınlanmaz, düzelince gider', r.k.length === 0 && (await page.evaluate(() => __yap())).k.length === 1, r); }
 for (const [ad, kur, geri] of [
   ['personel hesabı', () => { bulutKul.rol = 'magaza'; }, () => { bulutKul.rol = 'admin'; }],
   ['örnek veri', () => { db.ornek = true; }, () => { db.ornek = false; }]]) {
   await page.evaluate(kur); const r = await page.evaluate(() => __yap()); await page.evaluate(geri);
   T('O6 ' + ad + ': hiç yayınlamaz', r.k.length === 0 && !r.t, r); }
-const o7 = await page.evaluate(async () => { __hata = true; const a = await __yap(); const h = _otoYayinHata; __hata = false; const b = await __yap(); return { a, h, b: b.k.length, son: _otoYayinHata }; });
-T('O7 gönderilemeyen yayın "gitti" sayılmaz, sonraki denemede gider', o7.a.t && o7.h === 'unavailable' && o7.b === 1 && o7.son === '', o7);
+const o7 = await page.evaluate(async () => { db.urunler[0].satis++; __hata = true; const a = await __yap(); const h = _yayinHata; __hata = false; const b = await __yap(); return { a, h, b: b.k.length, son: _yayinHata }; });
+T('O7 gönderilemeyen yayın "gitti" sayılmaz, sonraki denemede gider', o7.h === 'unavailable' && o7.b === 1 && o7.son === '', o7);
 const o8 = await page.evaluate(async () => { const foto = 'data:image/jpeg;base64,' + 'A'.repeat(400000); db.urunler.push(...[7, 8, 9].map(i => __f(i, { renkler: [{ ad: 'Siyah', hex: '#111', stok: 1, foto }] })));
   const r = await __yap(); return { n: r.k[0].urunler.length, boy: JSON.stringify(r.k[0]).length, yerel: db.urunler.filter(u => (u.renkler[0] || {}).foto).length }; });
 T('O8 1 MB sınırını aşan katalogda ürünler kalır, yalnız sığmayan fotoğraf çıkar; yerel kayıt değişmez', o8.n === 7 && o8.boy < 1000000 && o8.yerel === 3, o8);
