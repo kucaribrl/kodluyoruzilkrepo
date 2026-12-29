@@ -1325,7 +1325,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-271'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-272'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -10298,6 +10298,7 @@ var _mvBek=null,_mvT=null;
 function musVeriPlan(mid){if(!mid)return;(_mvBek=_mvBek||new Set()).add(mid);clearTimeout(_mvT);_mvT=setTimeout(()=>{const b=_mvBek;_mvBek=null;b.forEach(m=>{try{musVeriGuncelle(m)}catch(e){}});},800);}
 var _musUidCache={};
 async function musVeriGuncelle(cariId){
+  if(!_syCalis)sipMusteriYansit(); /* v272: onay / iptal / eksik çözümü müşterinin "Siparişlerim" kartına da yansır */
   if(portalSunucuAcik())return; /* v188: sunucu yazar (musteriYansit) */
   try{
     if(typeof bulutGirisli!=='function'||!bulutGirisli())return; // admin bulut girişi yoksa atla (çevrimdışıysa SDK kuyruklar)
@@ -10310,6 +10311,7 @@ async function musVeriGuncelle(cariId){
     const belge=musVeriBelge(c);await Promise.all(uidler.map(u=>_fb.collection('musteri_veri').doc(u).set(belge)));return 'yazildi';
   }catch(e){console.warn('musVeriGuncelle',e&&e.code);}
 }
+/* v272: portal siparişinin adımları müşterinin kendi sipariş belgesine de (siparisler/{id}.takip) yazılır → "Siparişlerim" kartında görünür; iptal de yansır. */
 /* v245: sipariş aşaması değişince (depocu / mağaza / bu cihaz) müşterinin portal belgesi KENDİLİĞİNDEN yenilenir. Belgeyi yalnız yönetici / ortak yazabilir (kurallar)
    → iş onların cihazında yapılır; cihaz kapalıysa açılınca yetişir. Gönderilen aşama cihazda saklanır; yazılamayan 10 dakika sonra yeniden denenir. */
 var _syT=null,_syCalis=false,_syHata={};
@@ -10321,6 +10323,9 @@ async function _sipYansitCalis(){if(_syCalis)return sipMusteriYansit();_syCalis=
       const iz=tk.asama+(tk.eksik.length?'|'+tk.eksik.map(x=>x.urun+' '+x.renk+' '+x.eksik).join('|'):''); /* aşama aynı kalıp eksik çıkarsa / çözülürse de yazılır */
       if(g[s.id]===iz){y[s.id]=iz;return;}if(!is.has(s.mid))is.set(s.mid,[]);is.get(s.mid).push([s.id,iz]);});
     for(const [mid,L0] of is){if(Date.now()-(_syHata[mid]||0)<600000)continue;const r=await musVeriGuncelle(mid);if(r){L0.forEach(([id,d])=>{y[id]=d;});delete _syHata[mid];}else _syHata[mid]=Date.now();}
+    for(const s of (db.satislar||[])){if(s.kaynak!=='portal'||!s.bulutId)continue;const son=(s.sipGecmis||[]).reduce((a,x)=>Math.max(a,+x.t||0),+s.tarih||0);if(son<sinir)continue;
+      const tk=s.iptal?{asama:'',zaman:+s.iptalTarih||0,eksik:[],iptal:true}:satisTakip(s);if(!tk)continue;const a='o'+s.id,iz=JSON.stringify(tk);if(g[a]===iz){y[a]=iz;continue;}if(Date.now()-(_syHata[a]||0)<600000)continue;
+      try{await _fb.collection('siparisler').doc(s.bulutId).update({takip:{satis:s.id,...tk}});y[a]=iz;delete _syHata[a];}catch(e){_syHata[a]=Date.now();console.warn('siparis takip',e&&e.code);}}
     try{localStorage.setItem('iq_sipYansi',JSON.stringify(y))}catch(e){}
   }finally{_syCalis=false;}}
 function _bulutHesapAcilabilir(){return typeof bulutBaslat==='function'&&bulutBaslat()&&bulutGirisli()&&bulutAdminMi();}
@@ -10507,6 +10512,7 @@ const PT_SOZ={
  'Bildirimler kapatıldı':{en:"Notifications are off",ar:"تم إيقاف الإشعارات",ru:"Уведомления отключены"},
  'Bildirim açılamadı, sonra tekrar deneyin':{en:"Could not turn on notifications, try again later",ar:"تعذّر تفعيل الإشعارات، حاول لاحقًا",ru:"Не удалось включить уведомления, попробуйте позже"},
  'Hesabım':{en:'My Account',ar:'حسابي',ru:'Мой аккаунт'},
+ 'İptal edildi':{en:'Cancelled',ar:'أُلغي',ru:'Отменён'},
  'Siparişlerim':{en:'My Orders',ar:'طلباتي',ru:'Мои заказы'},
  'Siparişiniz onaylandı':{en:'Your order is confirmed',ar:'تم تأكيد طلبك',ru:'Ваш заказ подтверждён'},'Siparişiniz hazırlandı':{en:'Your order is ready',ar:'طلبك جاهز',ru:'Ваш заказ собран'},
  'Siparişiniz kargoya verildi':{en:'Your order has shipped',ar:'تم شحن طلبك',ru:'Ваш заказ отправлен'},'Siparişiniz teslim edildi':{en:'Your order was delivered',ar:'تم تسليم طلبك',ru:'Ваш заказ доставлен'},
@@ -10938,15 +10944,17 @@ function portalSpHTML(L0){if(!L0||!L0.length)return '';const D={bekliyor:'⏳ St
 /* v247: canliTakip = sunucunun (functions siparisBildir) yazdığı en güncel aşama — yönetici cihazı kapalıyken depocunun değişikliği de görünür;
    takip yoksa v245 biçimindeki belgenin aşaması (sipDurum) */
 function portalTakip(s,v){v=v||bulutMusVeri||{};if(!s)return null;return (s.id!=null&&(v.canliTakip||{})[String(s.id)])||s.takip||(s.sipDurum?{asama:s.sipDurum,zaman:0,eksik:[]}:null);}
+/* v272: "Siparişlerim" kartının adımları: sunucunun yazdığı → müşteri belgesindeki satış → sipariş belgesindeki takip (en güncelden eskiye) */
+function portalSipTakip(o,v){const t=o&&o.takip;if(!t)return null;if(t.iptal)return t;v=v||bulutMusVeri||{};return portalTakip((v.gecmis||[]).find(s=>String(s.id)===String(t.satis))||{id:t.satis,takip:t},v)||t;}
 function portalTakipHTML(t){if(!t)return '';
   return (t.asama?`<div style="margin:11px 2px 3px">${sipStepperHtml({sipDurum:t.asama})}</div>${t.zaman?`<div class="mini" style="text-align:center;margin-top:5px">${tstr(t.zaman)}</div>`:''}`:'')
     +((t.eksik||[]).length?`<div class="warnbox" style="margin-top:8px">⚠️ <b>${L('Eksik çıkan ürünler')}</b>${t.eksik.map(e=>`<div style="margin-top:2px">${esc(e.urun||'')}${e.renk?' · '+esc(e.renk):''} — <b>${+e.eksik||0}</b> ${esc(e.birim||'')}</div>`).join('')}</div>`:'');}
 function portalGecmisAc(i){const g=(bulutMusVeri&&bulutMusVeri.gecmis)||[];const s=g[i];if(!s)return;
   portalSipDetayModal(s,{takip:portalTakip(s)});}
 function portalBulutSipAc(i){const o=(bulutSiparislerim||[])[i];if(!o)return;
-  const DS={yeni:['⏳ '+L('onay bekliyor'),'var(--warn)'],onaylandi:['✅','var(--good)'],red:['❌','var(--bad)']};
-  const d=DS[o.durum]||DS.yeni;
-  portalSipDetayModal({...o,tarih:o.olusturma||o.tarih,pb:'TL',satisKur:1},{durumEtiket:d[0],durumRenk:d[1]});}
+  const DS={yeni:['⏳ '+L('onay bekliyor'),'var(--warn)'],onaylandi:['✅','var(--good)'],red:['❌','var(--bad)'],iptal:['🚫 '+L('İptal edildi'),'var(--bad)']};
+  const tk=portalSipTakip(o),d=DS[tk&&tk.iptal?'iptal':o.durum]||DS.yeni;
+  portalSipDetayModal({...o,tarih:o.olusturma||o.tarih,pb:'TL',satisKur:1},{durumEtiket:d[0],durumRenk:d[1],takip:tk});}
 function portalSiparislerim(){const g=portalMusteriGiris();
   if(g){ // giriş yapılmışsa yalnızca o cariye ait siparişler (gizlilik)
     const gecmis=db.satislar.filter(s=>s.mid===g.id&&s.tip!=='iade').sort((a,b)=>b.tarih-a.tarih);
@@ -11198,19 +11206,20 @@ function portalCiz(){
     body=`<div style="padding:56px 24px;text-align:center"><div style="font-size:58px">✅</div><div style="font-size:21px;font-weight:800;margin-top:12px">${L('Siparişiniz Alındı!')}</div><div class="mini" style="margin-top:8px;font-size:14px;line-height:1.6">${esc(db.firma||'IQ Basics')} ${L('siparişinizi inceleyip onaylayacak. Onaylandığında hazırlanıp size bilgi verilecek.')}</div>${musBildirimKart()}<button class="btn" style="margin:24px auto 0;max-width:280px" onclick="portalView='katalog';portalCiz()">🛍️ ${L('Alışverişe Devam')}</button><button class="btn ghost" style="margin:8px auto 0;max-width:280px" onclick="portalKapat()">${L('Kapat')}</button></div>`;
   }else if(portalView==='hesap'&&bulutMusteriMod&&bulutKul){
     const v=bulutMusVeri; const sips=bulutSiparislerim||[];
-    const DS={yeni:{t:'⏳ Onay bekliyor',c:'var(--warn)'},onaylandi:{t:'✅ Onaylandı',c:'var(--good)'},red:{t:'❌ Reddedildi',c:'var(--bad)'}};
+    const DS={yeni:{t:'⏳ Onay bekliyor',c:'var(--warn)'},onaylandi:{t:'✅ Onaylandı',c:'var(--good)'},red:{t:'❌ Reddedildi',c:'var(--bad)'},iptal:{t:'🚫 '+L('İptal edildi'),c:'var(--bad)'},teslim:{t:'🎉 '+L('Teslim'),c:'var(--good)'}};
+    const sipTk=sips.map(o=>portalSipTakip(o,v)),sipte=new Set(sips.filter((o,i)=>sipTk[i]).map(o=>String(o.takip.satis))); /* adımı sipariş kartında görünen satış aşağıda ikinci kez listelenmez */
     body=`<div style="padding:14px">
       <div onclick="portalView='katalog';portalCiz()" style="color:var(--ind2);font-weight:700;font-size:13.5px;cursor:pointer;margin-bottom:10px">‹ ${L('Katalog')}</div>
       <div class="sec" style="margin-top:0">👤 ${L('Hesabım')}</div>
       <div class="card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px"><div style="min-width:0"><div style="font-weight:800;font-size:15px">${esc(bulutKul.ad||'')}</div><div class="mini">${esc(bulutKul.mail||'')}</div></div><button class="btn ghost sm" style="width:auto;margin:0;padding:8px 13px;flex:0 0 auto" onclick="portalBulutCikis()">⎋ ${L('Çıkış')}</button></div>
       ${musBildirimKart()}
       ${v?`<div class="card" style="margin-top:12px;padding:13px 15px;background:${v.bakiye>0?'var(--warn-s)':'var(--good-s)'};border-color:${v.bakiye>0?'var(--warn)':'var(--good)'}"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:11.5px;font-weight:700;color:var(--sub)">💳 ${L('CARİ DURUMUM')}</div><div class="mini">${v.limit?'limit '+TL(v.limit):L('kayıtlı müşteri')}</div></div><div style="text-align:right"><div style="font-size:19px;font-weight:800;color:${v.bakiye>0?'var(--warn)':'var(--good)'}">${TL(Math.abs(v.bakiye||0))}</div><div class="mini">${v.bakiye>0?L('borç'):v.bakiye<0?L('alacak'):L('kapalı')}</div></div></div>${['USD','EUR'].filter(pb=>Math.abs(((v.dovizBakiye||{})[pb])||0)>=0.005).map(pb=>{const x=v.dovizBakiye[pb];return `<div class="kv" style="margin-top:6px"><span class="k">${pb}</span><span class="v">${money(Math.abs(x),pb)} ${x>0?L('borç'):L('alacak')}</span></div>`;}).join('')}</div>`:`<div class="mini" style="margin:10px 3px">Cari bilgin henüz yayınlanmadı — ${esc(db.firma||'firma')} yayınlayınca burada görünecek.</div>`}
-      ${sips.length?`<div class="sec">🧾 ${L('Siparişlerim')}</div>`+sips.map((o,si)=>{const d=DS[o.durum]||DS.yeni;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBulutSipAc(${si})"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.olusturma||o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar||0)}</b></div><div class="mini" style="margin-top:3px">${(o.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div><div class="mini" style="color:${guvenliRenk(d.c)};margin-top:3px;font-weight:700">${d.t}</div></div>`}).join(''):''}
+      ${sips.length?`<div class="sec">🧾 ${L('Siparişlerim')}</div>`+sips.map((o,si)=>{const k=sipTk[si],d=DS[k&&k.iptal?'iptal':k&&k.asama==='teslim'?'teslim':o.durum]||DS.yeni,adim=k&&!k.iptal&&k.asama!=='teslim'?portalTakipHTML(k):'';return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalBulutSipAc(${si})"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">${tstr(o.olusturma||o.tarih)}</b><b style="color:var(--ind)">${TL(o.tutar||0)}</b></div><div class="mini" style="margin-top:3px">${(o.kalemler||[]).map(k=>esc(k.urun)+' ×'+k.mik).join(', ')}</div>${adim||`<div class="mini" style="color:${guvenliRenk(d.c)};margin-top:3px;font-weight:700">${d.t}</div>`}</div>`}).join(''):''}
       ${portalSpHTML((v&&v.siparisler)||[])}
       ${v?(()=>{const G=(v.gecmis||[]).map((s,gi)=>{const k=portalTakip(s);return {s,gi,k,acik:!!k&&((k.asama&&k.asama!=='teslim')||(k.eksik||[]).length>0)};});
         const kart=({s,gi,k,acik})=>{const a=!acik&&k&&k.asama?SIP_ASAMA[sipAsamaIx({sipDurum:k.asama})]:null;return `<div class="card" style="padding:11px 13px;margin-bottom:8px;cursor:pointer" onclick="portalGecmisAc(${gi})"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">${tstr(s.tarih)}${a?` <span class="tag" style="background:var(--good-s);color:var(--good)">${a.ic} ${L(a.t)}</span>`:''}</b><b style="color:var(--ind)">${money(s.tutar,s.pb||'TL')}</b></div><div class="mini" style="margin-top:3px">${(s.kalemler||[]).map(x=>esc(x.urun)+' ×'+x.mik).join(', ')} <span style="color:var(--ind2);font-weight:700">· ${L('İncele')} ›</span></div>${acik?portalTakipHTML(k):''}</div>`;};
         const yaz=(b,l)=>l.length?`<div class="sec">${b}</div>`+l.map(kart).join(''):'';
-        return yaz('🚚 '+L('Sipariş Takibim'),G.filter(x=>x.acik))+yaz('📦 '+L('Geçmiş Alışverişlerim'),G.filter(x=>!x.acik).slice(0,15));})():''}
+        return yaz('🚚 '+L('Sipariş Takibim'),G.filter(x=>x.acik&&!sipte.has(String(x.s.id))))+yaz('📦 '+L('Geçmiş Alışverişlerim'),G.filter(x=>!x.acik).slice(0,15));})():''}
       ${(!sips.length&&!(v&&v.gecmis&&v.gecmis.length)&&!(v&&v.siparisler&&v.siparisler.length))?`<div class="mini" style="text-align:center;padding:22px">${L('Henüz siparişin yok. Kataloğa göz at!')} 🛍️</div>`:''}
       <button class="btn ghost sm" style="margin-top:12px" onclick="portalHesapYenile()">🔄 Yenile</button>
     </div>`;
