@@ -1017,10 +1017,15 @@ function _depoHazirBildir(){if(!['admin','ortak'].includes(canliRol()))return;co
   if(_hazirGorulen==null){_hazirGorulen=new Set(L.map(s=>s.id));return;}const yeni=L.filter(s=>!_hazirGorulen.has(s.id));L.forEach(s=>_hazirGorulen.add(s.id));if(!yeni.length)return;
   const eks=yeni.reduce((a,s)=>a+Object.keys(s.depoEksik||{}).length,0);
   _yeniIsBildir('📦 '+(yeni.length>1?yeni.length+' sipariş hazırlandı':yeni[0].mus+(yeni[0].depoIs==='ayir'?' · mal ayrıldı':' · sipariş hazırlandı'))+(eks?' · ⚠️ '+eks+' eksik kalem':''),'Depocu hazırladı',{data:{ac:yeni.length>1?'panel':'depo:'+yeni[0].id}});}
+/* v283: stokta görünüp rafta çıkmayan mal → yönetici / ortağa bildirim (ilk yüklemede yalnız hatırlanır) */
+var _rafGorulen=null;
+function _rafBildir(){if(!['admin','ortak'].includes(canliRol()))return;const L=rafAcik(),a=x=>x.tur+x.id+'|'+x.i+'|'+x.r.t;
+  if(_rafGorulen==null){_rafGorulen=new Set(L.map(a));return;}const yeni=L.filter(x=>!_rafGorulen.has(a(x)));L.forEach(x=>_rafGorulen.add(a(x)));if(!yeni.length)return;const r=yeni[0].r;
+  _yeniIsBildir('🚨 '+(yeni.length>1?yeni.length+' üründe stokta var, rafta yok':r.urun+(r.renk?' '+r.renk:'')+' · stokta var, rafta yok'),lokAd(r.lok)+' · '+rafYaz(r),{data:{ac:'raf'},tag:'is-raf'});}
 function _b2Uygulandi(){db.ornek=false;
   /* katılan cihaz: buluttan lokasyonlar gelince cihazın KENDİ seçtiği mağaza/depo yeniden uygulanır (açılışta henüz yoktu → ana lokasyona düşmüştü) */
   try{const v=localStorage.getItem('iq_aktifLok');aktifLokKur(v&&lok(v)&&!lok(v).pasif?v:secL());}catch(e){} /* v267: mağazanın depo bağı buluttan değişmiş olabilir */
-  try{stokProjYukle()}catch(e){}try{_mSnapInit()}catch(e){}try{_depoEmirBildir()}catch(e){}try{_depoHazirBildir()}catch(e){}try{sipMusteriYansit()}catch(e){}save();clearTimeout(_b2RenderT);_b2RenderT=setTimeout(()=>{try{render()}catch(e){}},150);}
+  try{stokProjYukle()}catch(e){}try{_mSnapInit()}catch(e){}try{_depoEmirBildir()}catch(e){}try{_depoHazirBildir()}catch(e){}try{_rafBildir()}catch(e){}try{sipMusteriYansit()}catch(e){}save();clearTimeout(_b2RenderT);_b2RenderT=setTimeout(()=>{try{render()}catch(e){}},150);}
 async function bulut2Baslat(o){o=o||{};
   if(_b2)return true;if(_b2Basliyor)return _b2Basliyor;if(!bulut2Aktif()||!_kurtarmaYazabilir())return false;
   const test=typeof window.__b2TestAdaptor==='function'; /* yalnız otomatik testler: bellek sunucusu (gerçek bulut değil) */
@@ -1327,7 +1332,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-282'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-283'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1909,7 +1914,7 @@ function _yeniIsBildir(m,alt,ek){const ac=ek&&ek.data&&ek.data.ac;toast(m,3200,a
   try{if(!('Notification'in window)||Notification.permission!=='granted')return;const o={body:alt||'',icon:'icon-192.png',...(ek||{})},duz=()=>{try{const b=new Notification(m,o);if(ac)b.onclick=()=>{try{window.focus();b.close()}catch(e){}bildirimAc(ac);}}catch(e){}};
     /* Android'de bildirim yalnız servis çalışanı üzerinden gösterilebilir */
     if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(k=>k&&k.active?k.showNotification(m,o):duz()).catch(duz);else duz();}catch(e){}}
-/* v272 BİLDİRİME DOKUNUNCA İLGİLİ SAYFA: 'portal[:bulut kimliği]' onay bekleyen siparişler · 'kayit' yeni kayıt onayı (yalnız yönetici) · 'depo:satış' toplama emri · 'sevk:transfer' · 'sipgor:sipariş' · 'panel'.
+/* v272 BİLDİRİME DOKUNUNCA İLGİLİ SAYFA: 'portal[:bulut kimliği]' onay bekleyen siparişler · 'kayit' yeni kayıt onayı (yalnız yönetici) · 'depo:satış' toplama emri · 'sevk:transfer' · 'raf' stokta var rafta yok · 'sipgor:sipariş' · 'panel'.
    Yalnız ekranı açar, işlem yapmaz. Giriş / PIN / bağlanma ekranı, açık onay ya da müşterinin elindeki sipariş sayfası varken bekler (en çok 5 dk). Açık formdaki yazı sorulmadan silinmez. */
 var _bilAc=null;
 function bildirimAc(ac){if(_bilAc)clearTimeout(_bilAc.z);_bilAc={ac:String(ac||'panel'),t:Date.now(),hazirT:0,z:0};_bilAcDene();}
@@ -1927,6 +1932,7 @@ function _bilAcDene(){const b=_bilAc;if(!b)return;const [tur,id]=[b.ac.split(':'
     else if(!var_)toast('Bu iş artık beklemiyor');
     else if(tur==='kayit'){if(bulutAdminMi())bulutKullaniciYonet();}
     else if(tur==='depo')depoEmri(db.satislar.find(s=>String(s.id)===id).id);
+    else if(tur==='raf')rafRapor();
     else if(tur==='sevk')sevkAc(db.transferler.find(t=>String(t.id)===id).id);
     else if(tur==='sipgor')sipGorAc(id);};
   if(['ov','sov'].some(i=>$(i).classList.contains('show')&&$(i).querySelector('input,select,textarea')))askConfirm('Açık pencere kapanıp bildirimin sayfasına gidilsin mi? Kaydedilmemiş yazılar silinir.',git,'Git');else git();}
@@ -2620,6 +2626,7 @@ function rPanel(){
     if(yon&&canSee('portal'))db.bekleyenPortal.forEach(o=>bekleyen.push({ic:'📮',bg:'var(--thr-s)',t:o.mus+' · portal siparişi',s:o.kalemler.length+' kalem · '+TL(o.tutar),act:()=>portalOnay(o.id)}));
     if(yon&&_kayitBek.length)bekleyen.push({ic:'👤',bg:'var(--thr-s)',t:_kayitBek.length===1?_kayitAd(_kayitBek[0])+' · yeni kayıt':_kayitBek.length+' yeni kayıt',s:(_kayitBek.length===1?'':_kayitBek.slice(0,3).map(_kayitAd).join(', ')+(_kayitBek.length>3?'…':'')+' · ')+'onayınızı bekliyor',act:()=>bulutKullaniciYonet()});
     if(['magaza','fasontakip'].includes(db.rol))_sipGorList.forEach(o=>bekleyen.push({ic:'📮',bg:'var(--thr-s)',t:o.mus+' · yeni müşteri siparişi',s:(o.kalemler||[]).length+' kalem · onay bekliyor'+(para?' · '+TL(o.tutar):''),act:()=>sipGorAc(o.bid)}));
+    if(yon){const rf=rafAcik();if(rf.length)bekleyen.push({yeni:true,ic:'🚨',bg:'var(--bad-s)',t:rf.length+' üründe stokta var, rafta yok',s:rf.slice(0,2).map(x=>x.r.urun+(x.r.renk?' '+x.r.renk:'')+' · '+lokAd(x.r.lok)).join(', ')+(rf.length>2?'…':''),act:()=>rafRapor()});}
     if(yon&&_finansYonetici()){const dt=duzeltmeTalepleri();if(dt.length)bekleyen.push({ic:'📝',bg:'var(--thr-s)',t:dt.length+' satış düzeltme talebi — onay bekliyor',s:dt.slice(0,3).map(x=>x.s.mus).join(', ')+(dt.length>3?'…':'')+' · cari / stok etkiler',act:()=>duzeltmeTalepleriAc()});} /* v194 (K2) */
     if(bSat){const onSip=db.satislar.filter(s=>s.eksikStok&&!s.iptal&&s.teslimDurum==='ayrildi');const bek=onSip.filter(s=>onSipEksik(s).length),gel=onSip.filter(s=>!onSipEksik(s).length);const ad=a=>a.slice(0,3).map(s=>s.mus).join(', ')+(a.length>3?'…':'');
      if(bek.length)bekleyen.push({ic:'⏳',bg:'var(--thr-s)',t:bek.length+' ön sipariş — mal bekleniyor',s:ad(bek)+' · stoğa girene kadar kilitli',act:()=>{satisFilt='ayrildi';go('satis')}});
@@ -6524,11 +6531,46 @@ function sevkIptal(satisId){(db.transferler||[]).filter(t=>t.sevk&&t.satisId===s
 /* mal öbür depoya geri yazıldıysa iptali geri almak satışın deposunu eksiye düşürürdü */
 function _sevkGeriAlSarmala(){const f=window.satisGeriAl;if(typeof f!=='function'||f.__sevk)return;
   const s=function(id){const x=db.satislar.find(z=>z.id===id);
+    if(x&&x.iptal&&x.iptalEksik)return toast('⛔ İptal geri alınamaz — bu satışta eksik çıkan mal stoktan düşüldü. Satışı yeniden girin.',7000);
     if(x&&x.iptal&&(db.transferler||[]).some(t=>t.sevk&&t.iptal&&t.satisId===id)&&_spSepetBol(x.kalemler,x.lokId,null).eksik.length)return toast('⛔ İptal geri alınamaz — malın bir kısmı öbür depoya geri yazıldı. Satışı yeniden girin, oradan yine istenir.',7000);
     return f.apply(this,arguments);};s.__sevk=1;window.satisGeriAl=s;}
 try{_sevkGeriAlSarmala()}catch(e){}
 function sevkler(s){return (db.transferler||[]).filter(t=>t.sevk&&!t.iptal&&t.satisId===s.id)}
-/* v282: depocunun saydığı adet — k.adet istenendir (stok ona göre taşındı, değişmez); k.bul: bulunan / gelen az adet, k.yok: hiç yok */
+/* ===== v283 EKSİKTE STOK KENDİLİĞİNDEN DÜZELİR (kullanıcı kararı) =====
+   Rafta eksik → o depodaki kalan stok 0 olur, patron / ortağa "stokta var, rafta yok" raporu düşer (rafKayitlari). Yolda eksik → fark gönderen depoya geri yazılır.
+   Satış çözülene kadar eksiği de taşır; satıştan çıkarılınca / satış iptal olunca eksik mal stoğa GERİ DÖNMEZ (_eksikStokTakip).
+   Stok ayrı kaydedilir (tür 'stok'), satış kaydıyla aynı işlemde değil: satış denetimi (K9) açıklanamayan stok farkını reddeder. */
+function _stokYazar(L){return _finansYonetici()||!(bulutKul&&Array.isArray(bulutKul.lokler))||bulutKul.lokler.includes(L)}
+/* liste: [{uid,renk,lok,fark}] → uygulanan farklar; stok eksiye düşmez */
+function _stokDuzelt(liste,aciklama,id){try{stokProjKaydet()}catch(e){}let deg=false;
+  const o=liste.map(x=>{if(!urun(x.uid)||!_stokYazar(x.lok))return 0;const f=trTemiz(x.fark<0?-Math.min(-x.fark,Math.max(0,lokStokRenk(urun(x.uid),x.renk,x.lok))):x.fark);if(!f)return 0;transferStokUygula([{uid:x.uid,renk:x.renk,adet:f}],x.lok,1);deg=true;return f;});
+  stokProjYukle();if(deg){if(bulut2Aktif())b2Etiket({tur:'stok',...(id?{id}:{}),aciklama});save();}return o;}
+/* rafta sayım: eksikse kalan stok 0 + rapor kaydı; düzeltilince silinen stok geri gelir. eski: önceki rapor kaydı */
+function _rafSay(lokId,k,ist,bul,eski){const e=(eski&&eski.sil)||0,kalan=Math.max(0,lokStokRenk(urun(k.uid),k.renk,lokId)),eksik=bul<ist;
+  const f=_stokDuzelt([{uid:k.uid,renk:k.renk,lok:lokId,fark:eksik?-kalan:e}],(eksik?'Rafta bulunamadı · ':'Raf sayımı düzeltildi · ')+k.urun+(k.renk?' '+k.renk:'')+' · '+lokAd(lokId))[0];
+  if(!eksik)return null;const y=_depoYapan();return {lok:lokId,uid:k.uid,urun:k.urun,renk:k.renk||'',ist,bul,sil:trTemiz(e-f),by:y.by,t:y.t};}
+/* satışın toplama emrindeki raf kaydını geri alır (satır yeniden sayılacak) */
+function _rafSatirSil(s,key){const L=s.rafYok||[],e=L.find(x=>x.key===key);if(!e)return;_rafSay(e.lok,e,0,0,e);s.rafYok=L.filter(x=>x!==e);if(!s.rafYok.length)delete s.rafYok;}
+/* satışın fiziksel olarak bulunamayan malı: ürün + renk → {uid,renk,eksik,mik} */
+function _eksikMal(s){const o={};depoLines(s).forEach(l=>{if(l.kirik)return;const a=trAnahtar({uid:l.uid,renk:l.renk}),b=(s.depoEksik||{})[l.key],x=o[a]=o[a]||{uid:l.uid,renk:l.renk||'',eksik:0,mik:0};x.mik+=+l.mik||0;
+  x.eksik+=b!=null?Math.max(0,(+l.mik||0)-(+b||0)):s.depo==='hazir'||(s.depoCheck||{})[l.key]?0:sevkEksikSatir(s,l);});return o;}
+/* satış değişmeden önce çağrılır; dönen fonksiyon değişiklik KAYDEDİLDİKTEN sonra, satıştan çıkan eksik malı stoktan düşer. id: iki cihaz aynı işi yaparsa bir kez uygulanır */
+function _eksikStokTakip(s){const once=_eksikMal(s),yer=s.lokId||ANA_LOK,sv=sevkler(s);if(!Object.values(once).some(x=>x.eksik>0))return ()=>false;
+  return id=>{const son=s.iptal?{}:_eksikMal(s),L=[];Object.keys(once).forEach(a=>{const e=once[a],y=son[a]||{eksik:0,mik:0};let n=trTemiz(Math.min(e.eksik-y.eksik,e.mik-y.mik));if(n<=0)return;
+      /* yola çıkmamış istek iptalde öbür depoya döndü → eksiği orada */
+      sv.filter(t=>t.iptal).forEach(t=>t.kalemler.forEach(k=>{const m=trAnahtar(k)===a?Math.min(n,k.adet-sevkAdet(k)):0;if(m>0){L.push({uid:e.uid,renk:e.renk,lok:t.fromLok,fark:-m});n=trTemiz(n-m);}}));
+      if(n>0)L.push({uid:e.uid,renk:e.renk,lok:yer,fark:-n});});
+    if(L.length)_stokDuzelt(L,'Eksik mal stoğa dönmedi · satış #'+s.id,id);return L.length>0;};}
+/* 🚨 stokta görünüp rafta çıkmayan mal — kayıt toplama emrinde / depo isteğinde durur, ayrı liste yok */
+function rafKayitlari(){const o=[];(db.satislar||[]).forEach(s=>(s.rafYok||[]).forEach((r,i)=>o.push({r,tur:'s',id:s.id,i,mus:s.mus})));(db.transferler||[]).forEach(t=>t.kalemler.forEach((k,i)=>{if(k.raf)o.push({r:k.raf,tur:'t',id:t.id,i,mus:t.mus});}));return o.sort((a,b)=>b.r.t-a.r.t);}
+function rafAcik(){return rafKayitlari().filter(x=>!x.r.ok)}
+function rafYaz(r){const sis=trTemiz(r.ist+r.sil),u=urun(r.uid),b=(u&&u.birim)||'adet';return `sistemde ${sis} ${b} görünüyordu, rafta ${r.bul} bulundu · ${trTemiz(sis-r.bul)} ${b} kayıp`}
+function rafRapor(){if(!_yonetimYetki())return toast('⛔ Yalnız yönetici / ortak');const L=rafKayitlari(),a=L.filter(x=>!x.r.ok),k=L.filter(x=>x.r.ok).slice(0,50);
+  const sat=x=>`<div class="card" style="padding:10px 12px;margin-top:8px"><div style="font-weight:800">${esc(x.r.urun)}${x.r.renk?' · '+esc(x.r.renk):''}</div><div class="mini" style="margin-top:3px;color:${x.r.ok?'var(--sub)':'var(--bad)'};font-weight:700">${esc(rafYaz(x.r))}</div>
+    <div class="mini" style="margin-top:3px">🏭 ${esc(lokAd(x.r.lok))} · ${esc(x.r.by||'')} · ${tstr(x.r.t)}${x.mus?' · '+esc(x.mus)+' siparişi':''}</div>${x.r.ok?`<div class="mini" style="margin-top:3px">✓ ${esc(x.r.ok.by||'')} inceledi · ${tstr(x.r.ok.t)}</div>`:`<button class="btn ghost sm" style="margin-top:8px" onclick="rafIncele('${x.tur}','${jsq(String(x.id))}',${x.i},${x.r.t})">✓ İnceledim</button>`}</div>`;
+  open_('🚨 Stokta Var, Rafta Yok',`<div class="warnbox">Bu ürünler stokta görünüyordu ama depocu rafta bulamadı. O depodaki kalan stok kendiliğinden 0 yapıldı. Mal başka yerdeyse depocu adedi düzeltsin ya da sayım girin.</div>${a.length?a.map(sat).join(''):'<div class="okbox" style="margin-top:8px">✓ İncelenmeyi bekleyen kayıt yok</div>'}${k.length?'<div class="sec" style="margin-top:14px">İncelenenler</div>'+k.map(sat).join(''):''}`);}
+function rafIncele(tur,id,i,t){if(!_yonetimYetki())return;const x=rafKayitlari().find(z=>z.tur===tur&&String(z.id)===id&&z.i===i&&z.r.t===t);if(!x)return rafRapor();const y=_depoYapan();x.r.ok={by:y.by,t:y.t};if(bulut2Aktif())b2Etiket({tur:'genel',aciklama:'Raf eksiği incelendi · '+x.r.urun});save();render();rafRapor();}
+/* v282: depocunun saydığı adet — k.adet istenendir; k.bul: bulunan / gelen az adet, k.yok: hiç yok; k.gon: yollayanın saydığı, k.geri: yolda eksik çıkıp gönderen depoya yazılan, k.raf: raf raporu */
 function sevkAdet(k){return k.yok?0:k.bul!=null?+k.bul||0:+k.adet||0}
 function sevkKalem(t){return t.kalemler.map(k=>({...k,adet:sevkAdet(k)})).filter(k=>k.adet>0)}
 function sevkEksikVar(t){return t.kalemler.some(k=>sevkAdet(k)<k.adet)}
@@ -6558,13 +6600,19 @@ function sevkAc(id){const t=(db.transferler||[]).find(x=>x.id===id);if(!t||!t.se
     ${yolla?`<button class="btn g" style="margin-top:12px" onclick="sevkDurum('${t.id}','yolda')">${sevkKalem(t).length?'🚚 Yolladım':'⚠️ Hiçbiri Yok — Haber Ver'}</button>`:''}
     ${al&&sevkKalem(t).length?`<button class="btn ${yolla?'ghost':'g'}" style="margin-top:8px" onclick="sevkDurum('${t.id}','geldi')">📥 Mal Geldi</button>`:''}`);}
 function sevkAdetGir(id,i){const t=(db.transferler||[]).find(x=>x.id===id),k=t&&t.kalemler[i];if(!k||!sevkSayilir(t))return toast('Bu işin sayımı artık değiştirilemez');const u=urun(k.uid);
-  _depoEksikCtx={sevk:id,i,istenen:k.adet};_eksikPencere(esc(k.urun)+(k.renk?' · '+esc(k.renk):''),esc((u&&u.birim)||''),k.adet,sevkAdet(k),_benimDepo(t.fromLok)&&t.sevk.d==='istendi'?'rafta <b>gerçekte bulduğun</b>':'sayınca <b>gerçekte çıkan</b>');}
-/* stoğa dokunmaz: eksik, toplama emrine "eksik" olarak geçer, mağaza müşteriyle çözer */
+  _depoEksikCtx={sevk:id,i,istenen:k.adet};_eksikPencere(esc(k.urun)+(k.renk?' · '+esc(k.renk):''),esc((u&&u.birim)||''),k.adet,sevkAdet(k),...(_sevkRafta(t)?['rafta <b>gerçekte bulduğun</b>',RAF_NOT]:['sayınca <b>gerçekte çıkan</b>','Eksik çıkan adet '+esc(lokAd(t.fromLok))+' stoğuna geri yazılır.']));}
+/* mal henüz yollayanın rafında mı (yola çıktıysa ya da alan depo sayıyorsa değil) */
+function _sevkRafta(t){return _benimDepo(t.fromLok)&&!t.sevk.yoldaT&&!t.sevk.geldiT}
+/* eksik, toplama emrine "eksik" olarak geçer, mağaza müşteriyle çözer; stok burada düzelir */
 function sevkAdetKaydet(id,i,b){const t=(db.transferler||[]).find(x=>x.id===id),k=t&&t.kalemler[i];if(!k||!sevkSayilir(t))return toast('Bu işin sayımı artık değiştirilemez');
-  const y=_depoYapan(),d=t.sevk.d;delete k.bul;delete k.yok;if(b<=0)k.yok=true;else if(b<k.adet)k.bul=b;k.say={by:y.by,t:y.t};
+  const y=_depoYapan(),d=t.sevk.d,n=Math.min(b,k.adet),mal={uid:k.uid,urun:k.urun,renk:k.renk,lok:t.fromLok};
+  const geriYaz=hedef=>{const g=trTemiz((k.geri||0)+_stokDuzelt([{...mal,fark:hedef-(k.geri||0)}],'Yolda eksik · '+k.urun+(k.renk?' '+k.renk:'')+' · '+lokAd(t.fromLok))[0]);if(g>0)k.geri=g;else delete k.geri;};
+  if(_sevkRafta(t)){geriYaz(0);const rf=_rafSay(t.fromLok,mal,k.adet,n,k.raf);if(rf)k.raf=rf;else delete k.raf;k.gon=n;}
+  else{if(k.gon==null)k.gon=sevkAdet(k);geriYaz(Math.max(0,k.gon-n));}
+  delete k.bul;delete k.yok;if(b<=0)k.yok=true;else if(b<k.adet)k.bul=b;k.say={by:y.by,t:y.t};
   if(!sevkKalem(t).length){if(d!=='istendi')t.sevk={...t.sevk,d:'yok',by:y.by,yokT:y.t};}else if(d==='yok')t.sevk={...t.sevk,d:t.sevk.yoldaT||t.sevk.geldiT||!_benimDepo(t.fromLok)?'geldi':'istendi',by:y.by};
   /* sayı değişti → o ürünün toplama emrindeki işareti kalkar, depocu yeni adede göre yeniden işaretler */
-  const s=db.satislar.find(x=>x.id===t.satisId);if(s)depoLines(s).forEach(l=>{if(!l.kirik&&trAnahtar({uid:l.uid,renk:l.renk})===trAnahtar(k)){if(s.depoCheck)delete s.depoCheck[l.key];if(s.depoEksik)delete s.depoEksik[l.key];}});
+  const s=db.satislar.find(x=>x.id===t.satisId);if(s)depoLines(s).forEach(l=>{if(!l.kirik&&trAnahtar({uid:l.uid,renk:l.renk})===trAnahtar(k)){_rafSatirSil(s,l.key);if(s.depoCheck)delete s.depoCheck[l.key];if(s.depoEksik)delete s.depoEksik[l.key];}});
   _sevkYaz(t);render();sevkAc(id);}
 function sevkDurum(id,d){const t=(db.transferler||[]).find(x=>x.id===id);if(!t||t.iptal)return toast('Bu istek iptal edildi');
   if(!(d==='yolda'?['istendi']:['istendi','yolda']).includes(t.sevk.d)){closeM();render();return toast('Bu iş zaten işaretlenmiş');}
@@ -6668,15 +6716,16 @@ let _depoEksikCtx=null;
 function depoEksikGir(id,key,istenen){const s=db.satislar.find(x=>x.id===id);if(!s||_depoIptalUyari(s)||s.depo==='hazir')return;
   const line=(depoLines(s)||[]).find(l=>l.key===key);const ad=line?(esc(line.urun)+(line.renk?' · '+esc(line.renk):'')):'';const birim=line?esc(line.birim||''):'';
   const mevcut=(s.depoEksik&&s.depoEksik[key]!=null)?s.depoEksik[key]:trTemiz(istenen-(line?sevkEksikSatir(s,line):0));
-  _depoEksikCtx={id,key,istenen};_eksikPencere(ad,birim,istenen,mevcut,'rafta <b>gerçekte bulduğun</b>');}
+  _depoEksikCtx={id,key,istenen};_eksikPencere(ad,birim,istenen,mevcut,'rafta <b>gerçekte bulduğun</b>',RAF_NOT);}
 /* bulunan adet penceresi: toplama emri satırı + depolar arası sevk satırı (ad / birim esc'li gelir) */
-function _eksikPencere(ad,birim,istenen,mevcut,soru){
+var RAF_NOT='Eksik girersen bu deponun kalan stoğu 0 yapılır ve yöneticiye bildirilir. Önce rafa iyi bak.';
+function _eksikPencere(ad,birim,istenen,mevcut,soru,not){
   if($('sT'))$('sT').textContent='📦 Bulunan Adet';
   if($('sB'))$('sB').innerHTML=`
     <div class="mini" style="line-height:1.6"><b style="font-size:14px">${ad}</b><br>İstenen: <b>${istenen}</b> ${birim} — ${soru} adedi gir:</div>
     <div class="step" style="margin:16px auto;max-width:240px"><button class="b" onclick="depoEksikAdet(-1)">−</button><input id="dpe-adet" type="number" inputmode="numeric" min="0" value="${mevcut}" style="text-align:center;font-size:22px;font-weight:800" oninput="depoEksikFark()"><button class="b p" onclick="depoEksikAdet(1)">+</button></div>
     <div class="iechips" style="justify-content:center;flex-wrap:wrap;gap:6px">${[0,Math.floor(istenen/2),istenen].filter((v,i,a)=>v>=0&&a.indexOf(v)===i).map(v=>`<div class="c" onclick="document.getElementById('dpe-adet').value=${v};depoEksikFark()">${v===istenen?'Tam ('+v+')':v}</div>`).join('')}</div>
-    <div id="dpe-fark" style="text-align:center;margin:12px 0;font-weight:800;font-size:15px"></div>
+    <div id="dpe-fark" style="text-align:center;margin:12px 0;font-weight:800;font-size:15px"></div><div class="mini" style="text-align:center;margin-bottom:10px">${not}</div>
     <button class="btn g" onclick="depoEksikKaydet()">✓ Kaydet</button>
     <button class="btn ghost" style="margin-top:8px" onclick="document.getElementById('sov').classList.remove('show')">Vazgeç</button>`;
   const sv=document.getElementById('sov');if(sv)sv.classList.add('show');
@@ -6689,6 +6738,9 @@ function depoEksikKaydet(){if(!_depoEksikCtx)return;
   if(_depoEksikCtx.sevk){const c=_depoEksikCtx,b=Math.max(0,+($('dpe-adet')?.value||0));_depoEksikCtx=null;$('sov').classList.remove('show');return sevkAdetKaydet(c.sevk,c.i,b);}
   const{id,key,istenen}=_depoEksikCtx;const s=db.satislar.find(x=>x.id===id);if(!s)return;
   const b=Math.max(0,+($('dpe-adet')?.value||0));
+  if(s.iptal||s.depo==='hazir'){_depoEksikCtx=null;$('sov').classList.remove('show');return toast('Bu sipariş artık değiştirilemez');}
+  {const l=depoLines(s).find(x=>x.key===key);if(l){const ist=trTemiz(istenen-sevkEksikSatir(s,l)),e=(s.rafYok||[]).find(x=>x.key===key),n=_rafSay(e?e.lok:s.lokId||ANA_LOK,l,ist,b,e);
+    s.rafYok=(s.rafYok||[]).filter(x=>x!==e);if(n)s.rafYok.push({...n,key});if(!s.rafYok.length)delete s.rafYok;}}
   if(!s.depoEksik)s.depoEksik={};
   if(b>=istenen)delete s.depoEksik[key];else s.depoEksik[key]=b;
   s.depoCheck=s.depoCheck||{};s.depoCheck[key]=true;
@@ -6877,16 +6929,16 @@ function _satisDuzenleUygula(old,data,talepId){if(!old||!data)return false;if(!_
   if(satisKilitliCek(old)){toast('⚠️ Bu satışın çeki tahsil/ciro edilmiş — düzenlemek için önce Çekler ekranından işlemi geri al');return false;}
   {const _ia=_satisIadeAltHata(old,data);if(_ia){toast('⚠️ Satış iade edilenin altına düşürülemez: '+_ia+' — önce iade kaydını iptal et',6000);return false;}}
   if(talepId){const bol=_spSepetBol(data.kalemler,data.lokId||old.lokId,old);if(bol.eksik.length||bol.kirikHata){toast('⛔ Düzeltmede stok yetmiyor: '+(bol.kirikHata||bol.eksik.map(e=>e.ad+' (elde '+e.elde+')').join(', ')));return false;}}
-  revertSatis(old);const d={...JSON.parse(JSON.stringify(data)),id:old.id,tarih:old.tarih};if(old.cariPB!==undefined)d.cariPB=pbGecerli(d.pb)?d.pb:'TL';
+  const eksikDus=_eksikStokTakip(old);revertSatis(old);const d={...JSON.parse(JSON.stringify(data)),id:old.id,tarih:old.tarih};if(old.cariPB!==undefined)d.cariPB=pbGecerli(d.pb)?d.pb:'TL';
   Object.assign(old,d);applySatis(old);if(talepId)_talepKapat(old,talepId,'onaylandi');
   if(bulut2Aktif())b2Etiket({tur:'satisDuzelt',...(talepId?{id:'dzt-'+_b2Parca(old.id)+'-'+_b2Parca(talepId)}:{}),aciklama:'Satış düzeltme #'+old.id+(talepId?' · talep onayı':'')});
-  save();try{musVeriGuncelle(old.mid)}catch(e){}return true;}
+  save();eksikDus(talepId?'dze-'+_b2Parca(old.id)+'-'+_b2Parca(talepId):'');try{musVeriGuncelle(old.mid)}catch(e){}return true;}
 function _eksikCozUygula(s,key,kayit,editFn,sonrasiFn,talepId){
   /* v194 (K2): kesinleşmiş satışın cari / stok etkileyen düzeltmesini YALNIZ yönetici / ortak uygular; diğer roller "düzeltme talebi" yazar
      (duzeltmeTalebiEkle). Bu kapı, hiçbir yerel veri değişmeden önce çalışır — talep yolunu atlayan bir çağrı da olsa kayıt değişmez. */
   if(!_finansYonetici()){toast('⛔ Satış düzeltmesi yalnız yönetici / ortak tarafından uygulanır — "düzeltme talebi" gönderin');return false;}
   if(satisKilitliCek(s)){toast('⚠️ Bu satışın çeki tahsil/ciro edilmiş — önce Çekler ekranından geri al');return false;}
-  const eskiTutar=+s.tutar||0;
+  const eskiTutar=+s.tutar||0,eksikDus=_eksikStokTakip(s);
   revertSatis(s);editFn(s);
   /* v276: satır tamamen çıkınca sıra numaraları kayar → öbür eksiklerin / işaretlerin anahtarı yeni sıraya taşınır (eskiden ikinci eksik kayboluyordu) */
   const _tasi={};{let ni=0;(s.kalemler||[]).forEach((k,ki)=>{if(k.renkler&&k.renkler.length){let nr=0;k.renkler.forEach((r,ri)=>{if((+r.mik||0)>0.0001)_tasi[ki+'_'+ri]=ni+'_'+(nr++);});if(nr)ni++;}else if((+k.mik||0)>0.0001)_tasi[ki+'_x']=(ni++)+'_x';});}
@@ -6901,7 +6953,8 @@ function _eksikCozUygula(s,key,kayit,editFn,sonrasiFn,talepId){
   if(sonrasiFn)sonrasiFn(s);
   if(talepId)_talepKapat(s,talepId,'onaylandi');
   try{b2Etiket({tur:'satisDuzelt',...(talepId?{id:'dzt-'+_b2Parca(s.id)+'-'+_b2Parca(talepId)}:{}),aciklama:'Satış düzeltme #'+s.id+(kayit&&kayit.tip?' · '+kayit.tip:'')+(talepId?' · talep onayı':'')})}catch(e){}
-  save();try{musVeriGuncelle(s.mid)}catch(e){}
+  (s.rafYok||[]).forEach(x=>{x.key=null;}); /* satır sıraları değişmiş olabilir: rapor kaydı kalır, satıra bağı kopar */
+  save();eksikDus(talepId?'dze-'+_b2Parca(s.id)+'-'+_b2Parca(talepId):'');try{musVeriGuncelle(s.mid)}catch(e){}
   return true;
 }
 // Kısa renk düşürücü (eksik satırdan qty düş)
@@ -7090,13 +7143,13 @@ function silSatis(id){const s0=db.satislar.find(x=>x.id===id);
 /* İptalin kendisi (onaydan sonra; silSatis ve satisTamSil kullanır). Başarılıysa satışı döndürür; başarısızsa sebebi söyler ve hiçbir şey değişmez. */
 function _satisIptalYap(id,neden){
   const s1=db.satislar.find(x=>x.id===id);if(s1&&satisKilitliCek(s1))return toast('⚠️ Çeki tahsil/ciro edilmiş satış iptal edilemez — önce Çekler ekranından işlemi geri al');
-  const p=_satisIptalHazirla(id);if(p.hata)return toast('⛔ Satış iptal edilemedi — '+p.hata+' (hiçbir değişiklik yapılmadı)');
+  const eksikDus=_eksikStokTakip(s1||{kalemler:[]});const p=_satisIptalHazirla(id);if(p.hata)return toast('⛔ Satış iptal edilemedi — '+p.hata+' (hiçbir değişiklik yapılmadı)');
   const h=_satisIptalUygula(p);if(h)return toast('⛔ Satış iptal edilemedi — '+h+' (hiçbir değişiklik yapılmadı)');
   const s=p.s;_nedenYaz(s,neden);
   /* Kalıcı kayıt başarısızsa iptal BAŞARILI SAYILMAZ: bellek iptal öncesine döner; başarı mesajı ve anında bulut yazımı YOK.
      save()'in kurduğu IndexedDB / bulut / yayın zamanlayıcıları veriyi çalıştıkları anda okur → geri alınmış (eski) durumu yazar. */
   if(bulut2Aktif()){const _ipN=+s.iptalSay||0;s.iptalSay=_ipN+1;b2Etiket({tur:'satisIptal',id:'ipt-'+_b2Parca(id)+'-'+_ipN,aciklama:'Satış iptal #'+id});} /* kimlik satıştan + iptal sırasından türetilir → iki cihaz AYNI iptali yaparsa ikincisi REDDEDİLİR (stok/bakiye iki kez geri alınmaz); geri alıp yeniden iptal yeni kimlik alır */if(save()===false){const tamam=p.geriAl();return toast('⛔ Satış iptal edilemedi — kayıt yapılamadı (cihaz depolama alanı dolu olabilir). '+(tamam?'İptal geri alındı; hiçbir değişiklik yapılmadı. Yer açıp tekrar deneyin.':'Geri alma doğrulanamadı — sayfayı yenilemeden önce yedek alın!'),6000);}
-  sevkIptal(id);
+  sevkIptal(id);if(eksikDus('ise-'+_b2Parca(id)+'-'+(+s.iptalSay||0))){s.iptalEksik=true;if(bulut2Aktif())b2Etiket({tur:'genel',aciklama:'Eksikli satış iptal #'+id});save();}
   if(p.tak>0&&p.m)setTimeout(()=>toast('ℹ️ Ödenmiş taksitler ('+money(p.tak,s.pb||'TL')+') müşteri alacağına yazıldı — kasa değişmedi'),900);
   return s;}
 /* v263 TAMAMEN SİL (yalnız patron): iptal edilmemişse önce normal iptal (stok, bakiye, ödeme, çek geri döner), sonra kayıt — geri alınmış iadeleriyle birlikte —
@@ -11837,7 +11890,7 @@ function rapGider(R){let h='';
   if(oRows.length)h+=`<div class="sec">Ortak Harcamaları <span class="mini" style="text-transform:none;font-weight:600">${R.donemAd}</span></div><div class="card" style="padding:4px 13px">`+oRows.map(([ad,v])=>`<div class="exrow"><div class="exl"><b>${esc(ad)}</b><small>bu dönem çektiği</small></div><div class="exb neg">−${TL(v)}</div></div>`).join('')+`</div>`;
   return h;
 }
-function rapStok(R){let h='';
+function rapStok(R){let h=`<button class="btn ghost sm" onclick="rafRapor()">🚨 Stokta Var, Rafta Yok${rafAcik().length?' ('+rafAcik().length+')':''}</button>`;
   // kritik / tükenen stok
   const kritik=kritikListe().map(u=>({ad:u.ad,stok:sirketStok(u),kritik:+u.kritik||0,kaynak:u.kaynak})).sort((a,b)=>a.stok-b.stok);
   const tuken=kritik.filter(x=>x.stok<=0).length;
