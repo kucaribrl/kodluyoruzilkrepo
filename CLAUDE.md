@@ -64,6 +64,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   süzgecinde `satLok(s)` kullan. Depoda olmayan mal öbür depodan istenir: `db.transferler` kaydı `{satisId, sevk:{d:'istendi'|'yolda'|'geldi'|'yok'}}`; stok satış anında taşınır, `sevk.d` stoğa dokunmaz (test 113).
 - Müşteri takibi (v247): satışın aşaması + eksik ürünü `satisTakip` (index.html ↔ `js/bulut2/portal.mjs`, test 53 / 99 aynı tutar) → `musteri_veri` (`sipMusteriYansit`); telefon bildirimini
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
+- Eksik ürün cevabı (v276, kullanıcı kararı): müşterinin cevabı `siparisler`'e tip `istek`, not `EKSIKCEVAP|…` belgesiyle gelir (`_eksikCevapAl`), satışta `eksikCevap` alanında durur; tutar / stok / bakiye YALNIZ yönetici / ortak onaylayınca (`eksikCevapOnayla`) değişir (test 120).
 - Yönetici bildirimi (v269): kayıt / sipariş gelince açık uygulamada `kayitDinle` / `siparisDinle`, kapalıyken `functions` `yeniKayitBildir` / `yeniSiparisBildir` (metin `yonetimBildirimi`,
   `js/bulut2/portal.mjs`); anahtar yine kişinin `musteri_cihaz/{uid}` belgesinde, iki yol aynı etiketi kullanır (test 114).
 - Bildirime dokunma (v272): `_yeniIsBildir(m, alt, {data:{ac:'portal:<bulutId>'}})` — `ac` dokununca açılacak yerdir (`bildirimAc`, `sw.js` aynı hedefi taşır, test 117); yeni bildirim eklerken hedefini de ver.
