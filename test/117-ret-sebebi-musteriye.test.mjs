@@ -1,4 +1,4 @@
-// v271 — RET / İPTAL SEBEBİ MÜŞTERİYE. Gerçek index.html, sahte bulut (siparisler belgeleri bellekte), dış ağ kapalı. A ret · B iptal · C müşteri telefonu · D sunucunun bildirim metni.
+// v272 — RET / İPTAL SEBEBİ MÜŞTERİYE. Gerçek index.html, sahte bulut (siparisler belgeleri bellekte), dış ağ kapalı. A ret · B iptal · C müşteri telefonu · D sunucunun bildirim metni.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { retBildirimi } from '../js/bulut2/portal.mjs';

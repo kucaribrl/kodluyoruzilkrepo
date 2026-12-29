@@ -1045,7 +1045,7 @@ async function bulut2Baslat(o){o=o||{};
     _b2={m,C,rol,sunucuKipi,adaptor};try{_b2EskiTara()}catch(e){} _b2TurBagla();
     try{window.addEventListener('online',()=>{try{_b2&&_b2.m.yenidenDene()}catch(e){}});}catch(e){} /* bağlantı gelince kuyruk hemen denenir */
     const r=await m.baslat({mod:o.mod||(db.ornek?'katil':'otomatik')}); /* örnek (demo) veri ASLA yüklenmez */
-    _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();
+    _b2.mod=r.mod;_b2.durdur=r.durdur;_b2Durum=m.durum();b2RozetCiz();try{otoYayinTetik()}catch(e){} /* açılışta bekleyen katalog değişikliği de gider */
     /* Sunucu denetçisinin (Cloud Functions) bulduğu uyuşmazlıklar — yalnız yönetici okur (kurallar) */
     if(!test&&['admin','ortak'].includes(rol)){try{const un=_fb.collection('isletme').doc(MAGAZA_ID).collection('denetim').where('sonuc','==','uyusmaz').onSnapshot(q=>{
       _b2.denetim=q.docs.map(d=>({id:d.id,...d.data()}));try{b2RozetCiz()}catch(e){}},()=>{});const d0=_b2.durdur;_b2.durdur=()=>{try{un()}catch(e){}d0&&d0();};}catch(e){}}
@@ -1325,7 +1325,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-271'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-272'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1395,26 +1395,22 @@ async function _vitrinYaz(telIzin,im){try{await _vitrinRef().set(_vitrinDoc(telI
 const TEL_IZ_HANE=6;
 async function telIzinMapYap(){const map={};try{for(const c of (db.cariler||[])){if(c&&c.tip==='musteri'&&!c.iptal){const n=telNorm(c.tel);if(n.length>=10){const h=(await sifreOzet('tel|'+n)).slice(0,TEL_IZ_HANE);map[h]=1;}}}}catch(e){}return map;}
 function telIzinVar(izin,h){if(!izin||!h)return false;const k=h.slice(0,TEL_IZ_HANE);return !!izin[k]||Object.keys(izin).some(x=>x.slice(0,TEL_IZ_HANE)===k);} /* eski (16 hane) liste de tanınır */
-// OTOMATİK yayın: ürün/fiyat/stok/kupon değişince arka planda sessizce katalogu güncelle
-/* v270: baştan AÇIK (yalnız elle kapatılırsa kapalı). Eskiden her cihazda kapalı geliyordu, açılsa da kayıtta tetiklenmiyordu → elle yayınlanmayınca müşteri eski ürün listesini görüyordu.
-   Yalnız yönetici cihazı, bulut bağlantısı kurulduktan sonra yazar; içerik son yayınla aynıysa yazmaz (gün değişince bir kez yazar). Yarım kalan ya da
-   başarısız yayın 2 dakikada bir yeniden denenir (bulutProfilYukle); hata Portal ekranında görünür. */
+/* Müşteri kataloğu KENDİLİĞİNDEN yayınlanır, açma kapama ayarı yok (kullanıcı kararı): pasif / silinmiş olmayan bütün ürünler müşteri portalındadır.
+   Yalnız yönetici cihazı yazar (kurallar). Yarım veri yayınlanmaz: Bulut 2 bağlı, ilk okuma bitmiş ve ürün listesi dolu olmalı. İçerik son yayınla aynıysa
+   yazılmaz (gün değişince bir kez yazar). Yarım kalan / başarısız yayın 2 dakikada bir yeniden denenir (bulutProfilYukle); hata Portal ekranında görünür. */
 let _otoYayinT=null,_otoYayinBusy=false,_yayinHata='';
-function otoYayinAcik(){return db.otoYayin!==false;}
-function otoYayinTetik(){
-  if(!otoYayinAcik()||bulutMusteriMod||db.ornek||!_b2||canliRol()!=='admin')return;
-  if(_otoYayinT)clearTimeout(_otoYayinT);
-  _otoYayinT=setTimeout(otoYayinYap,20000); // son değişiklikten 20 sn sonra
-}
-async function otoYayinYap(){_otoYayinT=null;
-  if(!otoYayinAcik()||_otoYayinBusy||bulutMusteriMod||db.ornek||!_b2||canliRol()!=='admin')return;
-  if(!bulutBaslat()||!bulutGirisli())return;
+function _otoYayinYetki(){return !bulutMusteriMod&&!db.ornek&&!!_b2&&canliRol()==='admin';}
+function _otoYayinHazir(){if(!_b2.mod||_sfCalisiyor||!(db.urunler||[]).length||!bulutBaslat()||!bulutGirisli())return false;
+  const d=_b2.m.durum(),h=d.dinleyiciHatalari||{};return d.cevrimici===true&&!h.ilkOkuma&&!h.urunler;}
+function otoYayinTetik(){if(!_otoYayinT&&_otoYayinYetki())_otoYayinT=setTimeout(otoYayinYap,20000);} /* ilk değişiklikten 20 sn sonra: yoğun saatte art arda kayıt yayını ertelemez */
+async function otoYayinYap(){_otoYayinT=null;if(_otoYayinBusy||!_otoYayinYetki()||!_otoYayinHazir())return;
   _otoYayinBusy=true;
   try{const d=_katalogBelge();if(await _katalogOzet(d)!==localStorage.getItem('iq_katalogOzet'))await _katalogYaz(d);}
   catch(e){_yayinHatali(e);}finally{_otoYayinBusy=false;}}
-/* Yayınlanacak belge: bulutun kabul etmediği boş (undefined) alanlar atılır; 1 MB sınırına yaklaşırsa henüz depoya taşınmamış (gömülü) fotoğraflar çıkarılır — liste fotoğrafsız da olsa güncel gider. */
-function _katalogBelge(){let d=JSON.parse(JSON.stringify(_magazaDoc()));
-  if(new Blob([JSON.stringify(d)]).size>900000)d.urunler.forEach(u=>(u.renkler||[]).forEach(r=>{if(/^data:/.test(r.foto||''))r.foto='';}));return d;}
+/* Yayınlanacak belge: bulutun kabul etmediği boş (undefined) alanlar atılır; 1 MB sınırına yaklaşırsa gömülü (base64) fotoğraflar en büyükten başlayarak çıkarılır — ürünler kalır. */
+function _katalogBelge(){const d=JSON.parse(JSON.stringify(_magazaDoc()));let b=new Blob([JSON.stringify(d)]).size;if(b<=900000)return d;
+  const f=d.urunler.flatMap(u=>u.renkler||[]).filter(r=>/^data:/.test(r.foto||'')).sort((x,y)=>y.foto.length-x.foto.length);
+  for(const r of f){if(b<=900000)break;b-=r.foto.length;r.foto='';}return d;}
 async function _katalogOzet(d){return sifreOzet('kat|'+new Date().toDateString()+'|'+_telIzinImza()+'|'+JSON.stringify({...d,guncelleme:0,telIzin:0}));}
 async function _katalogYaz(d){const im=_telIzinImza(),oz=await _katalogOzet(d);d.telIzin=await telIzinMapYap();
   await _fb.collection('magaza').doc(MAGAZA_ID).set(d);await _vitrinYaz(d.telIzin,im);_yayinHata='';db.yayinSon=Date.now();
@@ -1485,7 +1481,7 @@ function portalCariCoz(bp){try{const uid=bp&&bp.uid;if(!uid||!_fb)return;
 async function bulutSiparisGonder(o){if(!bulutBaslat())return false;
   if(!bulutKul||!bulutKul.uid){toast('Sipariş için giriş yapmalısınız');return false}
   try{await _fb.collection('siparisler').add({...o,uid:bulutKul.uid,magaza:MAGAZA_ID,durum:'yeni',olusturma:Date.now()});return true;}catch(e){toast('Sipariş gönderilemedi: '+(e.message||e));return false}}
-/* neden verilirse (v271) müşteri siparişinin / isteğinin yanında görür; '' = eski sebep silinir (iptal geri alındı) */
+/* neden verilirse (v272) müşteri siparişinin / isteğinin yanında görür; '' = eski sebep silinir (iptal geri alındı) */
 function bulutSiparisDurum(bulutId,durum,neden){if(!bulutId||!bulutBaslat()||portalSunucuAcik())return;try{_fb.collection('siparisler').doc(bulutId).update(neden===undefined?{durum}:{durum,redNedeni:neden,redTarih:Date.now()}).catch(e=>{console.warn('sipdurum yazılamadı',e&&e.code)})}catch(e){}}
 // Onaylanan/reddedilen portal siparişleri: bir daha "bekleyen" olarak gelmesin diye yerel defter (buluta da senkronlanır)
 // Anahtar: bulutId varsa o, YOKSA yerel sipariş id'si ('bp'+id) — demo/kiosk (bulutId'siz) siparişlerde de çalışır.
@@ -1684,7 +1680,7 @@ async function _bulutKulOnayla(uid,rol,cariId){if(!(await bulutKullaniciOnayla(u
   _musUidCache={}; /* bağlantı değişti: sonraki satışlar da doğru hesaba gitsin */
   const c=rol==='musteri'&&cariId?cari(cariId):null;let m='✓ Onaylandı';
   if(c&&!portalSunucuAcik()){try{await _fb.collection('musteri_veri').doc(uid).set(musVeriBelge(c));m='✓ Onaylandı — önceki siparişleri ve bakiyesi hesabında';}
-    catch(e){console.warn('musteri_veri',e&&e.code);m='✓ Onaylandı ama önceki siparişleri gönderilemedi — Portal → "☁️ Buluta Yayınla"ya basın';}}
+    catch(e){console.warn('musteri_veri',e&&e.code);m='✓ Onaylandı ama önceki siparişleri gönderilemedi — Portal → "☁️ Şimdi Yayınla"ya basın';}}
   toast(m,3500);bulutKullaniciYonet();}
 function bulutKulSilUI(uid){askConfirm('⚠️ Bu kullanıcı KALICI olarak silinsin mi? Bu işlem geri ALINAMAZ. Sadece girişini engellemek istiyorsan "🚫 Erişimi Kapat" kullan (kayıt durur, sonra tekrar açabilirsin).\n\n(Firebase Auth hesabı ayrıca Authentication panelinden silinmeli.)',async()=>{if(await bulutKullaniciSil(uid)){toast('Silindi');bulutKullaniciYonet();}},'Evet, KALICI sil')}
 function bulutKulPasifUI(uid){askConfirm('Bu kullanıcının erişimi kapatılsın mı? Kaydı SİLİNMEZ — girişi engellenir, istediğinde "Onayla" ile tekrar açabilirsin.',async()=>{if(await bulutKullaniciPasif(uid)){toast('🚫 Erişim kapatıldı');bulutKullaniciYonet();}},'Erişimi Kapat')}
@@ -1768,7 +1764,7 @@ async function bulutMusteriVeriYukle(){
   try{const d=await _fb.collection('musteri_veri').doc(bulutKul.uid).get();bulutMusVeri=d.exists?d.data():null;return bulutMusVeri;}
   catch(e){bulutMusVeri=null;return null}
 }
-/* v271: müşterinin buluttaki siparişleri + reddedilen ürün istekleri; yeni ret / iptal sebebiyle BİR KEZ bildirilir (görülenler cihazda saklanır, 7 günden eskisi sessiz).
+/* v272: müşterinin buluttaki siparişleri + reddedilen ürün istekleri; yeni ret / iptal sebebiyle BİR KEZ bildirilir (görülenler cihazda saklanır, 7 günden eskisi sessiz).
    Uygulama kapalıyken sunucu haber verir (functions retBildir, aynı etiket → tek bildirim); telefon bildirimi açık ve uygulama ekrandaysa yalnız ekran yazısı çıkar. */
 var bulutIsteklerim=[];
 function _musSipAl(snap){const S=[],I=[];snap.forEach(d=>{const x={...d.data(),bid:d.id};(x.tip==='istek'?I:S).push(x);});
@@ -2023,7 +2019,7 @@ function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('show');
 let _cYes=null;
 /* v260: iptal sebebi (ZORUNLU, kullanıcı kararı 28.12.2026) — onay penceresine eklenir; yazılan sebep onYes'e verilir, kayıtta iptalNedeni olarak durur */
 const IPTAL_NEDENLERI=['Müşteri vazgeçti','Ürün yok','Yanlış girildi','Ödeme gelmedi','Fiyatta anlaşılamadı'];
-/* v271: ret sebepleri; musteriye=true → yazılan sebebi müşterinin de göreceği söylenir */
+/* v272: ret sebepleri; musteriye=true → yazılan sebebi müşterinin de göreceği söylenir */
 const RET_NEDENLERI=['Stokta yok','Artık üretilmiyor','Sipariş adedi az','Fiyat değişti','Önce eski borç kapanmalı'];
 function _nedenAlani(musteriye,ret){const ad=ret?'Ret sebebi':'İptal sebebi';return `<label style="margin-top:12px">${ad}</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${(ret?RET_NEDENLERI:IPTAL_NEDENLERI).map(n=>`<button type="button" class="btn ghost sm" style="width:auto;padding:6px 10px" onclick="this.parentNode.nextElementSibling.value=this.textContent">${esc(n)}</button>`).join('')}</div><input data-iptal-neden="${ad}" maxlength="200" placeholder="Sebep seç ya da yaz">${musteriye?'<div class="mini" style="margin-top:6px">📣 Bu sebep müşteriye de bildirilir.</div>':''}`;}
 function _nedenOku(kutu){const i=$(kutu).querySelector('[data-iptal-neden]');return i?i.value.trim().slice(0,200):undefined;}
@@ -9948,9 +9944,8 @@ function rPortal(){
   try{(db.bekleyenPortal||[]).forEach(b=>{if(b&&b.uid&&!(b.mid&&cari(b.mid)))portalCariCoz(b);});}catch(e){} /* v198 (K17): carisiz kalan siparişte eşleme yeniden denenir */
   let html=`<div class="g2"><button class="btn sm" onclick="portalOnizle()">👁️ Müşteri Sipariş Ekranı</button><button class="btn ghost sm" onclick="portalPaylas()">🔗 Linki Paylaş</button></div>
     <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="portalKullanicilar()">👤 Giriş Bilgileri</button><button class="btn ghost sm" onclick="fiyatListesiPaylas()">📗 Katalog Oluştur</button></div>
-    ${bulutVar()?`<div style="margin-top:8px"><button class="btn sm" onclick="bulutYayinla()">☁️ Buluta Yayınla (katalog)${db.yayinSon?' · <span style="font-weight:600;opacity:.85">son '+tstr(db.yayinSon)+'</span>':''}</button></div>
-    <label class="switch" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:11px 13px"><span>⚡ <b>Otomatik yayınla</b> — ürün/fiyat/stok/kupon değişince kendiliğinden güncellensin <span class="mini" style="text-transform:none">(elle basmana gerek kalmaz)</span></span><input type="checkbox" ${otoYayinAcik()?'checked':''} onchange="db.otoYayin=this.checked;save();toast(this.checked?'⚡ Otomatik yayın açık — değişiklikler kendiliğinden gider ✓':'Otomatik yayın kapalı');if(this.checked)bulutYayinla()"></label>
-    ${_yayinHata?`<div class="warnbox" style="margin-top:8px">⚠️ Son yayın başarısız (${esc(_yayinHata)}) — müşteriler eski listeyi görüyor olabilir.</div>`:''}
+    ${bulutVar()?`<div style="margin-top:8px"><button class="btn sm" onclick="bulutYayinla()">☁️ Şimdi Yayınla (katalog)${db.yayinSon?' · <span style="font-weight:600;opacity:.85">son '+tstr(db.yayinSon)+'</span>':''}</button></div>
+    ${(()=>{const n=urunListe().filter(u=>!u.pasif).length,p=urunListe().length-n;return `<div class="${_yayinHata?'warnbox':'okbox'}" style="margin-top:8px">⚡ <b>${n} ürün</b> müşteri portalında görünür; ürün, fiyat ve stok kendiliğinden güncellenir.${p?` Pasif ${p} ürün görünmez.`:''}${_yayinHata?`<br>⚠️ Son otomatik yayın gönderilemedi (${esc(_yayinHata)}); yeniden denenecek.`:''}</div>`})()}
     <div class="okbox" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span>🔔 Siparişler otomatik geliyor${_sipUnsub?' <b style="color:var(--good)">✓ dinleniyor</b>':''}</span><button class="btn ghost sm" style="width:auto;margin:0;padding:6px 10px;flex:0 0 auto" onclick="bulutSiparisleriCek()">🔄 Yenile</button></div>
     ${yonBildirimKart()}
     <div style="margin-top:8px"><button class="btn ghost sm" onclick="bulutKullaniciYonet()">👥 Bulut Kullanıcıları <span id="bk-rozet"></span></button></div>
@@ -10131,7 +10126,7 @@ function kuponPaylas(i){const k=(db.kuponlar||[])[i];if(!k)return;const indTxt=k
   const url=location.href.split('#')[0]+'#siparis';
   const txt=`🎟️ *${db.firma||'IQ Basics'}* size özel kupon!\n\nKod: *${k.kod}* — ${indTxt} indirim${k.minTutar?` (min ${TL(k.minTutar)} sepet)`:''}${k.bitis?`\n⏳ Son: ${tstr(k.bitis)}`:''}\n\nKatalog: ${url}\nSepette kodu girin, indirim uygulansın.`;
   waAc('',txt,{bas:'KUPON'});}
-/* v271: müşterinin siparişi / ürün isteği SEBEPLE reddedilir; müşteri siparişinin yanında görür, uygulamasına bildirim gelir, WhatsApp mesajı hazırlanır */
+/* v272: müşterinin siparişi / ürün isteği SEBEPLE reddedilir; müşteri siparişinin yanında görür, uygulamasına bildirim gelir, WhatsApp mesajı hazırlanır */
 function portalRed(id){if(_kurtarma.durum!=='tamam')return _kUyar();const o0=db.bekleyenPortal.find(x=>x.id===id);if(!o0)return toast('Sipariş artık beklemiyor');
   askConfirm((o0.mus||'Müşteri')+' · '+TL(o0.tutar)+'\n\nSipariş reddedilsin mi?',neden=>{const o=db.bekleyenPortal.find(x=>x.id===id);
     if(!o||(o.bulutId&&((db.islenenSiparis||[]).includes(o.bulutId)||(db.satislar||[]).some(s=>s.bulutId===o.bulutId)))){rPortal();return toast('Bu sipariş başka cihazdan işlenmiş — reddedilmedi');}

@@ -183,7 +183,7 @@ const TABAN = {
   applySatis: '37274ab71919979c',
   revertSatis: '1be85dd420636592',
   silSatis: 'bf518f0dd1220643',
-  satisGeriAl: 'b3a2fcd637d253e5' /* v271: kayıttan SONRA müşterinin siparişine durum yazılır (stok / para aynı; test 116 B2) */,
+  satisGeriAl: 'b3a2fcd637d253e5' /* v272: kayıttan SONRA müşterinin siparişine durum yazılır (stok / para aynı; test 117 B2) */,
   kaydetSatis: 'f9403cd00e9ff0cd',
   sepEkle: '207dd5bf1b029ab3',
   _isEmriStoklaCommit: '2364325f3e178922', /* v216: iş emri → ürün stok birimi çevrimi (test 78) */
