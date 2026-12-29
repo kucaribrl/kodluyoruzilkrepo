@@ -1,4 +1,4 @@
-// v274 — Müşterinin "Siparişlerim" kartında siparişin adımları ve eksik çıkan ürün görünür; iptal edilende adım kalkar. Yönetici / ortak cihazı adımı siparişin kendi belgesine yazar.
+// v275 — Müşterinin "Siparişlerim" kartında siparişin adımları ve eksik çıkan ürün görünür; iptal edilende adım kalkar. Yönetici / ortak cihazı adımı siparişin kendi belgesine yazar.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

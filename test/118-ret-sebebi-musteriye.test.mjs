@@ -29,37 +29,43 @@ await ev(() => {
   db.bekleyenPortal = [sip(801, 'b1'), sip(802, 'b2'), sip(803, 'b3')];
   db.stokBildirim = [{ id: 811, uid: 9521, mus: 'Sentetik Müşteri', tel: '05550000001', tarih: 1, bulutId: 'i1' }];
   lokMig(db); save(); stokProjYukle(); go('panel'); rPortal(); });
-const cov = () => ev(() => $('cov').classList.contains('show')), son = () => ev(() => __wa[__wa.length - 1]);
+const cov = () => ev(() => $('cov').classList.contains('show'));
 
 // ---- A ret ----
 await ev(() => portalRed(801)); await page.click('#cYes'); await wait(100);
 T('A1 sebepsiz ret olmaz: sipariş bekler, buluta yazılmaz', await cov() && await ev(() => db.bekleyenPortal.length === 3 && !__b['siparisler/b1'] && /Ret sebebi/.test($('toast').textContent) && /müşteriye de bildirilir/.test($('cEk').textContent)));
 await page.click('#cEk button:has-text("Stokta yok")'); await page.click('#cYes'); await wait(400);
-{ const r = await ev(() => ({ b: __b['siparisler/b1'], n: db.bekleyenPortal.length, isl: db.islenenSiparis.includes('b1'), stok: urun(9521).renkler[0].stok })), w = await son();
+{ const r = await ev(() => ({ b: __b['siparisler/b1'], n: db.bekleyenPortal.length, isl: db.islenenSiparis.includes('b1'), stok: urun(9521).renkler[0].stok, wa: __wa.length }));
   T('A2 ret: sebep buluttaki siparişe yazılır, listeden kalkar, stok değişmez', r.b.durum === 'red' && r.b.redNedeni === 'Stokta yok' && r.b.redTarih > 0 && r.n === 2 && r.isl && r.stok === 10, r);
-  T('A3 WhatsApp mesajı müşterinin telefonuna, sebep ve ürünle hazırlanır', w && w.tel === '05550000001' && /reddedildi/.test(JSON.stringify(w.ic)) && /Stokta yok/.test(JSON.stringify(w.ic)) && /Sentetik Polo/.test(JSON.stringify(w.ic)), w); }
+  T('A3 v274 ret için WhatsApp penceresi açılmaz', r.wa === 0, r); }
 await ev(() => { portalRed(802); db.islenenSiparis.push('b2'); $('cEk').querySelector('input').value = 'x'; }); await page.click('#cYes'); await wait(350);
-T('A4 pencere açıkken başka cihazda onaylanan sipariş reddedilmez', await ev(() => !__b['siparisler/b2'] && __wa.length === 1));
+T('A4 pencere açıkken başka cihazda onaylanan sipariş reddedilmez', await ev(() => !__b['siparisler/b2']));
 await ev(() => { rPortal(); portalIstekRed(9521); }); await page.fill('#cEk input', 'Artık yok'); await page.click('#cYes'); await wait(400);
-{ const r = await ev(() => ({ b: __b['siparisler/i1'], n: db.stokBildirim.length })), w = await son();
-  T('A5 ürün isteği sebeple reddedilir ve müşteriye mesaj hazırlanır', r.b.durum === 'red' && r.b.redNedeni === 'Artık yok' && r.n === 0 && /karşılanamıyor/.test(JSON.stringify(w.ic)), { r, w }); }
+{ const r = await ev(() => ({ b: __b['siparisler/i1'], n: db.stokBildirim.length }));
+  T('A5 ürün isteği sebeple reddedilir', r.b.durum === 'red' && r.b.redNedeni === 'Artık yok' && r.n === 0, r); }
 
 // ---- B iptal ----
 const sid = await ev(() => { const s = { id: nid('s'), tip: 'satis', lokId: aktifLok, mid: 9501, mus: 'Sentetik Müşteri', tarih: Date.now(), kalemler: [{ uid: 9521, urun: 'Sentetik Polo', mik: 2, birim: 'adet', fiyat: 250, renkler: [{ ad: 'Siyah', mik: 2 }] }], araToplam: 500, iskonto: 0, tutar: 500, odenen: 0, kesik: 0, pb: 'TL', satisKur: 1, durum: 'tamam', teslimDurum: 'ayrildi', odemeler: [], kaynak: 'portal', bulutId: 'b9', sipDurum: 'onaylandi', sipGecmis: [{ k: 'onaylandi', t: Date.now() }] };
   db.satislar.push(s); applySatis(s); save(); silSatis(s.id); return s.id; });
 const kritik = async (neden) => { await wait(150); if (neden) await page.fill('#mB [data-iptal-neden]', neden); await ev(() => { $('kk-txt').value = 'SİL'; return kritikOnayla(); }); await wait(500); };
 await kritik('Kumaş gelmedi');
-{ const r = await ev(id => ({ b: __b['siparisler/b9'], s: db.satislar.find(x => x.id === id).iptal, stok: urun(9521).renkler[0].stok, bak: cari(9501).bakiye }), sid), w = await son();
-  T('B1 onaylanmış müşteri siparişi iptal edilince sebep müşteriye gider; stok / bakiye geri döner', r.b.durum === 'iptal' && r.b.redNedeni === 'Kumaş gelmedi' && r.s && r.stok === 10 && r.bak === 0 && /iptal edildi/.test(JSON.stringify(w.ic)) && /Kumaş gelmedi/.test(JSON.stringify(w.ic)), { r, w }); }
+{ const r = await ev(id => ({ b: __b['siparisler/b9'], s: db.satislar.find(x => x.id === id).iptal, stok: urun(9521).renkler[0].stok, bak: cari(9501).bakiye }), sid);
+  T('B1 onaylanmış müşteri siparişi iptal edilince sebep müşteriye gider; stok / bakiye geri döner', r.b.durum === 'iptal' && r.b.redNedeni === 'Kumaş gelmedi' && r.s && r.stok === 10 && r.bak === 0, r); }
 await ev(id => satisGeriAl(id), sid); await kritik();
 T('B2 iptal geri alınınca müşteride yeniden onaylı, sebep silinir', await ev(() => __b['siparisler/b9'].durum === 'onaylandi' && __b['siparisler/b9'].redNedeni === ''));
-const once = await ev(() => { delete db.satislar[db.satislar.length - 1].bulutId; save(); __b = {}; silSatis(db.satislar[db.satislar.length - 1].id); return [__wa.length, /müşteriye de/.test($('mB').textContent)]; }); await kritik('İç not');
-T('B3 elle girilen satışın iptal sebebi müşteriye gitmez', !once[1] && await ev(n => __wa.length === n && !Object.keys(__b).some(k => k.startsWith('siparisler/')), once[0]));
+const once = await ev(() => { delete db.satislar[db.satislar.length - 1].bulutId; save(); __b = {}; silSatis(db.satislar[db.satislar.length - 1].id); return /müşteriye de/.test($('mB').textContent); }); await kritik('İç not');
+T('B3 elle girilen satışın iptal sebebi müşteriye gitmez', !once && await ev(() => !Object.keys(__b).some(k => k.startsWith('siparisler/'))));
 await ev(() => { const o = _spYeni({ mid: 9501, mus: 'Sentetik Müşteri', lokId: aktifLok, pb: 'TL', satisKur: 1, bulutId: 'b10', satirlar: [{ uid: 9521, urun: 'Sentetik Polo', birim: 'adet', fiyat: 250, renk: 'Siyah', istenen: 3 }] }); o.satirlar[0].teslim = 1; save(); spIptal(o.id); });
 await page.fill('#cEk input', 'Üretim durdu'); await page.click('#cYes'); await wait(400);
-{ const w = await son(); T('B4 stok beklerken iptal edilen müşteri siparişi: sebep gider, yalnız teslim edilmeyen adet yazar', await ev(() => __b['siparisler/b10'].durum === 'iptal' && __b['siparisler/b10'].redNedeni === 'Üretim durdu') && /kalan kısmı/.test(JSON.stringify(w.ic)) && /2 adet/.test(JSON.stringify(w.ic)), w); }
-const wn = await ev(() => { db.otoSipBildir = false; portalRed(803); return __wa.length; }); await page.fill('#cEk input', 'y'); await page.click('#cYes'); await wait(400);
-T('B5 mesaj penceresi ayardan kapalıysa açılmaz, sebep yine müşterinin uygulamasına gider', await ev(n => __wa.length === n && __b['siparisler/b3'].redNedeni === 'y', wn));
+T('B4 stok beklerken iptal edilen müşteri siparişi: sebep gider', await ev(() => __b['siparisler/b10'].durum === 'iptal' && __b['siparisler/b10'].redNedeni === 'Üretim durdu'));
+T('B5 v274 ret / iptal hiçbir yerde WhatsApp penceresi açmaz', await ev(() => __wa.length === 0));
+// satış kaydedilince fiş penceresi (kullanıcı kararı v268) durur; aşama düğmeleri WhatsApp açmaz, Portal'da "Müşteriye Bildir" yok
+const sat = () => ev(() => { __wa = []; formSatis(); sMusId = 9501; sepet = [{ uid: 9521, urun: 'Sentetik Polo', mik: 1, birim: 'adet', fiyat: 250, renkler: [{ ad: 'Siyah', mik: 1 }] }]; cizSepet(); kaydetSatis(); });
+await sat(); await wait(700); const f1 = await ev(() => __wa.map(w => !!w.ic.fis)); await ev(() => { db.otoSipBildir = false; }); await sat(); await wait(700); const f2 = await ev(() => { db.otoSipBildir = true; return __wa.length; });
+T('B6 satıştan sonra fiş penceresi açılır, ayardan kapatılabilir', f1.length === 1 && f1[0] && f2 === 0, { f1, f2 });
+const p1 = await ev(() => { __wa = []; go('panel'); rPortal(); const s = db.satislar[db.satislar.length - 1], h = $('app').textContent, r = { dugme: /Müşteriye Bildir|Durumu Bildir/.test(h), ilerlet: /Hazırlandı ›/.test(h) }; sipIlerlet(s.id); r.d = s.sipDurum; sipAsamaSet(s.id, 'kargoda'); r.k = s.sipDurum; return r; }); await wait(900);
+T('B7 aşamalar ilerler, WhatsApp ve fiş sorusu açılmaz, "Müşteriye Bildir" yok', !p1.dugme && p1.ilerlet && p1.d === 'hazirlaniyor' && p1.k === 'kargoda' && await ev(() => __wa.length === 0) && !(await cov()), p1);
+if (process.env.GORSEL2) { await page.setViewportSize({ width: 400, height: 900 }); await ev(() => { rPortal(); [...document.querySelectorAll('.sec')].find(x => /Sipariş Takibi/.test(x.textContent)).scrollIntoView(); }); await page.screenshot({ path: process.env.GORSEL2 }); }
 
 // ---- C müşteri telefonu ----
 const C = await ev(() => { const r = {}, L = [], t = Date.now(), B = _yeniIsBildir; _yeniIsBildir = (m, a, e) => L.push([m, a, e.data.musteri]);

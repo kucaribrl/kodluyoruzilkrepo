@@ -62,7 +62,8 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
   `config.json` dosyasına yaz (yönetici şifreni YAZMA). Kurulum: `yazici-agent/BASLA-TR.md`.
 
 ### WhatsApp
-- Mesajlar (sipariş aşaması, makbuz, ekstre, hatırlatma) uygulamada hazırlanır ve WhatsApp'ta açılır; **gönder'e siz basarsınız**.
+- Sipariş aşamaları, ret ve iptal WhatsApp'tan gitmez; uygulaması olan müşteriye kendiliğinden gider (v274).
+- Mesajlar (satış fişi, makbuz, ekstre, hatırlatma) uygulamada hazırlanır ve WhatsApp'ta açılır; **gönder'e siz basarsınız**.
   Otomatik gönderim (bilgisayardaki WhatsApp programı) v238'de kaldırıldı.
 
 ### Müşteri bildirimi (v247)
