@@ -1326,7 +1326,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-276'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-277'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -2119,7 +2119,12 @@ const cari=id=>db.cariler.find(c=>c.id===id);
 const hesap=id=>db.hesaplar.find(h=>h.id===id);
 const urun=id=>db.urunler.find(u=>u.id===id);
 function stokTop(u){return (u.renkler&&u.renkler.length&&typeof u.renkler[0]==='object')?u.renkler.reduce((a,r)=>a+(+r.stok||0),0):(u.stok||0)}
-function stokPill(u){const s=stokTop(u);if(s<=0)return '<span class="pill bad">Tükendi</span>';if(s<=u.kritik)return '<span class="pill low">Azaldı</span>';return '<span class="pill ok">Var</span>'}
+/* v277 (kullanıcı kararı): kritik stok, açık yerin değil BÜTÜN mağaza ve depoların toplamına bakar (pasif lokasyon sayılmaz) */
+function sirketStok(u){const R=renkObjs(u);return R.length?+R.reduce((a,r)=>a+_katalogStok(r),0).toFixed(3):_katalogStok(u);}
+function kritikMi(u){return sirketStok(u)<=(+u.kritik||0);}
+function kritikListe(){return db.urunler.filter(u=>!u.pasif&&kritikMi(u));}
+function stokDagilimYaz(u){return lokListe().length>1?lokListe().map(l=>l.ad+' '+(l.id===aktifLok?stokTop(u):lokStokTop(u,l.id))).join(' · '):'';}
+function stokPill(u){if(sirketStok(u)<=0)return '<span class="pill bad">Tükendi</span>';if(kritikMi(u))return '<span class="pill low">Azaldı</span>';if(stokTop(u)<=0)return '<span class="pill">Burada yok</span>';return '<span class="pill ok">Var</span>'}
 function renkHex(c){return typeof c==='object'?c.hex:c}
 function renkObjs(u){return (u&&u.renkler||[]).filter(r=>r&&typeof r==='object')}
 function hasRenkStok(u){return renkObjs(u).length>0}
@@ -2590,7 +2595,7 @@ function render(){
 /* ---------- PANEL (yeni ana ekran) ---------- */
 function rPanel(){
   const y=yetki(), para=paraGoster();
-  const kritik=db.urunler.filter(u=>!u.pasif&&stokTop(u)<=u.kritik);
+  const kritik=kritikListe();
   const _svk=new Set(depoSevkBekleyen()),ayrilan=db.satislar.filter(s=>satisAyrilan(s)&&s.depo!=='bekliyor'&&!_svk.has(s));
 
   // BEKLEYEN İŞLER — role göre filtreli
@@ -2711,7 +2716,7 @@ function rPanel(){
       }).join('')+(hg.length>8?`<div class="mini" style="text-align:center;padding:8px">+${hg.length-8} daha · Satış ekranında 📦 Depo sekmesi</div>`:'')+`</div>`;
     }
   }
-  if(db.rol!=='depocu')html+=`<div class="sec">Kritik Stok</div><div class="card">`+(kritik.length?kritik.map(u=>`<div class="row" onclick="go('stok')"><div class="av o">📦</div><div class="mid"><div class="t">${esc(u.ad)}</div><div class="s">${esc(u.kod)}</div></div><div class="end"><div class="n ${u.stok<=0?'neg':'warnc'}">${u.stok}</div><div class="u">${u.birim}</div></div></div>`).join(''):emp('✅','Kritik stok yok'))+`</div>`;
+  if(db.rol!=='depocu')html+=`<div class="sec">Kritik Stok</div><div class="card">`+(kritik.length?kritik.map(u=>`<div class="row" onclick="go('stok')"><div class="av o">📦</div><div class="mid"><div class="t">${esc(u.ad)}</div><div class="s">${esc([u.kod,stokDagilimYaz(u)].filter(Boolean).join(' · '))}</div></div><div class="end"><div class="n ${sirketStok(u)<=0?'neg':'warnc'}">${sirketStok(u)}</div><div class="u">${u.birim}</div></div></div>`).join(''):emp('✅','Kritik stok yok'))+`</div>`;
   $('app').innerHTML=html;
 }
 function bekAct(i){if(window._bek&&window._bek[i])window._bek[i].act()}
@@ -2777,7 +2782,7 @@ function rStokList(){
   const q=($('ara-stok')?.value||'').toLowerCase();
   const list=urunListe().filter(u=>!!u.pasif===stokPasif&&(stokKat==='Tümü'||u.kat===stokKat)&&((u.ad||"").toLowerCase().includes(q)||(u.kod||"").toLowerCase().includes(q)||(u.marka||'').toLowerCase().includes(q)));
   const wip={}; db.isemirleri.filter(i=>i.durum==='devam').forEach(i=>{wip[i.urunId]=(wip[i.urunId]||0)+i.hedef});
-  $('stok-list').innerHTML=list.length?list.map(u=>{const kap=urunKapak(u);return `<div class="row" data-uid="${u.id}" onclick="urunDetay(${u.id})"><div class="av gray" style="overflow:hidden;padding:0">${kap?`<img src="${guvenliSrc(kap)}" style="width:100%;height:100%;object-fit:cover">`:'👕'}</div><div class="mid"><div class="t">${esc(u.ad)}${u.pasif?'<span class="tag" style="background:var(--bad-s);color:var(--bad)">Pasif</span>':u.marka?`<span class="tag">${esc(u.marka)}</span>`:''}</div><div class="s">${esc(u.kod)}${paraGoster()?' · '+money(u.satis,u.pb||'TL')+'/'+u.birim:''}${u.kaynak==='alim'?' · hazır alım':''}</div>${dots(u.renkler)}${wip[u.id]?`<div style="font-size:10px;color:var(--ind2);font-weight:700;margin-top:3px">🏭 +${wip[u.id]} üretimde</div>`:''}</div><div class="end"><div class="n" style="${u.stok<=0?'color:var(--bad)':u.stok<=u.kritik?'color:var(--warn)':''}">${u.stok}</div><div class="u">${u.birim}${u.birim==='seri'?' ×'+u.seri:''}</div>${stokPill(u)}${lokListe().length>1?`<div style="font-size:9.5px;color:var(--sub);font-weight:700;margin-top:2px" title="tüm mağazalar toplamı">Σ ${urunTumStok(u)} toplam</div>`:''}</div></div>`}).join(''):emp('📦','Ürün yok');
+  $('stok-list').innerHTML=list.length?list.map(u=>{const kap=urunKapak(u);return `<div class="row" data-uid="${u.id}" onclick="urunDetay(${u.id})"><div class="av gray" style="overflow:hidden;padding:0">${kap?`<img src="${guvenliSrc(kap)}" style="width:100%;height:100%;object-fit:cover">`:'👕'}</div><div class="mid"><div class="t">${esc(u.ad)}${u.pasif?'<span class="tag" style="background:var(--bad-s);color:var(--bad)">Pasif</span>':u.marka?`<span class="tag">${esc(u.marka)}</span>`:''}</div><div class="s">${esc(u.kod)}${paraGoster()?' · '+money(u.satis,u.pb||'TL')+'/'+u.birim:''}${u.kaynak==='alim'?' · hazır alım':''}</div>${dots(u.renkler)}${wip[u.id]?`<div style="font-size:10px;color:var(--ind2);font-weight:700;margin-top:3px">🏭 +${wip[u.id]} üretimde</div>`:''}</div><div class="end"><div class="n" style="${u.stok<=0?'color:var(--bad)':kritikMi(u)?'color:var(--warn)':''}">${u.stok}</div><div class="u">${u.birim}${u.birim==='seri'?' ×'+u.seri:''}</div>${stokPill(u)}${lokListe().length>1?`<div style="font-size:9.5px;color:var(--sub);font-weight:700;margin-top:2px" title="tüm mağazalar toplamı">Σ ${urunTumStok(u)} toplam</div>`:''}</div></div>`}).join(''):emp('📦','Ürün yok');
   attachSwipe();
 }
 function emp(i,t){return `<div class="empty"><div class="i">${i}</div><p>${t}</p></div>`}
@@ -3315,7 +3320,7 @@ function urunDetay(id){
   const oz=urunSatisOzet(id);
   open_(u.ad,`
     ${kapak?`<img src="${guvenliSrc(kapak)}" style="width:100%;max-height:230px;object-fit:cover;border-radius:12px;margin-bottom:10px">`:''}
-    <div class="total">${paraGoster()?`<div><div class="l">Satış${u.promosyon?' · promo '+money(u.promosyon,pb):''}</div><div class="v">${money(u.satis,pb)}<span style="font-size:12px;color:var(--sub)">/${u.birim}</span></div></div>`:''}<div style="text-align:right"><div class="l">Toplam Stok</div><div class="v ${u.stok<=0?'neg':u.stok<=u.kritik?'':'pos'}">${u.stok} ${u.birim}</div></div></div>
+    <div class="total">${paraGoster()?`<div><div class="l">Satış${u.promosyon?' · promo '+money(u.promosyon,pb):''}</div><div class="v">${money(u.satis,pb)}<span style="font-size:12px;color:var(--sub)">/${u.birim}</span></div></div>`:''}<div style="text-align:right"><div class="l">Toplam Stok</div><div class="v ${u.stok<=0?'neg':kritikMi(u)?'':'pos'}">${u.stok} ${u.birim}</div></div></div>
     ${karGoster()?`<div class="kv" style="margin-top:8px"><span class="k">Alış / Kâr</span><span class="v">${money(u.alis,pb)} · <span class="pos">${money(kar,pb)} (%${karY})</span></span></div>`:''}
     ${oz.seri>0?`<div class="infobox" style="margin-top:10px;background:var(--good-s);color:var(--good)">📈 Bu üründen <b>${oz.seri} ${u.birim}</b> satıldı${oz.best?` · en çok <b>${esc(oz.best[0])}</b> (${oz.best[1]})`:''}${karGoster()?` · ciro <b>${TL(oz.ciro)}</b>`:''}${oz.sonTarih?` · son ${dstr(oz.sonTarih)}`:''}</div>`:'<div class="mini" style="margin-top:10px">📈 Bu üründen henüz satış yok</div>'}
     <div class="dbox" style="margin-top:12px">${infoRows.map(([k,v])=>`<div class="dline"><span>${k}</span><b>${esc(''+v)}</b></div>`).join('')}</div>
@@ -3546,7 +3551,7 @@ function formUrun(id,base){
       <div class="g2"><div><label>Satış Fiyatı</label><input id="u-satis" type="number" value="${u.satis||0}" oninput="karInfo()"></div><div><label>Promosyon Fiyatı</label><input id="u-promo" type="number" value="${u.promosyon||''}" placeholder="opsiyonel"></div></div>
       <label class="ckrow" style="margin-top:10px"><input type="checkbox" id="u-fgizli" ${u.fiyatGizli?'checked':''}><span>🔒 Portalda fiyatı gizle <span style="color:var(--sub);font-weight:600">(müşteri "fiyat için sor" görür, sepete ekler, fiyatı sen onayda belirlersin)</span></span></label>
       <div class="infobox" id="kar-info"></div>
-      <label>Kritik Stok Uyarısı</label><input id="u-kritik" type="number" value="${u.kritik!=null?u.kritik:10}"><div class="mini" style="margin-top:5px">Stok, Renk & Stok sekmesinde renk renk girilir (renksiz ürün olmaz).</div>
+      <label>Kritik Stok Uyarısı</label><input id="u-kritik" type="number" value="${u.kritik!=null?u.kritik:10}"><div class="mini" style="margin-top:5px">Bütün mağaza ve depoların toplamı bu sayıya inince uyarır. Stok, Renk & Stok sekmesinde renk renk girilir (renksiz ürün olmaz).</div>
       <label style="margin-top:14px">Not</label><textarea id="u-not" rows="2" placeholder="İsteğe bağlı">${esc(u.not||'')}</textarea>
     </div>
     <div id="upane-stok" style="display:none">
@@ -4696,10 +4701,10 @@ function modelSecAc(){
 function modelSecKapat(){const sv=document.getElementById('sov');if(sv)sv.classList.remove('show');}
 function cizModelSec(){const g=$('msec-grid');if(!g)return;const q=($('msec-ara')?.value||'').trim().toLowerCase();
   const list=db.urunler.filter(u=>!u.pasif&&(!q||(u.ad||'').toLowerCase().includes(q)||(u.kod||'').toLowerCase().includes(q)));
-  g.innerHTML=list.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px">`+list.map(u=>{const foto=urunKapak(u);const az=(+u.stok||0)<=(+u.kritik||0);
+  g.innerHTML=list.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px">`+list.map(u=>{const foto=urunKapak(u);const az=kritikMi(u);
     return `<div onclick="modelSecId(${u.id})" style="cursor:pointer;border:1px solid var(--ln);border-radius:12px;overflow:hidden;background:var(--card)">
       <div style="width:100%;aspect-ratio:1;background:var(--ln2);display:flex;align-items:center;justify-content:center;overflow:hidden">${foto?`<img src="${guvenliSrc(foto)}" style="width:100%;height:100%;object-fit:cover">`:`<span style="font-size:28px">👕</span>`}</div>
-      <div style="padding:5px 6px"><div style="font-size:11px;font-weight:700;line-height:1.2;max-height:2.4em;overflow:hidden">${esc(u.ad)}</div><div class="mini" style="margin-top:2px;color:${az?'var(--bad)':'var(--sub)'}">${(+u.stok||0)} ${esc(u.birim||'')}${digerDepoYaz(u)||(az?' · az':'')}</div></div>
+      <div style="padding:5px 6px"><div style="font-size:11px;font-weight:700;line-height:1.2;max-height:2.4em;overflow:hidden">${esc(u.ad)}</div><div class="mini" style="margin-top:2px;color:${az||(+u.stok||0)<=0?'var(--bad)':'var(--sub)'}">${(+u.stok||0)} ${esc(u.birim||'')}${digerDepoYaz(u)||(az?' · az':'')}</div></div>
     </div>`}).join('')+`</div>`:'<div class="mini" style="text-align:center;padding:20px">Ürün bulunamadı</div>';
 }
 function modelSecId(id){modelSecKapat();_sUrunAc(id);setTimeout(()=>{const r=$('s-renkler')||$('s-mikbox');if(r&&r.scrollIntoView)r.scrollIntoView({block:'center'});},130);}
@@ -11775,12 +11780,12 @@ function rapGider(R){let h='';
 }
 function rapStok(R){let h='';
   // kritik / tükenen stok
-  const kritik=db.urunler.filter(u=>!u.pasif&&(+u.stok||0)<=(+u.kritik||0)).map(u=>({ad:u.ad,stok:+u.stok||0,kritik:+u.kritik||0,kaynak:u.kaynak})).sort((a,b)=>a.stok-b.stok);
+  const kritik=kritikListe().map(u=>({ad:u.ad,stok:sirketStok(u),kritik:+u.kritik||0,kaynak:u.kaynak})).sort((a,b)=>a.stok-b.stok);
   const tuken=kritik.filter(x=>x.stok<=0).length;
   h+=`<div class="sec">Kritik / Tükenen Stok ${kritik.length?`<span style="color:var(--bad);font-weight:800">${kritik.length} ürün</span>`:''}</div><div class="card" style="padding:${kritik.length?'4px 13px':'14px'}">`;
   if(kritik.length){
     h+=kritik.slice(0,10).map(x=>{const bitti=x.stok<=0;return `<div class="exrow"><div class="exl"><b>${esc(x.ad)}</b><small>${bitti?'stok bitti':x.stok+' adet kaldı'} · kritik ${x.kritik}${x.kaynak==='alim'?' · al':' · üret'}</small></div><span class="pill ${bitti?'bad':'low'}">${bitti?'tükendi':'kritik'}</span></div>`}).join('');
-    h+=`<div class="mini" style="padding:8px 0 4px">${tuken?'🔴 '+tuken+' ürün tükendi · ':''}⚠️ ${kritik.length-tuken} ürün kritik seviyede — acil ${db.urunler.some(u=>(+u.stok||0)<=(+u.kritik||0)&&u.kaynak==='alim')?'al/üret':'üret'}</div>`;
+    h+=`<div class="mini" style="padding:8px 0 4px">${tuken?'🔴 '+tuken+' ürün tükendi · ':''}⚠️ ${kritik.length-tuken} ürün kritik seviyede — acil ${kritik.some(x=>x.kaynak==='alim')?'al/üret':'üret'}</div>`;
   }else h+=`<div class="mini">Tüm stoklar yeterli 👍</div>`;
   h+=`</div>`;
   if(R.kar){
