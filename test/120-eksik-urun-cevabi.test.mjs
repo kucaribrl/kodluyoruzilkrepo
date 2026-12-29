@@ -54,7 +54,7 @@ T('B2 cevap satışa yazılır, son cevap geçerlidir, belge "islendi" olur; sto
 T('B3 cevap gelince tutar / stok / bakiye DEĞİŞMEZ', JSON.stringify(B.bas) === JSON.stringify(B.degismedi) && B.bas.tutar === 540 && B.bas.bak === 540, [B.bas, B.degismedi]);
 T('B4 yöneticiye bir kez bildirilir; ana ekranda ve eksik ekranında görünür; bildirim o ekranı açar', B.bil.length === 2 && B.tek === 2 && /Mevcudu gönderin/.test(B.bil[1][0]) && B.bil[1][2].tag === 'yeni-siparis-e2' && /Onayla/.test(B.panel) && /Mevcudu gönderin/.test(B.ana) && /Mevcudu gönderin/.test(B.sayfa), B);
 T('B5 mağaza elemanı onaylayamaz; yöneticiye ne düşeceği sorulur', !B.magaza && /Kemer −4/.test(B.soru) && /Polo · Beyaz −1/.test(B.soru), B.soru);
-T('B6 onayda bütün eksikler birlikte düşer: tutar, bakiye ve stok doğru', B.son.tutar === 400 && B.son.bak === 400 && B.son.kemer === 20 && B.son.beyaz === 9 && B.son.siyah === 7 && B.kal.join() === 'Polo4' && B.temiz && B.gecmis === 1, B.son);
+T('B6 onayda bütün eksikler birlikte düşer: tutar ve bakiye doğru, olmayan mal stoğa dönmez (v283)', B.son.tutar === 400 && B.son.bak === 400 && B.son.kemer === 16 && B.son.beyaz === 8 && B.son.siyah === 7 && B.kal.join() === 'Polo4' && B.temiz && B.gecmis === 1, B.son);
 T('B7 eksiklerden biri elle çıkarılınca öbürü kaybolmaz; eski cevap geçerliliğini yitirir', JSON.stringify(B.kayma) === '["PoloBeyaz1"]' && !B.eskiCevap, B.kayma);
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);
