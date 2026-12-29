@@ -1324,7 +1324,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-268'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-269'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1835,7 +1835,7 @@ function _yeniIsBildir(m,alt,ek){toast(m,3200);try{if(navigator.vibrate)navigato
   try{if(!('Notification'in window)||Notification.permission!=='granted')return;const o={body:alt||'',icon:'icon-192.png',...(ek||{})},duz=()=>{try{new Notification(m,o)}catch(e){}};
     /* Android'de bildirim yalnız servis çalışanı üzerinden gösterilebilir */
     if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(k=>k&&k.active?k.showNotification(m,o):duz()).catch(duz);else duz();}catch(e){}}
-/* ===== 🔔 v268 YÖNETİCİ BİLDİRİMİ: müşteri kayıt olunca (yalnız yönetici) ve sipariş verince (yönetici + ortak) =====
+/* ===== 🔔 v269 YÖNETİCİ BİLDİRİMİ: müşteri kayıt olunca (yalnız yönetici) ve sipariş verince (yönetici + ortak) =====
    Uygulama açıkken buradaki dinleyiciler, kapalıyken sunucu (functions yeniSiparisBildir / yeniKayitBildir) haber verir. Cihaz anahtarı müşteri bildirimindeki gibi kişinin
    KENDİ musteri_cihaz/{uid} belgesindedir. İkisi aynı etiketi (tag) taşır → telefonda tek bildirim görünür; uygulama ekrandaysa yalnız ekran yazısı çıkar. */
 function _yonBildir(m,alt,tur,id){if(musBildirimAcik()&&document.hasFocus()){toast(m,3200);try{if(navigator.vibrate)navigator.vibrate([90,40,90])}catch(e){}return;}
@@ -5859,7 +5859,7 @@ function faturaYazdir(id,irsaliye){const s=db.satislar.find(x=>x.id===id);if(!s)
   setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('printing');st.remove()},1200)},200);
 }
 function fisTermalOnizle(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
-  open_('Fiş',`<div class="mini">Gerçek yazı — net ve keskin. Yazdır ile PDF olarak da kaydedebilirsin.</div>
+  open_('Fiş',`<div class="mini">Termal yazıcıdan çıkan ve WhatsApp'tan giden fişin aynısı. Yazdır ile PDF olarak da kaydedebilirsin.</div>
     <div style="display:flex;justify-content:center;margin:12px 0;background:repeating-conic-gradient(#e9ebf2 0% 25%,#fff 0% 50%) 50%/16px 16px;border-radius:10px;padding:14px"><div style="width:380px;max-width:100%;box-shadow:0 3px 16px rgba(0,0,0,.25);background:#fff;border-radius:4px;overflow:hidden">${fisHTML(s)}</div></div>
     <button class="btn" onclick="fisTermal(${id})">🖨️ Yazdır / PDF olarak kaydet</button>
     <button class="btn ghost sm" style="margin-top:8px" onclick="fisWhatsapp(${id})">📱 WhatsApp'tan gönder</button>
@@ -5870,87 +5870,18 @@ function fisTermalOnizle(id){const s=db.satislar.find(x=>x.id===id);if(!s)return
 let _fisTemizT=null;
 function fisPrintTemizle(){if(_fisTemizT){clearTimeout(_fisTemizT);_fisTemizT=null;}document.body.classList.remove('printing','thermal');const s=document.getElementById('thermStyle');if(s)s.remove();const pa=document.getElementById('printarea');if(pa)pa.innerHTML='';}
 // iPhone/Android/bilgisayar — en uyumlu yol: fişi ANA pencerede bas, sadece fiş görünür.
-// (iframe iOS'ta bazen ana sayfayı basıyordu.) Görsel = fisResimData → format doğru, koyu.
+// (iframe iOS'ta bazen ana sayfayı basıyordu.)
 function fisTermal(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
-  // GERÇEK YAZI (HTML) yazdır → vektörel, PDF gibi net
   const pa=document.getElementById('printarea');pa.innerHTML=fisHTML(s);
   let st=document.getElementById('thermStyle');if(st)st.remove();
   st=document.createElement('style');st.id='thermStyle';
   st.textContent='@media print{@page{size:80mm auto;margin:2mm}body.printing>*{display:none!important}body.printing #printarea{display:block!important;padding:0;margin:0}body.printing #printarea .fisdoc{width:100%!important;font-size:2.7mm!important;box-shadow:none!important;padding:0!important;border:none!important}}';
   document.head.appendChild(st);
   document.body.classList.add('printing');
-  setTimeout(()=>{try{window.print()}catch(e){}_fisTemizT=setTimeout(fisPrintTemizle,4000);},120);
+  const bas=()=>{try{window.print()}catch(e){}_fisTemizT=setTimeout(fisPrintTemizle,4000);},r=pa.querySelector('img');setTimeout(()=>r.decode().then(bas,bas),120);
 }
-// QR'ı küçük data-url olarak üret (HTML fişe gömmek için)
-function fisQR(text,px){if(!window.qrcode)return '';try{const qr=window.qrcode(0,'M');qr.addData(text);qr.make();const n=qr.getModuleCount();const qs=Math.max(2,Math.floor((px||240)/n));const sz=n*qs;const c=document.createElement('canvas');c.width=c.height=sz;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,sz,sz);g.fillStyle='#000';for(let r=0;r<n;r++)for(let cc=0;cc<n;cc++)if(qr.isDark(r,cc))g.fillRect(cc*qs,r*qs,qs,qs);return c.toDataURL('image/png');}catch(e){return '';}}
-function _fisTot(l,v,big){return `<div style="border-top:1px dashed #000;display:flex;justify-content:space-between;align-items:baseline;padding:${big?'.5em 0 .1em':'.38em 0 .1em'}"><span style="font-weight:${big?800:700};font-size:${big?'1.5em':'1em'}">${l}</span><b style="font-size:${big?'1.62em':'1.06em'}">${v}</b></div>`;}
-// Fişi GERÇEK HTML olarak üret (ekran + yazdırma = vektörel net)
-function fisHTML(s){
-  const SYM={TL:'₺',USD:'$',EUR:'€'};const pb=s.pb||'TL';
-  const num=v=>{let t=(+v||0).toFixed(2);if(t.endsWith('0'))t=t.slice(0,-1);return t;};
-  const fmt=(v,cur)=>num(v)+(SYM[cur||pb]||'₺');
-  const m=cari(s.mid);
-  const d=new Date(s.tarih);const tarih=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  let toplamAdet=0;s.kalemler.forEach(k=>toplamAdet+=(+k.mik||0));
-  const _dv=satisDiv(s)||1;const araToplam=(s.araToplam!=null?(+s.araToplam||0)/_dv:(+s.tutar||0));const iskT=araToplam*(s.iskonto||0)/100;
-  const kdvHaric=(araToplam-iskT)*(1+(+s.vadeFarki||0)/100);const kdvTutar=+s.kdvTutar||0;
-  const satici=s.satici||db.satici||'';
-  const curSym=(m&&m.paraTercih&&SYM[m.paraTercih])?(' '+SYM[m.paraTercih]):(pb!=='TL'?' '+SYM[pb]:'');
-  const adres=(db.firmaAdres||'').split(/\n|\s\/\s|\//).map(x=>x.trim()).filter(Boolean);
-  const DB='1px dashed #000';
-  const rows=s.kalemler.map(k=>{const u=urun(k.uid);const kod=(u&&u.kod)||k.urun||'—';
-    let r=`<tr style="font-weight:800"><td style="padding-top:.25em">${esc(kod)}</td><td></td><td style="text-align:right">${+k.mik||0}</td><td style="text-align:right;white-space:nowrap">${fmt(k.fiyat/_dv)}</td><td style="text-align:right;white-space:nowrap">${fmt((+k.mik||0)*(+k.fiyat||0)/_dv)}</td></tr>`;
-    (k.renkler||[]).forEach(rr=>{r+=`<tr style="font-weight:600;font-size:.78em"><td></td><td style="padding-left:.6em">${esc(rr.ad||'—')}</td><td style="text-align:right">${+rr.mik||0}</td><td></td><td></td></tr>`;});
-    return r;}).join('');
-  const odeme=(s.odemeler&&s.odemeler.length)?s.odemeler:(s.odenen>0?[{tur:'Nakit',tutar:s.odenen,pb}]:[]);
-  const qtext=fisPortalLink(s); // müşteriye özel pazar-yeri linki — aldıkları sepette hazır
-  const qr=fisQR(qtext,300);
-  const logo=db.firmaLogo?`<img src="${guvenliSrc(db.firmaLogo)}" style="max-width:72%;max-height:4.6em;object-fit:contain">`:`<div style="font-size:2em;font-weight:800;letter-spacing:.5px">${esc((db.firma||'IQ BASICS').toLocaleUpperCase('tr-TR'))}</div>`;
-  return `<div class="fisdoc" style="font-size:15px;line-height:1.34;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#000;background:#fff;padding:1em 1.1em;box-sizing:border-box">
-    <div style="text-align:center;margin-bottom:.3em">${logo}</div>
-    <div style="border-top:${DB};margin:.4em 0"></div>
-    <div style="text-align:center;font-size:1.5em;font-weight:800">Satış Fişi</div>
-    <div style="border-top:${DB};margin:.4em 0"></div>
-    ${adres.map(a=>`<div style="text-align:center;font-weight:700;font-size:.9em">${esc(a)}</div>`).join('')}
-    <div style="margin-top:.55em;font-weight:700;font-size:.98em">
-      ${db.firmaTel||db.firmaWp?`<div>📞 ${esc(db.firmaTel||db.firmaWp)}</div>`:''}
-      ${db.firmaTelegram?`<div>✈️ ${esc(db.firmaTelegram)}</div>`:''}
-      ${db.firmaSite?`<div>🌐 ${esc(db.firmaSite)}</div>`:''}
-    </div>
-    <div style="font-weight:700;font-size:.82em;margin-top:.55em">Müşteri:</div>
-    <div style="border:${DB};padding:.5em .6em;margin-top:.15em">
-      <div style="font-size:1.32em;font-weight:800">${esc((s.mus||'—')+curSym)}</div>
-      ${m&&m.adres?`<div style="font-weight:700;font-size:.9em">${esc(m.adres)}</div>`:''}
-      ${m&&(m.ulke||m.sehir)?`<div style="font-weight:700;font-size:.9em">${esc((m.ulke||m.sehir||'').toLocaleUpperCase('tr-TR'))}</div>`:''}
-      ${m&&m.tel?`<div style="font-weight:700;font-size:.9em">${esc(m.tel)}</div>`:''}
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:.6em">
-      <div style="font-size:.85em"><div>Tarihi: ${tarih}</div>${satici?`<div>Satıcı: ${esc(satici)}</div>`:''}</div>
-      <div style="font-size:1.55em;font-weight:800;white-space:nowrap">No. ${s.id}</div>
-    </div>
-    <table style="width:100%;border-collapse:collapse;margin-top:.5em;font-size:1.02em">
-      <thead><tr style="font-weight:800;border-bottom:2px solid #000"><td>Kod</td><td>Renk</td><td style="text-align:right">Adet</td><td style="text-align:right">Fiyat</td><td style="text-align:right">Toplam</td></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-    <div style="display:inline-block;border:${DB};padding:.25em .8em;margin-top:.6em;font-weight:800;font-size:1.02em">Toplam Adet: ${toplamAdet}</div>
-    <div style="margin-top:.4em">
-      ${s.iskonto?_fisTot('İndirim %'+s.iskonto,'−'+fmt(iskT)):''}
-      ${s.vadeFarki?_fisTot('Vade farkı %'+s.vadeFarki,'+'+fmt((araToplam-iskT)*s.vadeFarki/100)):''}
-      ${_fisTot('Toplam KDV hariç',fmt(kdvHaric))}
-      ${s.kdv?_fisTot('KDV %'+s.kdv,fmt(kdvTutar)):''}
-      ${s.tasima?_fisTot('Taşıma / Kargo','+'+fmt(s.tasima)):''}
-      ${(s.ekstralar||[]).map(x=>_fisTot(esc(x.ad),'+'+fmt(x.tutar))).join('')}
-      ${_fisTot('TOPLAM',fmt(s.tutar),true)}
-      <div style="border-top:${DB};margin-top:.3em"></div>
-    </div>
-    <div style="display:flex;margin-top:.7em">
-      <div style="flex:1;border:${DB};padding:.4em .5em"><div style="text-align:center;font-weight:700;margin-bottom:.15em">Ödeme</div>${odeme.length?odeme.map(o=>`<div style="display:flex;justify-content:space-between;font-size:.88em"><span>${esc(o.tur||'Nakit')} ${SYM[o.pb||pb]||'₺'}</span><b>${num(o.tutar)}</b></div>`).join(''):'<div style="font-size:.85em;text-align:center;color:#555">—</div>'}</div>
-      <div style="flex:1;border:${DB};border-left:none;padding:.4em .5em;text-align:center"><div style="font-weight:700;margin-bottom:.15em">Kargo</div>${s.sevkiyat?`<div style="font-weight:700;font-size:.88em">${esc(s.sevkiyat)}</div>`:''}${s.tasima?`<div style="font-size:.88em">${num(s.tasima)}</div>`:''}${(!s.sevkiyat&&!s.tasima)?'<div style="font-size:.85em;color:#555">—</div>':''}</div>
-    </div>
-    <div style="border:${DB};padding:.4em .5em;margin-top:.5em;font-weight:700;font-size:.88em">Not:${s.not?' '+esc(s.not):''}</div>
-    ${qr?`<div style="text-align:center;margin-top:.8em"><img src="${qr}" style="width:9.5em;height:9.5em;image-rendering:pixelated"></div>`:''}
-  </div>`;
-}
+/* v268: ekrandaki fiş, tarayıcıdan yazdırılan ve WhatsApp'a giden AYNI resimdir (fisTermalCiz) — ayrı fiş tasarımı yok */
+function fisHTML(s){return `<img class="fisdoc" alt="Satış fişi" src="${fisTermalCiz(s).c.toDataURL('image/png')}" style="width:100%;display:block">`;}
 window.addEventListener('afterprint',()=>{if(document.body.classList.contains('printing'))fisPrintTemizle();});
 /* ===== OTOMATİK YAZDIRMA — fişi resme çevir, buluttaki kuyruğa gönder =====
    Bilgisayardaki "yazıcı ajanı" bu kuyruğu dinler ve termal yazıcıya basar. */
@@ -10042,6 +9973,7 @@ function sipIlerlet(sid){const s=db.satislar.find(x=>x.id===sid);if(!s)return;co
 function sipBildir(sid,oto,asamaKey){const s=db.satislar.find(x=>x.id===sid);if(!s)return;const m=cari(s.mid);const a=(asamaKey&&SIP_ASAMA.find(x=>x.k===asamaKey))||SIP_ASAMA[sipAsamaIx(s)];
   const durum={onaylandi:'onaylandı, hazırlığa alınıyor.',hazirlaniyor:'hazırlandı, kargoya hazırlanıyor.',kargoda:'kargoya verildi, yolda.',teslim:'teslim edildi.'}[a.k]||a.t;
   const tel=((m&&m.tel)||s.tel||'');
+  if(a.k==='onaylandi'&&satisGorur(s))return fisWhatsapp(sid); /* v268 (kullanıcı kararı): satıştan sonra müşteriye termal fişin aynısı gider */
   waAc(tel,{bas:'SİPARİŞ',alt:'No '+s.id,dosya:'siparis-'+s.id,son:_TESEKKUR,kutu:[['Müşteri',(m&&m.ad)||s.mus||'—'],['Tarih',new Date().toLocaleDateString('tr-TR')]],govde:[{yazi:'Siparişiniz *'+durum+'*'},
     {tablo:{bas:['Ürün','Miktar'],sat:(s.kalemler||[]).map(k=>({h:[k.urun,k.mik+' '+(k.birim||'')]}))}},satisGorur(s)?{toplam:[['TOPLAM',money(s.tutar,s.pb),'g']]}:null]},{ad:(m&&m.ad)||s.mus||''});}
 // ---- Aşama takibi TÜM siparişlerde (portal + elle) ----

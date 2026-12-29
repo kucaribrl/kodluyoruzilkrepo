@@ -220,7 +220,7 @@ export const siparisBildir = onDocumentCreated({ document: 'isletme/{iid}/isleml
   for (const sid of satislar) { try { await satisBildir(kok, sid); } catch (e) { console.warn('siparisBildir', sid, e && e.message); } }
 });
 
-// ---- v268 YÖNETİCİ TELEFON BİLDİRİMİ: müşteri sipariş verince (yönetici + ortak) / kayıt olunca (yönetici). Uygulama kapalıyken de gider.
+// ---- v269 YÖNETİCİ TELEFON BİLDİRİMİ: müşteri sipariş verince (yönetici + ortak) / kayıt olunca (yönetici). Uygulama kapalıyken de gider.
 //  Cihaz anahtarı kişinin kendi musteri_cihaz/{uid} belgesindedir. Hiçbir kayda yazmaz. İşlev iki kez tetiklense de etiket aynı → telefonda tek bildirim.
 async function yonetimeBildir(tur, id, kayit) { const b = yonetimBildirimi(tur, kayit); if (!b) return;
   const q = await vt.collection('kullanicilar').where('rol', 'in', b.roller).get();

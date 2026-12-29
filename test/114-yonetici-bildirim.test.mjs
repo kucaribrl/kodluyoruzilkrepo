@@ -1,4 +1,4 @@
-// v268 — YÖNETİCİYE BİLDİRİM: müşteri kayıt olunca (yönetici) / sipariş verince (yönetici + ortak). Sentetik veri, sahte Firestore (sunucu tarafı: test/emulator/40s).
+// v269 — YÖNETİCİYE BİLDİRİM: müşteri kayıt olunca (yönetici) / sipariş verince (yönetici + ortak). Sentetik veri, sahte Firestore (sunucu tarafı: test/emulator/40s).
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 import { yonetimBildirimi } from '../js/bulut2/portal.mjs';

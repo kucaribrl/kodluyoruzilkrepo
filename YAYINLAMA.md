@@ -74,7 +74,7 @@ cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 https://github.com/kucarib
 ```
 Bitince "Deploy complete!" yazar. Bir adım hata verirse sonrakiler çalışmaz; komut baştan yeniden çalıştırılabilir (her seferinde yeni klasör açar, hiçbir şey silmez).
 
-### Yönetici bildirimi (v268)
+### Yönetici bildirimi (v269)
 Müşteri kayıt olunca (yönetici) ve sipariş verince (yönetici + ortak) bildirim gelir. Açma / kapama: **Portal → 📲 satırı** (bildirim izni verilmişse kendiliğinden açılır).
 Uygulama açıkken sunucu gerekmez; **kapalıyken** gelmesi için `yeniSiparisBildir` + `yeniKayitBildir` işlevleri yukarıdaki komutla yayınlanmış olmalı. Yeni kural gerekmez.
 

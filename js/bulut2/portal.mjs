@@ -54,7 +54,7 @@ export function bildirimKarari(s, gonderilen, simdi) { const t = satisTakip(s); 
   return { baslik: asama ? ASAMA_BASLIK[t.asama] + (eksik ? ' — eksik ürün var' : '') : '⚠️ Siparişinizde eksik ürün var', govde: gun + (eksik ? '\n' + liste : ''),
     gonderilen: { asamalar: asama ? [...giden, t.asama] : giden, eksik: eksik ? hz : (g.eksik || 0) } }; }
 
-// v268 — YÖNETİCİYE bildirim metni: müşteri sipariş verince / kayıt olunca. tur: 'siparis' | 'kayit'. Dönüş: null | { roller, baslik, govde }. Tutar / telefon yazmaz (kilit ekranında görünür).
+// v269 — YÖNETİCİYE bildirim metni: müşteri sipariş verince / kayıt olunca. tur: 'siparis' | 'kayit'. Dönüş: null | { roller, baslik, govde }. Tutar / telefon yazmaz (kilit ekranında görünür).
 // Yöneticinin kendi açtığı hesap (acan) ve program hesabı bildirilmez; kaydı yalnız yönetici onaylar → ortağa gitmez.
 export function yonetimBildirimi(tur, k) { if (!k) return null; const kisa = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
   if (tur === 'kayit') { if (k.onay !== false || !['musteri', 'fason'].includes(k.rol) || k.acan || k.istenenRol === 'ajan') return null;
