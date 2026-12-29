@@ -59,5 +59,16 @@ try {
   await yaz('siparisler/sp1', { ...s2, durum: 'onaylandi' }); await yaz('siparisler/sp2', { ...s2, durum: 'red', redNedeni: 'Stokta yok', redTarih: Date.now() }, Y.t);
   T('S12 yönetici reddedince müşterinin cihazına bildirim gönderilir', await kadar(() => say(/retBildir["' ,]*sp2/g), 60000), cik.slice(-900));
   T('S13 onaylanan sipariş ret bildirimi üretmez', !say(/retBildir["' ,]*sp1/g));
+  // v278 depocu bildirimi: yalnız ilgili deponun depocusu; her iş bir kez
+  const dep = {}; for (const [a, k] of Object.entries({ D: { rol: 'depocu', onay: true }, E: { rol: 'depocu', onay: true } })) {
+    const r = (await istek(P.auth, '/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', 'POST', { email: a.toLowerCase() + '@ornek.test', password: 'sentetik-1', returnSecureToken: true }, null)).b; dep[a] = { uid: r.localId, t: r.idToken }; await yaz('kullanicilar/' + r.localId, k); }
+  T('S14 depocu kendi deposunu cihaz belgesine yazabilir; bozuk değer reddedilir', await yaz('musteri_cihaz/' + dep.D.uid, { ...jet(), lok: 'D-zey' }, dep.D.t) === 200 && await yaz('musteri_cihaz/' + dep.E.uid, { ...jet(), lok: 'D-mer' }, dep.E.t) === 200 && await yaz('musteri_cihaz/' + dep.D.uid, { ...jet(), lok: 5 }, dep.D.t) === 403);
+  await yaz(kok + 'ayar/lokasyonlar', { j: JSON.stringify([{ id: 'L-mer', ad: 'Merter', tip: 'magaza', depoId: 'D-mer' }, { id: 'D-mer', ad: 'Merter Depo', tip: 'depo' }, { id: 'D-zey', ad: 'Zeytinburnu Depo', tip: 'depo' }]) });
+  const kayit = async (L, k) => { await yaz(kok + 'k_' + L + '/' + k.id, { j: JSON.stringify(k) }); await yaz(kok + 'islemler/t' + (++no), { kul: 'x', kayitlar: [L + '/' + k.id], anahtarlar: [] }); }, bk = a => kadar(async () => { const v = await oku(kok + 'bildirim/' + a); return v.hedef && v; });
+  const tr = { id: 'T1', fromLok: 'D-zey', toLok: 'D-mer', tarih: Date.now(), durum: 'teslim', satisId: 7100, sevk: { d: 'istendi' }, kalemler: [{ uid: 1, urun: 'Polo', renk: 'Siyah', adet: 2 }] };
+  await kayit('transferler', tr); await kayit('satislar', { id: 7100, tip: 'satis', mid: 9001, mus: 'A', lokId: 'D-mer', magLok: 'L-mer', tarih: Date.now(), depo: 'bekliyor', kalemler: [{}, {}] });
+  const d1 = await bk('sevk-T1-istendi'), d2 = await bk('depo-7100');
+  T('S15 istenen mal yalnız Zeytinburnu depocusuna, toplama emri yalnız Merter depocusuna gider', d1 && d1.hedef.join() === dep.D.uid && /Merter Depo için mal yollanacak/.test(d1.baslik) && /Siyah ×2/.test(d1.govde) && d2 && d2.hedef.join() === dep.E.uid, { d1, d2 });
+  await kayit('transferler', { ...tr, sevk: { d: 'yolda', yoldaT: Date.now() } }); const d3 = await bk('sevk-T1-yolda'); T('S16 yola çıkınca alan depoya haber gider; gönderim denenir', d3 && d3.hedef.join() === dep.E.uid && await kadar(() => say(/depoBildir["' ,]*sevk:T1/g), 60000), d3);
 } catch (e) { fail++; console.log('FAIL beklenmeyen — ' + (e && e.stack)); }
 await kapat(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);

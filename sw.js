@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v277';
+const CACHE = 'iqbasics-v278';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -93,13 +93,14 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
+/* v278: d.ac = depocuya giden iş bildirimi (functions depoBildir), dokununca açılacak yer. */
 /* v269: d.yonetim ('siparis' | 'kayit') = yöneticiye giden bildirim (functions yeniSiparisBildir / yeniKayitBildir). */
 /* v247 — MÜŞTERİ BİLDİRİMİ: sunucunun (functions siparisBildir) gönderdiği sipariş bildirimi. Uygulama kapalıyken de gösterilir. */
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = (e.data && e.data.json().data) || {}; } catch (x) { /* bozuk içerik: genel metin gösterilir */ }
   e.waitUntil(self.registration.showNotification(d.baslik || 'Siparişinizde yenilik var', {
-    body: d.govde || '', tag: d.etiket || 'siparis', renotify: true, icon: './icon-192.png', badge: './favicon-32.png', data: d.yonetim ? { ac: d.yonetim === 'kayit' ? 'kayit' : 'portal' + (/^yeni-siparis-(.+)$/.test(d.etiket) ? ':' + d.etiket.slice(13) : '') } : { musteri: 1 }
+    body: d.govde || '', tag: d.etiket || 'siparis', renotify: true, icon: './icon-192.png', badge: './favicon-32.png', data: d.ac ? { ac: String(d.ac) } : d.yonetim ? { ac: d.yonetim === 'kayit' ? 'kayit' : 'portal' + (/^yeni-siparis-(.+)$/.test(d.etiket) ? ':' + d.etiket.slice(13) : '') } : { musteri: 1 }
   }));
 });
 /* Bildirime dokununca açık uygulama öne gelir, yoksa açılır. Müşteri bildirimi (data.musteri) müşterinin "Hesabım" ekranını açar;

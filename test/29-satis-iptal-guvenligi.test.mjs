@@ -270,7 +270,7 @@ const TABAN = {
   transferStokUygula: '06fd6711ac3da230',
   _isEmriStoklaCommit: '2364325f3e178922', /* v216: iş emri → ürün stok birimi çevrimi (test 78) */
   lokStokRenk: 'fd2ae5ad65c2edc8',
-  portalOnay: 'dc97b71706380cc7' /* v230: onaylanan portal siparişi depoya toplama emri olur (depo: bekliyor) */,
+  portalOnay: 'c218acbc32399945' /* v230: onaylanan portal siparişi depoya toplama emri olur (depo: bekliyor) · v278: yetmeyen mal öbür depodan istenir (test 122) */,
 };
 const fark = (liste) => liste.filter(f => !TABAN[f] || iz(f) !== TABAN[f] || govde(f).length < 40);
 const f34 = fark(['applySatis', 'defoUygula']); /* Ders 47 (kullanıcı onayı): sepEkle + kaydetSatis yeni satış rid'i için değişebilir; davranışları test 31'de doğrulanır */

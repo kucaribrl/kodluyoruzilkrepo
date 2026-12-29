@@ -71,13 +71,17 @@ Müşteri portalda **Hesabım → 🔔 Bildirimleri aç** der; sipariş hazırla
 iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı.
 Sunucu tarafı (kural + `siparisBildir` işlevi) 22.12.2026'da yayınlandı. Yalnız `firestore.v2.rules`, `functions/` ya da `js/bulut2/portal.mjs` içindeki bildirim metni / kararı değişirse yeniden yüklenir (Google Cloud Shell: https://shell.cloud.google.com, `iq-basics` projesinin sahibi olan Google hesabıyla):
 ```bash
-cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir,functions:yeniSiparisBildir,functions:yeniKayitBildir,functions:retBildir
+cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir,functions:yeniSiparisBildir,functions:yeniKayitBildir,functions:retBildir,functions:depoBildir
 ```
 Bitince "Deploy complete!" yazar. Bir adım hata verirse sonrakiler çalışmaz; komut baştan yeniden çalıştırılabilir (her seferinde yeni klasör açar, hiçbir şey silmez).
 
 ### Yönetici bildirimi (v269)
 Müşteri kayıt olunca (yönetici) ve sipariş verince (yönetici + ortak) bildirim gelir. Açma / kapama: **Portal → 📲 satırı** (bildirim izni verilmişse kendiliğinden açılır).
 Uygulama açıkken sunucu gerekmez; **kapalıyken** gelmesi için `yeniSiparisBildir` + `yeniKayitBildir` işlevleri yukarıdaki komutla yayınlanmış olmalı. Yeni kural gerekmez.
+
+### Depocu bildirimi (v278)
+Yeni toplama emri ve öbür depodan istenen mal ilgili deponun depocusuna gider. Depocu ana ekranında **📲 🔔 Aç** der ve üstten kendi deposunu seçer.
+Uygulama kapalıyken gelmesi için `depoBildir` işlevi ve `firestore.v2.rules` yukarıdaki komutla yayınlanmış olmalı (kural yayınlanmazsa bütün depo işleri her depocuya gider).
 
 ### Uygulamayı telefona kurma
 - Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.
