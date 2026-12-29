@@ -1132,7 +1132,7 @@ function save(){if(!_kurtarmaYazabilir())return _kurtarmaKayitEngeli(); /* R2.2b
   try{const _j=JSON.stringify(db);localStorage.setItem(KEY,_j);_kurtarma.sonKayit=_j;_b2Yakala();return true;}catch(e){console.error('save failed',e);_b2Yakala();
     if(!window._saveHataG){window._saveHataG=1;setTimeout(()=>{try{askConfirm('🚨 TARAYICI DEPOLAMASI DOLU!\nİşlemler İKİNCİL kopyaya (IndexedDB) kaydedilmeye devam ediyor — veri kaybı yok, ama alan açmalısın.\n\nSayfayı yenilersen son işlemler KAYBOLUR. Hemen:\n1) Ayarlar → Yedek Al (dosya olarak indir)\n2) Büyük fotoğrafları küçült/sil ya da eski verileri temizle\n\nSorun sürerse yedeği aldıktan sonra tarayıcı site verisini artırın.',()=>{},'Anladım')}catch(x){return false;}},200);}try{toast('⚠️ Depolama dolu — yerel kayıt yapılamadı! (IndexedDB kopyası ve bulut senkronu sürüyor) Ayarlar > Fotoğraf Depolama\'dan fotoğrafları Firebase deposuna taşı.');}catch(_){}
     // kota dolsa da Bulut 2 / IndexedDB'ye yazmaya devam edilir (_b2Yakala yukarıda) — işlemler kaybolmaz
-    try{if(db.otoYayin)otoYayinTetik()}catch(_){}return false;}if(db.otoYayin){try{otoYayinTetik()}catch(e){}}}
+    try{otoYayinTetik()}catch(_){}return false;}try{otoYayinTetik()}catch(e){}}
 // 🧮 Defter tutarlılık kontrolü — bakiyeler ile kayıt defteri karşılaştırılır (olay-temelli muhasebeye geçiş hazırlığı)
 function defterKontrolAc(){
   {const _y=_defterYetki();if(!_y.izin)return toast('⛔ Yetkiniz yok — '+_y.nedenler.join(', '));} /* Ders 50.3c-3a: yetki fonksiyonun İÇİNDE (yetkisizse hiçbir şey hesaplanmaz/gösterilmez) */
@@ -1324,7 +1324,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-267'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-268'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1395,25 +1395,36 @@ const TEL_IZ_HANE=6;
 async function telIzinMapYap(){const map={};try{for(const c of (db.cariler||[])){if(c&&c.tip==='musteri'&&!c.iptal){const n=telNorm(c.tel);if(n.length>=10){const h=(await sifreOzet('tel|'+n)).slice(0,TEL_IZ_HANE);map[h]=1;}}}}catch(e){}return map;}
 function telIzinVar(izin,h){if(!izin||!h)return false;const k=h.slice(0,TEL_IZ_HANE);return !!izin[k]||Object.keys(izin).some(x=>x.slice(0,TEL_IZ_HANE)===k);} /* eski (16 hane) liste de tanınır */
 // OTOMATİK yayın: ürün/fiyat/stok/kupon değişince arka planda sessizce katalogu güncelle
-let _otoYayinT=null,_otoYayinBusy=false;
+/* v268: baştan AÇIK (yalnız elle kapatılırsa kapalı). Eskiden her cihazda kapalı geliyordu → elle yayınlanmayınca müşteri eski ürün listesini görüyordu.
+   Yalnız yönetici cihazı, bulut bağlantısı kurulduktan sonra yazar; içerik son yayınla aynıysa yazmaz (gün değişince bir kez yazar). Yarım kalan ya da
+   başarısız yayın 2 dakikada bir yeniden denenir (bulutProfilYukle); hata Portal ekranında görünür. */
+let _otoYayinT=null,_otoYayinBusy=false,_yayinHata='';
+function otoYayinAcik(){return db.otoYayin!==false;}
 function otoYayinTetik(){
-  if(!db.otoYayin||bulutMusteriMod)return;
+  if(!otoYayinAcik()||bulutMusteriMod||db.ornek||!_b2||canliRol()!=='admin')return;
   if(_otoYayinT)clearTimeout(_otoYayinT);
-  _otoYayinT=setTimeout(async()=>{_otoYayinT=null;
-    if(!db.otoYayin||_otoYayinBusy||bulutMusteriMod)return;
-    if(!bulutBaslat()||!bulutGirisli())return;
-    _otoYayinBusy=true;
-    try{const _d=_magazaDoc(),_im=_telIzinImza();_d.telIzin=await telIzinMapYap();await _fb.collection('magaza').doc(MAGAZA_ID).set(_d);await _vitrinYaz(_d.telIzin,_im);db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
-    catch(e){console.warn('oto-yayın',e&&e.code);}finally{_otoYayinBusy=false;}
-  },20000); // son değişiklikten 20 sn sonra
+  _otoYayinT=setTimeout(otoYayinYap,20000); // son değişiklikten 20 sn sonra
 }
+async function otoYayinYap(){_otoYayinT=null;
+  if(!otoYayinAcik()||_otoYayinBusy||bulutMusteriMod||db.ornek||!_b2||canliRol()!=='admin')return;
+  if(!bulutBaslat()||!bulutGirisli())return;
+  _otoYayinBusy=true;
+  try{const d=_katalogBelge();if(await _katalogOzet(d)!==localStorage.getItem('iq_katalogOzet'))await _katalogYaz(d);}
+  catch(e){_yayinHatali(e);}finally{_otoYayinBusy=false;}}
+/* Yayınlanacak belge: bulutun kabul etmediği boş (undefined) alanlar atılır; 1 MB sınırına yaklaşırsa henüz depoya taşınmamış (gömülü) fotoğraflar çıkarılır — liste fotoğrafsız da olsa güncel gider. */
+function _katalogBelge(){let d=JSON.parse(JSON.stringify(_magazaDoc()));
+  if(new Blob([JSON.stringify(d)]).size>900000)d.urunler.forEach(u=>(u.renkler||[]).forEach(r=>{if(/^data:/.test(r.foto||''))r.foto='';}));return d;}
+async function _katalogOzet(d){return sifreOzet('kat|'+new Date().toDateString()+'|'+_telIzinImza()+'|'+JSON.stringify({...d,guncelleme:0,telIzin:0}));}
+async function _katalogYaz(d){const im=_telIzinImza(),oz=await _katalogOzet(d);d.telIzin=await telIzinMapYap();
+  await _fb.collection('magaza').doc(MAGAZA_ID).set(d);await _vitrinYaz(d.telIzin,im);_yayinHata='';db.yayinSon=Date.now();
+  try{localStorage.setItem('iq_katalogOzet',oz);localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+function _yayinHatali(e){console.warn('oto-yayın',e);const ilk=!_yayinHata;_yayinHata=String((e&&(e.code||e.message))||e);if(ilk)toast('⚠️ Müşteri ürün listesi yayınlanamadı — müşteriler eski listeyi görebilir. Kendiliğinden yeniden denenecek.');}
 async function bulutYayinla(){if(!bulutBaslat())return toast('☁️ Bulut ayarlı değil (FB_CONFIG boş)');
   if(!bulutGirisli())return bulutGirisIste('yayin');
   try{
-    const doc0=_magazaDoc();const urunler=doc0.urunler;
+    const doc0=_katalogBelge();const urunler=doc0.urunler;
     // Not: müşteri şifreleri GÜVENLİK için buluta yazılmaz. Telefonlar da AÇIK yazılmaz; yalnız HASH izin listesi (kim kayıt olabilir).
-    const _im=_telIzinImza();doc0.telIzin=await telIzinMapYap();
-    await _fb.collection('magaza').doc(MAGAZA_ID).set(doc0);await _vitrinYaz(doc0.telIzin,_im);db.yayinSon=Date.now();try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}
+    await _katalogYaz(doc0);
     // Girişli müşterilere özel veri (bakiye + geçmiş) — yalnız o müşteri okuyabilir (kurallar)
     let mn=0;if(!portalSunucuAcik())try{const users=await bulutTumKullanicilar();const jobs=[];
       users.filter(u=>u.rol==='musteri'&&u.onay&&u.cariId).forEach(u=>{const c=cari(u.cariId);if(!c)return;
@@ -1443,9 +1454,15 @@ async function bulutKatalogYukle(){if(!bulutBaslat())return false;
     db.kademe=d.kademe||[];db.minSiparis=+d.minSiparis||0;db.kampanya=d.kampanya||null;db.kuponlar=d.kuponlar||[];
     db.urunler=(d.urunler||[]).map(u=>({...u,pasif:false,stok:(u.renkler||[]).length?(u.renkler||[]).reduce((a,r)=>a+(+r.stok||0),0):(+u.stok||0)})); /* v198: renksiz ürünün stoğu da */
     db.cariler=[]; // müşteri portalı misafir çalışır (ad+telefon)
-    return true;
+    _katalogZaman=Date.now();return true;
   }catch(e){console.warn('katalog',e);return false}
 }
+/* v268: müşteri sayfayı kapatmadan geri dönünce liste tazelenir (eskiden yalnız sayfa açılırken inerdi; ana ekrandan açılan uygulama günlerce eski listede kalabiliyordu).
+   Yazı yazılırken / sepette ekran yeniden çizilmez; veri yine güncellenir. */
+var _katalogZaman=0;
+async function katalogTazele(){if(!bulutMusteriMod||!bulutKul||!bulutKul.onay||bulutKul.rol==='fason'||!_katalogZaman||Date.now()-_katalogZaman<60000)return;
+  if(!await bulutKatalogYukle())return;const a=document.activeElement;if(portalView==='katalog'&&!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))){const p=$('pov'),y=p?p.scrollTop:0;portalCiz();if(p)p.scrollTop=y;}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')katalogTazele();});
 // 🧼 Portaldan gelen sipariş belgesi ŞEMAYA göre temizlenir (müşteri istemcisi her şeyi yazabilir):
 // tipler zorlanır, uzunluklar kırpılır, mid YOK SAYILIR (cari, kullanıcı hesabından bağlanır), kupon yalnız kod olarak kalır.
 function siparisNormalize(o){o=(o&&typeof o==='object')?o:{};const S=(v,n)=>(v==null?'':(typeof v==='string'?v:String(v))).slice(0,n||400);const N=v=>{const n=+v;return isFinite(n)?n:0};
@@ -1528,7 +1545,7 @@ async function bulutGirisPortal(mail,pw){
 // Girişten sonra role göre bulut verisini yükle (müşteri: bakiye+geçmiş+sipariş; fason: iş emirleri)
 async function bulutRolVerisiYukle(){
   if(!bulutKul||!bulutKul.onay)return;
-  if(bulutMusteriMod)await bulutKatalogYukle(); /* v229: ürün/fiyat yalnız onaylı girişten sonra */
+  if(bulutMusteriMod&&!await bulutKatalogYukle()){if(db.ornek)portalKatalogSil(); /* v268: liste inemezse örnek ürünler gerçek sanılmasın */toast('⚠️ Ürün listesi alınamadı — internetinizi kontrol edip sayfayı yenileyin');} /* v229: ürün/fiyat yalnız onaylı girişten sonra */
   if(bulutKul.rol==='fason'){await bulutFasonIsleriYukle();fasonSiparisDinle();}
   else if(bulutKul.rol==='musteri'){if(bulutKul.ad)portalMusAd=bulutKul.ad;await bulutMusteriYukleHepsi();}
 }
@@ -1549,7 +1566,7 @@ async function bulutProfilYukle(){
   try{const d=await _fb.collection('kullanicilar').doc(u.uid).get();
     bulutKul=d.exists?{uid:u.uid,...d.data()}:{uid:u.uid,mail:u.email,rol:'?',onay:false};
   }catch(e){bulutKul={uid:u.uid,mail:u.email,rol:'?',onay:false}} /* okunamadı (çevrimdışı): sahip e-postası yine tanınır */
-  if(bulutKul&&bulutKul.rol==='admin'&&!window._telIzinAralik){window._telIzinAralik=setInterval(telIzinTetik,120000);setTimeout(telIzinTetik,3000);}
+  if(bulutKul&&bulutKul.rol==='admin'&&!window._telIzinAralik){window._telIzinAralik=setInterval(()=>{telIzinTetik();otoYayinTetik();},120000);setTimeout(telIzinTetik,3000);}
   return bulutKul;
 }
 /* ===== 🔔 v247 MÜŞTERİ TELEFON BİLDİRİMİ =====
@@ -9953,7 +9970,8 @@ function rPortal(){
   let html=`<div class="g2"><button class="btn sm" onclick="portalOnizle()">👁️ Müşteri Sipariş Ekranı</button><button class="btn ghost sm" onclick="portalPaylas()">🔗 Linki Paylaş</button></div>
     <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="portalKullanicilar()">👤 Giriş Bilgileri</button><button class="btn ghost sm" onclick="fiyatListesiPaylas()">📗 Katalog Oluştur</button></div>
     ${bulutVar()?`<div style="margin-top:8px"><button class="btn sm" onclick="bulutYayinla()">☁️ Buluta Yayınla (katalog)${db.yayinSon?' · <span style="font-weight:600;opacity:.85">son '+tstr(db.yayinSon)+'</span>':''}</button></div>
-    <label class="switch" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:11px 13px"><span>⚡ <b>Otomatik yayınla</b> — ürün/fiyat/stok/kupon değişince kendiliğinden güncellensin <span class="mini" style="text-transform:none">(elle basmana gerek kalmaz)</span></span><input type="checkbox" ${db.otoYayin?'checked':''} onchange="db.otoYayin=this.checked;save();toast(this.checked?'⚡ Otomatik yayın açık — değişiklikler kendiliğinden gider ✓':'Otomatik yayın kapalı');if(this.checked)bulutYayinla()"></label>
+    <label class="switch" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:11px 13px"><span>⚡ <b>Otomatik yayınla</b> — ürün/fiyat/stok/kupon değişince kendiliğinden güncellensin <span class="mini" style="text-transform:none">(elle basmana gerek kalmaz)</span></span><input type="checkbox" ${otoYayinAcik()?'checked':''} onchange="db.otoYayin=this.checked;save();toast(this.checked?'⚡ Otomatik yayın açık — değişiklikler kendiliğinden gider ✓':'Otomatik yayın kapalı');if(this.checked)bulutYayinla()"></label>
+    ${_yayinHata?`<div class="warnbox" style="margin-top:8px">⚠️ Son yayın başarısız (${esc(_yayinHata)}) — müşteriler eski listeyi görüyor olabilir.</div>`:''}
     <div class="okbox" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span>🔔 Siparişler otomatik geliyor${_sipUnsub?' <b style="color:var(--good)">✓ dinleniyor</b>':''}</span><button class="btn ghost sm" style="width:auto;margin:0;padding:6px 10px;flex:0 0 auto" onclick="bulutSiparisleriCek()">🔄 Yenile</button></div>
     <div style="margin-top:8px"><button class="btn ghost sm" onclick="bulutKullaniciYonet()">👥 Bulut Kullanıcıları <span id="bk-rozet"></span></button></div>
     <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="bulutFasonYayinla()">🧵 Fasona İş Gönder</button><button class="btn ghost sm" onclick="bulutFasonDurumCek()">📥 Fason Durumları</button></div>
