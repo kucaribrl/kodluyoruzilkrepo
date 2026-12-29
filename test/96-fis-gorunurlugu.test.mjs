@@ -53,9 +53,9 @@ T('F4 mağaza: satış listesi ve arama yalnız bugün', v(r.magaza.liste, /BUGU
 T('F5 mağaza: teslim bekleyen eski sipariş Ayrılan sekmesinde fiyatsız', v(r.magaza.ayrilan.split('ESKI-AYRILAN')[1], /teslim bekliyor/) && !v(r.magaza.ayrilan.split('ESKI-AYRILAN')[1], /7\.654/), r.magaza.ayrilan);
 T('F6 mağaza: müşteri kartında yalnız bugünün irsaliyesi; ekstrede eski satışın ürünü yazmaz', v(r.magaza.kart, /URUN1/) && !v(r.magaza.kart, /URUN2/) && v(r.magaza.ekstre, /URUN1/) && !v(r.magaza.ekstre, /URUN2/), r.magaza.kart);
 T('F7 mağaza: eski sipariş toplama emrinden teslim edilebilir, tutar yok', v(r.magaza.emir, /Teslim Et/) && !v(r.magaza.emir, /7\.654/), r.magaza.emir);
-T('F8 depocu: hiçbir fiş açılmaz (Rol İzinleri açılsa bile)', [r.depocu, r.depocu.izinli].every(x => !x.f1 && !x.f2 && !x.i5 && !x.f6 && !x.duz) && !v(r.depocu.liste, /-MUS/) && !v(r.depocu.ara, /-MUS/), r.depocu);
+T('F8 depocu: hiçbir fiş açılmaz (Rol İzinleri açılsa bile)', [r.depocu, r.depocu.izinli].every(x => !x.f1 && !x.f2 && !x.i5 && !x.f6 && !x.duz) && v(r.depocu.liste, /TOPLA-MUS/) && !v(r.depocu.liste, /BUGUN-MUS|7\.654/) /* v281: kendi siparişleri, tutarsız */ && !v(r.depocu.ara, /-MUS/), r.depocu);
 T('F9 depocu: toplama emri çalışır, hiçbir yerde tutar yok', v(r.depocu.topla, /URUN4/) && ![r.depocu.topla, r.depocu.emir, r.depocu.panel].some(x => v(x, /7\.654/)), r.depocu.topla);
-T('F10 depocu: hazırlanan geçmişi yalnız bugün; teslim bekleyen iş toplama emrini açar', !v(r.depocu.panel, /Hazırladıklarım/) && v(r.depocu.eskiIs, /Toplama Emri/) && v(r.depocu.eskiIs, /Teslim Et/), r.depocu.panel);
+T('F10 depocu: hazırlanan geçmişi son 7 gün, tutarsız (v281); teslim bekleyen iş toplama emrini açar', v(r.depocu.panel, /HAZIRLADIKLARIM[^]*3 gün önce/) && v(r.depocu.eskiIs, /Toplama Emri/) && v(r.depocu.eskiIs, /Teslim Et/), r.depocu.panel);
 T('F11 depocuda müşteri mesajı açılmaz; teslim edebilir', r.wa.length === 0 && r.teslim === 'teslim', [r.wa, r.teslim]);
 
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
