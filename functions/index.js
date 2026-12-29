@@ -10,7 +10,7 @@ import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { denetle } from './bulut2/denetim.mjs';
 import { dogrula, sorguAlanlari, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
-import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari } from './bulut2/portal.mjs';
+import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
 
@@ -195,6 +195,13 @@ export const mutabakat = onCall({ region: BOLGE }, async (req) => {
 //  • musteri_veri/{uid}.canliTakip.{satış}: portal "Hesabım" ekranındaki aşama hemen güncellenir (yönetici cihazı belgeyi baştan yazınca bu alan düşer, aynı bilgi gecmis'te gelir)
 //  • musteri_cihaz/{uid}.jetonlar: müşterinin bildirime izin verdiği cihazlar. Gönderilenler isletme/{iid}/bildirim/{satış} belgesinde (istemciye kapalı) → tekrar bildirim yok.
 //  Para / stok / satış kaydına YAZMAZ. Portal sunucu kipinden (portalSunucu) bağımsız çalışır.
+async function cihazlaraGonder(uid, veri, iz) {
+  const cr = vt.collection('musteri_cihaz').doc(uid), c = await cr.get(), jetonlar = ((c.exists && c.data().jetonlar) || []).filter(x => typeof x === 'string' && x).slice(-10);
+  if (!jetonlar.length) return;
+  const r = await getMessaging().sendEachForMulticast({ tokens: jetonlar, data: veri, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
+  const olu = jetonlar.filter((_, i) => r.responses[i].error && r.responses[i].error.code === 'messaging/registration-token-not-registered');   /* uygulama silinmiş / izin kaldırılmış */
+  if (olu.length) await cr.update({ jetonlar: FieldValue.arrayRemove(...olu) });
+  if (r.failureCount > olu.length) console.warn(iz, r.responses.filter(x => x.error).map(x => x.error.code)); }
 async function satisBildir(kok, sid) {
   const d = await kok.collection('k_satislar').doc(sid).get(); let s = null; try { s = d.exists && d.data().j ? JSON.parse(d.data().j) : null; } catch (e) { s = null; }
   const takip = d.exists && !d.data()._s ? satisTakip(s) : null; if (!takip || !s.mid) return;
@@ -205,15 +212,19 @@ async function satisBildir(kok, sid) {
   const k = await vt.runTransaction(async (tx) => { const e = await tx.get(ref), karar = bildirimKarari(s, e.exists ? e.data() : null, Date.now());
     if (karar) tx.set(ref, { ...karar.gonderilen, baslik: karar.baslik, govde: karar.govde, zaman: FieldValue.serverTimestamp() }); return karar; });
   if (!k) return;
-  for (const u of uidler) { const cr = vt.collection('musteri_cihaz').doc(u), c = await cr.get(), jetonlar = ((c.exists && c.data().jetonlar) || []).filter(x => typeof x === 'string' && x).slice(-10);
-    if (!jetonlar.length) continue;
-    const r = await getMessaging().sendEachForMulticast({ tokens: jetonlar, data: { baslik: k.baslik, govde: k.govde, etiket: 'siparis-' + sid }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
-    const olu = jetonlar.filter((_, i) => r.responses[i].error && r.responses[i].error.code === 'messaging/registration-token-not-registered');   /* uygulama silinmiş / izin kaldırılmış */
-    if (olu.length) await cr.update({ jetonlar: FieldValue.arrayRemove(...olu) });
-    if (r.failureCount > olu.length) console.warn('siparisBildir', sid, r.responses.filter(x => x.error).map(x => x.error.code)); } }
+  for (const u of uidler) await cihazlaraGonder(u, { baslik: k.baslik, govde: k.govde, etiket: 'siparis-' + sid }, 'siparisBildir ' + sid); }
 export const siparisBildir = onDocumentCreated({ document: 'isletme/{iid}/islemler/{id}', region: BOLGE }, async (ev) => {
   const op = ev.data && ev.data.data(); if (!op) return; const kok = vt.collection('isletme').doc(ev.params.iid);
   const satislar = [...new Set((op.kayitlar || []).filter(y => typeof y === 'string' && y.startsWith('satislar/')).map(y => y.slice(9)))];
   if (satislar.length > 50) return;   /* ilk yükleme / toplu aktarma: bildirim konusu değil */
   for (const sid of satislar) { try { await satisBildir(kok, sid); } catch (e) { console.warn('siparisBildir', sid, e && e.message); } }
 });
+
+// ---- v268 YÖNETİCİ TELEFON BİLDİRİMİ: müşteri sipariş verince (yönetici + ortak) / kayıt olunca (yönetici). Uygulama kapalıyken de gider.
+//  Cihaz anahtarı kişinin kendi musteri_cihaz/{uid} belgesindedir. Hiçbir kayda yazmaz. İşlev iki kez tetiklense de etiket aynı → telefonda tek bildirim.
+async function yonetimeBildir(tur, id, kayit) { const b = yonetimBildirimi(tur, kayit); if (!b) return;
+  const q = await vt.collection('kullanicilar').where('rol', 'in', b.roller).get();
+  await Promise.all(q.docs.filter(d => d.data().onay === true).map(d => cihazlaraGonder(d.id, { baslik: b.baslik, govde: b.govde, etiket: 'yeni-' + tur + '-' + id, yonetim: tur }, 'yonetimeBildir ' + tur + ' ' + id)
+    .catch(e => console.warn('yonetimeBildir', tur, id, e && e.message)))); }
+export const yeniSiparisBildir = onDocumentCreated({ document: 'siparisler/{id}', region: BOLGE }, (ev) => yonetimeBildir('siparis', ev.params.id, ev.data && ev.data.data()));
+export const yeniKayitBildir = onDocumentCreated({ document: 'kullanicilar/{id}', region: BOLGE }, (ev) => yonetimeBildir('kayit', ev.params.id, ev.data && ev.data.data()));

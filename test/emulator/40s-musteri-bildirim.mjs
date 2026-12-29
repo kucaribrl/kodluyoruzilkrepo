@@ -48,5 +48,11 @@ try {
   T('S7 gönderim kayıtları müşteriye ve yöneticiye kapalı', await oku(kok + 'bildirim/7001', A.t) === 403 && await oku(kok + 'bildirim/7001', Y.t) === 403);
   await yaz(cihaz, jet()); s.sipDurum = 'kargoda'; s.sipGecmis.push({ k: 'kargoda', t: z + 2 }); await islem(s); const b4 = await kadar(async () => { const v = await b(); return v.asamalar.length === 3 && v; });
   T('S8 cihaz anahtarı varken aşama işlenir; gönderim hatası (emülatörde internet yok) işlevi düşürmez', !!b4 && await kadar(() => /siparisBildir["' ,]*7001/.test(cik) || /siparisBildir 7001/.test(cik), 40000), cik.slice(-900));
+  // v268 yönetici bildirimi: gönderim internetsiz emülatörde hata verir → hata satırı "kime gönderilmeye çalışıldı"yı gösterir
+  const say = r => (cik.match(r) || []).length; await yaz('musteri_cihaz/' + Y.uid, jet());
+  T('S9 yönetici kendi cihaz belgesini yazabilir (yeni kural gerekmez)', await yaz('musteri_cihaz/' + Y.uid, jet(), Y.t) === 200);
+  await yaz('siparisler/sp1', { uid: A.uid, mus: 'A', durum: 'yeni', tutar: 5, kalemler: [{ urun: 'Polo', mik: 2 }] }); await yaz('kullanicilar/yeni1', { rol: 'musteri', onay: false, ad: 'Yeni' }); await yaz('kullanicilar/yeni2', { rol: 'musteri', onay: false, ad: 'Elle', acan: 'yonetim' });
+  T('S10 yeni sipariş ve yeni kayıt yöneticinin cihazına gönderilir', await kadar(() => say(/yonetimeBildir["' ,]*siparis["' ,]*sp1/g) && say(/yonetimeBildir["' ,]*kayit["' ,]*yeni1/g), 60000), cik.slice(-900));
+  T('S11 yöneticinin kendi açtığı hesap bildirilmez', !say(/kayit["' ,]*yeni2/g));
 } catch (e) { fail++; console.log('FAIL beklenmeyen — ' + (e && e.stack)); }
 await kapat(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);
