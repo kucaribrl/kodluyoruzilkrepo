@@ -62,7 +62,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   (`magazaLokId`, `magazaListe`).
 - Mağazanın deposu (v267): `lok.depoId` bağlıysa `aktifLok` = o DEPO (stok), `secL()` = cihazda seçilen yer, `paraLok()` = mağaza (kasa / çek / ciro). Satışta `lokId` = depo, `magLok` = mağaza: para / ciro
   süzgecinde `satLok(s)` kullan. Depoda olmayan mal öbür depodan istenir: `db.transferler` kaydı `{satisId, sevk:{d:'istendi'|'yolda'|'geldi'|'yok'}}`; stok satış anında taşınır, `sevk.d` stoğa dokunmaz (test 113).
-  v278 (kullanıcı kararı): satışta ve portal onayında BÜTÜN stok yerleri hesaba katılır, bağ şart değil (`digerDepolar`, önce depolar; portalda `portalOnay(id,…,'sevk')`, test 122). Depocuya uygulama kapalıyken `functions` `depoBildir`
+  v279 (kullanıcı kararı): satışta ve portal onayında BÜTÜN stok yerleri hesaba katılır, bağ şart değil (`digerDepolar`, önce depolar; portalda `portalOnay(id,…,'sevk')`, test 122). Depocuya uygulama kapalıyken `functions` `depoBildir`
   haber verir (metin `depoBildirimi`, hedef `depoHedef`, `js/bulut2/portal.mjs`); depocunun yeri `musteri_cihaz/{uid}.lok`.
 - Müşteri takibi (v247): satışın aşaması + eksik ürünü `satisTakip` (index.html ↔ `js/bulut2/portal.mjs`, test 53 / 99 aynı tutar) → `musteri_veri` (`sipMusteriYansit`); telefon bildirimini
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.

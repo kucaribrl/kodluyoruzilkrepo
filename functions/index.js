@@ -220,7 +220,7 @@ export const siparisBildir = onDocumentCreated({ document: 'isletme/{iid}/isleml
   for (const sid of satislar) { try { await satisBildir(kok, sid); } catch (e) { console.warn('siparisBildir', sid, e && e.message); } }
 });
 
-// ---- v278 DEPOCU TELEFON BİLDİRİMİ: yeni toplama emri ve öbür depodan istenen / yola çıkan mal — yalnız ilgili deponun depocusuna, uygulama kapalıyken de.
+// ---- v279 DEPOCU TELEFON BİLDİRİMİ: yeni toplama emri ve öbür depodan istenen / yola çıkan mal — yalnız ilgili deponun depocusuna, uygulama kapalıyken de.
 //  Depocunun yeri musteri_cihaz/{uid}.lok (uygulama yazar). Her iş bir kez: isletme/{iid}/bildirim/{anahtar}. Stok / satış kaydına YAZMAZ.
 async function depoyaBildir(kok, L, id, yapan) { const d = await kok.collection('k_' + L).doc(id).get(); if (!d.exists || d.data()._s || !d.data().j) return;
   const kayit = JSON.parse(d.data().j); if (!depoBildirimi(L, kayit, [], Date.now())) return;

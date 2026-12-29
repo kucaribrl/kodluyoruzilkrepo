@@ -59,7 +59,7 @@ try {
   await yaz('siparisler/sp1', { ...s2, durum: 'onaylandi' }); await yaz('siparisler/sp2', { ...s2, durum: 'red', redNedeni: 'Stokta yok', redTarih: Date.now() }, Y.t);
   T('S12 yönetici reddedince müşterinin cihazına bildirim gönderilir', await kadar(() => say(/retBildir["' ,]*sp2/g), 60000), cik.slice(-900));
   T('S13 onaylanan sipariş ret bildirimi üretmez', !say(/retBildir["' ,]*sp1/g));
-  // v278 depocu bildirimi: yalnız ilgili deponun depocusu; her iş bir kez
+  // v279 depocu bildirimi: yalnız ilgili deponun depocusu; her iş bir kez
   const dep = {}; for (const [a, k] of Object.entries({ D: { rol: 'depocu', onay: true }, E: { rol: 'depocu', onay: true } })) {
     const r = (await istek(P.auth, '/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', 'POST', { email: a.toLowerCase() + '@ornek.test', password: 'sentetik-1', returnSecureToken: true }, null)).b; dep[a] = { uid: r.localId, t: r.idToken }; await yaz('kullanicilar/' + r.localId, k); }
   T('S14 depocu kendi deposunu cihaz belgesine yazabilir; bozuk değer reddedilir', await yaz('musteri_cihaz/' + dep.D.uid, { ...jet(), lok: 'D-zey' }, dep.D.t) === 200 && await yaz('musteri_cihaz/' + dep.E.uid, { ...jet(), lok: 'D-mer' }, dep.E.t) === 200 && await yaz('musteri_cihaz/' + dep.D.uid, { ...jet(), lok: 5 }, dep.D.t) === 403);

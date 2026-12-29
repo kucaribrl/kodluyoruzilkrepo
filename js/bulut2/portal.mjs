@@ -65,7 +65,7 @@ export function yonetimBildirimi(tur, k) { if (!k) return null; const kisa = (x,
   const L = Array.isArray(k.kalemler) ? k.kalemler.filter(Boolean) : [];
   return { roller, baslik: '🔔 ' + mus + ' sipariş verdi', govde: L.slice(0, 3).map(x => kisa(x.urun, 40) + ' ×' + (+x.mik || 0)).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) + ' ürün' : '') + (L.length ? '\n' : '') + 'Onay bekliyor' }; }
 
-// v278 — DEPOCUYA bildirim: L = 'satislar' (yeni toplama emri) | 'transferler' (öbür depodan istenen mal: istendi → gönderen depo, yolda → alan depo).
+// v279 — DEPOCUYA bildirim: L = 'satislar' (yeni toplama emri) | 'transferler' (öbür depodan istenen mal: istendi → gönderen depo, yolda → alan depo).
 // Dönüş: null | { lok: işin yapılacağı stok yeri, anahtar: bir kez gönderme izi, ac: dokununca açılacak yer, baslik, govde }. Tutar yazmaz; 24 saatten eski iş gitmez.
 export function depoBildirimi(L, k, lokasyonlar, simdi) { if (!k || k.iptal || k.tip === 'iade') return null; const lk = id => (lokasyonlar || []).find(x => x && x.id === id) || null, ad = id => (lk(id) || {}).ad || 'Depo';
   const stokYeri = id => { const l = lk(id), d = l && l.tip !== 'depo' && l.depoId ? lk(l.depoId) : null; return d && !d.pasif && d.tip === 'depo' ? d.id : id; }, taze = t => +t > 0 && simdi - t < BILDIRIM_TAZE;   /* uygulamadaki stokLok ile aynı */

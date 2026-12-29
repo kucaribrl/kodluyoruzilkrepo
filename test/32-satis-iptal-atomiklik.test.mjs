@@ -277,7 +277,7 @@ const TABAN = {
   transferStokUygula: '06fd6711ac3da230',
   lokStokRenk: 'fd2ae5ad65c2edc8',
   _isEmriStoklaCommit: '2364325f3e178922', /* v216: iş emri → ürün stok birimi çevrimi (test 78) */
-  portalOnay: 'c218acbc32399945' /* v230: onaylanan portal siparişi depoya toplama emri olur (depo: bekliyor) · v278: yetmeyen mal öbür depodan istenir (test 122) */,
+  portalOnay: 'c218acbc32399945' /* v230: onaylanan portal siparişi depoya toplama emri olur (depo: bekliyor) · v279: yetmeyen mal öbür depodan istenir (test 122) */,
   kasaHareket: 'a1cd577175e87b48',
   satisKilitliCek: '35bd950dd68909bc',
 };

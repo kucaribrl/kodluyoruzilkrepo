@@ -1,4 +1,4 @@
-// v278 — SATIŞTA BÜTÜN DEPOLAR: mağazaya depo bağlanmamış olsa da öbür depodaki mal oradan istenir; portal siparişinin onayı da böyle;
+// v279 — SATIŞTA BÜTÜN DEPOLAR: mağazaya depo bağlanmamış olsa da öbür depodaki mal oradan istenir; portal siparişinin onayı da böyle;
 // depocu bildirimi yalnız ilgili depoya (functions depoBildir metni / hedefi, cihaz belgesine depo yazımı). Sahte Firestore; sunucu tarafı: emülatör 40s S14–S16.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';

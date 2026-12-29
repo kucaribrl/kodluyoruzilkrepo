@@ -79,7 +79,7 @@ Bitince "Deploy complete!" yazar. Bir adım hata verirse sonrakiler çalışmaz;
 Müşteri kayıt olunca (yönetici) ve sipariş verince (yönetici + ortak) bildirim gelir. Açma / kapama: **Portal → 📲 satırı** (bildirim izni verilmişse kendiliğinden açılır).
 Uygulama açıkken sunucu gerekmez; **kapalıyken** gelmesi için `yeniSiparisBildir` + `yeniKayitBildir` işlevleri yukarıdaki komutla yayınlanmış olmalı. Yeni kural gerekmez.
 
-### Depocu bildirimi (v278)
+### Depocu bildirimi (v279)
 Yeni toplama emri ve öbür depodan istenen mal ilgili deponun depocusuna gider. Depocu ana ekranında **📲 🔔 Aç** der ve üstten kendi deposunu seçer.
 Uygulama kapalıyken gelmesi için `depoBildir` işlevi ve `firestore.v2.rules` yukarıdaki komutla yayınlanmış olmalı (kural yayınlanmazsa bütün depo işleri her depocuya gider).
 

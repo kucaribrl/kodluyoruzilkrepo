@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v278';
+const CACHE = 'iqbasics-v279';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -93,7 +93,7 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-/* v278: d.ac = depocuya giden iş bildirimi (functions depoBildir), dokununca açılacak yer. */
+/* v279: d.ac = depocuya giden iş bildirimi (functions depoBildir), dokununca açılacak yer. */
 /* v269: d.yonetim ('siparis' | 'kayit') = yöneticiye giden bildirim (functions yeniSiparisBildir / yeniKayitBildir). */
 /* v247 — MÜŞTERİ BİLDİRİMİ: sunucunun (functions siparisBildir) gönderdiği sipariş bildirimi. Uygulama kapalıyken de gösterilir. */
 self.addEventListener('push', (e) => {

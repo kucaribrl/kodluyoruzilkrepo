@@ -1327,7 +1327,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-278'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-279'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1589,7 +1589,7 @@ async function _mbJeton(){await _mbSdk();const reg=await navigator.serviceWorker
 async function musBildirimYaz(){const uid=bulutKul&&bulutKul.uid;if(!uid)throw new Error('giriş yok');const j=await _mbJeton();if(!j)throw new Error('anahtar alınamadı');
   if(!bulutKul||bulutKul.uid!==uid)return; /* beklerken hesap değişti: anahtar başka müşteriye yazılmaz */
   const eski=localStorage.getItem('iq_musJeton')||'',ref=_fb.collection('musteri_cihaz').doc(uid),d=await ref.get(),L0=(d.exists&&d.data().jetonlar)||[];
-  /* v278: depocunun hangi depoda olduğu da yazılır → sunucu yalnız o deponun işini bildirir. Kural henüz yayınlanmadıysa depo yazılmadan kaydedilir (o zaman bütün depo işleri gelir). */
+  /* v279: depocunun hangi depoda olduğu da yazılır → sunucu yalnız o deponun işini bildirir. Kural henüz yayınlanmadıysa depo yazılmadan kaydedilir (o zaman bütün depo işleri gelir). */
   const dp=bulutKul.rol==='depocu'?aktifLok:'';
   if(!L0.includes(j)||(eski&&eski!==j&&L0.includes(eski))||(dp&&d.data().lok!==dp)){
     const belge={jetonlar:L0.filter(x=>x!==j&&x!==eski).concat(j).slice(-10),guncelleme:Date.now()};
@@ -1950,7 +1950,7 @@ function kayitDinle(){if(_kayitUnsub||!bulutBaslat()||!bulutGirisli()||!bulutAdm
       if(yeni.length)_yonBildir('👤 '+(yeni.length>1?yeni.length+' yeni kayıt var':_kayitAd(yeni[0])+' kayıt oldu'),'Onayınızı bekliyor','kayit',yeni.length===1?yeni[0].uid:'');
       try{if(cur==='panel')render()}catch(e){}
     },err=>{console.warn('kayitdinle',err&&err.code);_kayitUnsub=null;});}catch(e){console.warn('kayitdinle',e);}}
-function _yonBildirimKisi(){return !bulutMusteriMod&&!!bulutKul&&bulutKul.onay===true&&['admin','ortak','depocu'].includes(bulutKul.rol);} /* v278: depocu da — uygulama kapalıyken functions depoBildir */
+function _yonBildirimKisi(){return !bulutMusteriMod&&!!bulutKul&&bulutKul.onay===true&&['admin','ortak','depocu'].includes(bulutKul.rol);} /* v279: depocu da — uygulama kapalıyken functions depoBildir */
 /* izin zaten verilmişse (ve kişi kapatmadıysa) bu cihaz kendiliğinden kaydedilir; anahtar değiştiyse yenilenir */
 function yonBildirimYenile(){try{if(_yonBildirimKisi()&&musBildirimUygun()&&Notification.permission==='granted'&&localStorage.getItem('iq_yonBildirim')!=='0')musBildirimYaz().then(()=>{if(cur==='portal'||(cur==='panel'&&db.rol==='depocu'))render()}).catch(e=>console.warn('bildirim',e&&(e.code||e.message)));}catch(e){}}
 function yonBildirimKart(){if(!_yonBildirimKisi())return '';const kim=bulutKul.rol==='admin'?'Müşteri kayıt olunca ve sipariş verince':bulutKul.rol==='depocu'?'Yeni toplama emri ve depo isteği gelince':'Müşteri sipariş verince';
@@ -2125,11 +2125,14 @@ const cari=id=>db.cariler.find(c=>c.id===id);
 const hesap=id=>db.hesaplar.find(h=>h.id===id);
 const urun=id=>db.urunler.find(u=>u.id===id);
 function stokTop(u){return (u.renkler&&u.renkler.length&&typeof u.renkler[0]==='object')?u.renkler.reduce((a,r)=>a+(+r.stok||0),0):(u.stok||0)}
-/* v277 (kullanıcı kararı): kritik stok, açık yerin değil BÜTÜN mağaza ve depoların toplamına bakar (pasif lokasyon sayılmaz) */
-function sirketStok(u){const R=renkObjs(u);return R.length?+R.reduce((a,r)=>a+_katalogStok(r),0).toFixed(3):_katalogStok(u);}
+/* v277 (kullanıcı kararı): kritik stok, açık yerin değil BÜTÜN mağaza ve depoların toplamına bakar (pasif lokasyon sayılmaz).
+   v278 (kullanıcı kararı): yoldaki transfer de toplamdadır (kaynaktan düştü, hedefe teslimde yazılır). Müşteri kataloğundaki stok (_katalogStok) yoldaki malı saymaz: teslim alınmadan satılamaz. */
+function yoldakiStok(u){return trTemiz((db.transferler||[]).reduce((a,t)=>{if(!t||t.durum!=='yolda'||t.iptal)return a;const l=lok(t.toLok);if(!l||l.pasif)return a;
+  return a+(t.kalemler||[]).reduce((x,k)=>x+(k.uid===u.id?+k.adet||0:0),0);},0));}
+function sirketStok(u){const R=renkObjs(u);return trTemiz((R.length?R.reduce((a,r)=>a+_katalogStok(r),0):_katalogStok(u))+yoldakiStok(u));}
 function kritikMi(u){return sirketStok(u)<=(+u.kritik||0);}
 function kritikListe(){return db.urunler.filter(u=>!u.pasif&&kritikMi(u));}
-function stokDagilimYaz(u){return lokListe().length>1?lokListe().map(l=>l.ad+' '+(l.id===aktifLok?stokTop(u):lokStokTop(u,l.id))).join(' · '):'';}
+function stokDagilimYaz(u){if(lokListe().length<2)return '';const y=yoldakiStok(u);return lokListe().map(l=>l.ad+' '+(l.id===aktifLok?stokTop(u):lokStokTop(u,l.id))).concat(y>0?'🚚 yolda '+y:[]).join(' · ');}
 function stokPill(u){if(sirketStok(u)<=0)return '<span class="pill bad">Tükendi</span>';if(kritikMi(u))return '<span class="pill low">Azaldı</span>';if(stokTop(u)<=0)return '<span class="pill">Burada yok</span>';return '<span class="pill ok">Var</span>'}
 function renkHex(c){return typeof c==='object'?c.hex:c}
 function renkObjs(u){return (u&&u.renkler||[]).filter(r=>r&&typeof r==='object')}
@@ -2789,7 +2792,7 @@ function rStokList(){
   const q=($('ara-stok')?.value||'').toLowerCase();
   const list=urunListe().filter(u=>!!u.pasif===stokPasif&&(stokKat==='Tümü'||u.kat===stokKat)&&((u.ad||"").toLowerCase().includes(q)||(u.kod||"").toLowerCase().includes(q)||(u.marka||'').toLowerCase().includes(q)));
   const wip={}; db.isemirleri.filter(i=>i.durum==='devam').forEach(i=>{wip[i.urunId]=(wip[i.urunId]||0)+i.hedef});
-  $('stok-list').innerHTML=list.length?list.map(u=>{const kap=urunKapak(u);return `<div class="row" data-uid="${u.id}" onclick="urunDetay(${u.id})"><div class="av gray" style="overflow:hidden;padding:0">${kap?`<img src="${guvenliSrc(kap)}" style="width:100%;height:100%;object-fit:cover">`:'👕'}</div><div class="mid"><div class="t">${esc(u.ad)}${u.pasif?'<span class="tag" style="background:var(--bad-s);color:var(--bad)">Pasif</span>':u.marka?`<span class="tag">${esc(u.marka)}</span>`:''}</div><div class="s">${esc(u.kod)}${paraGoster()?' · '+money(u.satis,u.pb||'TL')+'/'+u.birim:''}${u.kaynak==='alim'?' · hazır alım':''}</div>${dots(u.renkler)}${wip[u.id]?`<div style="font-size:10px;color:var(--ind2);font-weight:700;margin-top:3px">🏭 +${wip[u.id]} üretimde</div>`:''}</div><div class="end"><div class="n" style="${u.stok<=0?'color:var(--bad)':kritikMi(u)?'color:var(--warn)':''}">${u.stok}</div><div class="u">${u.birim}${u.birim==='seri'?' ×'+u.seri:''}</div>${stokPill(u)}${lokListe().length>1?`<div style="font-size:9.5px;color:var(--sub);font-weight:700;margin-top:2px" title="tüm mağazalar toplamı">Σ ${urunTumStok(u)} toplam</div>`:''}</div></div>`}).join(''):emp('📦','Ürün yok');
+  $('stok-list').innerHTML=list.length?list.map(u=>{const kap=urunKapak(u);return `<div class="row" data-uid="${u.id}" onclick="urunDetay(${u.id})"><div class="av gray" style="overflow:hidden;padding:0">${kap?`<img src="${guvenliSrc(kap)}" style="width:100%;height:100%;object-fit:cover">`:'👕'}</div><div class="mid"><div class="t">${esc(u.ad)}${u.pasif?'<span class="tag" style="background:var(--bad-s);color:var(--bad)">Pasif</span>':u.marka?`<span class="tag">${esc(u.marka)}</span>`:''}</div><div class="s">${esc(u.kod)}${paraGoster()?' · '+money(u.satis,u.pb||'TL')+'/'+u.birim:''}${u.kaynak==='alim'?' · hazır alım':''}</div>${dots(u.renkler)}${wip[u.id]?`<div style="font-size:10px;color:var(--ind2);font-weight:700;margin-top:3px">🏭 +${wip[u.id]} üretimde</div>`:''}</div><div class="end"><div class="n" style="${u.stok<=0?'color:var(--bad)':kritikMi(u)?'color:var(--warn)':''}">${u.stok}</div><div class="u">${u.birim}${u.birim==='seri'?' ×'+u.seri:''}</div>${stokPill(u)}${lokListe().length>1?`<div style="font-size:9.5px;color:var(--sub);font-weight:700;margin-top:2px" title="tüm mağaza ve depolar + yoldaki mal">Σ ${sirketStok(u)} toplam${yoldakiStok(u)>0?' · 🚚 '+yoldakiStok(u)+' yolda':''}</div>`:''}</div></div>`}).join(''):emp('📦','Ürün yok');
   attachSwipe();
 }
 function emp(i,t){return `<div class="empty"><div class="i">${i}</div><p>${t}</p></div>`}
@@ -3558,7 +3561,7 @@ function formUrun(id,base){
       <div class="g2"><div><label>Satış Fiyatı</label><input id="u-satis" type="number" value="${u.satis||0}" oninput="karInfo()"></div><div><label>Promosyon Fiyatı</label><input id="u-promo" type="number" value="${u.promosyon||''}" placeholder="opsiyonel"></div></div>
       <label class="ckrow" style="margin-top:10px"><input type="checkbox" id="u-fgizli" ${u.fiyatGizli?'checked':''}><span>🔒 Portalda fiyatı gizle <span style="color:var(--sub);font-weight:600">(müşteri "fiyat için sor" görür, sepete ekler, fiyatı sen onayda belirlersin)</span></span></label>
       <div class="infobox" id="kar-info"></div>
-      <label>Kritik Stok Uyarısı</label><input id="u-kritik" type="number" value="${u.kritik!=null?u.kritik:10}"><div class="mini" style="margin-top:5px">Bütün mağaza ve depoların toplamı bu sayıya inince uyarır. Stok, Renk & Stok sekmesinde renk renk girilir (renksiz ürün olmaz).</div>
+      <label>Kritik Stok Uyarısı</label><input id="u-kritik" type="number" value="${u.kritik!=null?u.kritik:10}"><div class="mini" style="margin-top:5px">Bütün mağaza ve depoların toplamı (yoldaki mal dahil) bu sayıya inince uyarır. Stok, Renk & Stok sekmesinde renk renk girilir (renksiz ürün olmaz).</div>
       <label style="margin-top:14px">Not</label><textarea id="u-not" rows="2" placeholder="İsteğe bağlı">${esc(u.not||'')}</textarea>
     </div>
     <div id="upane-stok" style="display:none">
@@ -5604,7 +5607,7 @@ function _b2KimlikCakisti(op,r){if(/K13/.test(String((r&&r.mesaj)||''))&&_b2Kiml
 /* Satış / portal kalemlerinden sipariş satırları (bedenli kırık kalem → beden satırı, renkli → renk satırı) */
 function _spKalemSatirlar(kalemler){const satirlar=[];(kalemler||[]).forEach(k=>{if(!urun(k.uid))return;if(k.kirik)(k.renkler||[]).forEach(r=>Object.keys(r.beden||{}).forEach(b=>{if(+r.beden[b]>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,renk:r.ad,rid:r.rid,beden:b,istenen:+r.beden[b]});}));
   else if(k.renkler&&k.renkler.length)k.renkler.forEach(r=>{if(+r.mik>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,renk:r.ad,rid:r.rid,istenen:+r.mik});});else if(+k.mik>0)satirlar.push({uid:k.uid,urun:k.urun,birim:k.birim,fiyat:k.fiyat,istenen:+k.mik});});return satirlar;}
-/* v278: bu depoda yetmeyen malın TAMAMI öbür depolarda varsa sipariş onaylanır, eksik mal oradan istenir (force = 'sevk': portalOnay satıştan hemen önce sevkYap çağırır).
+/* v279: bu depoda yetmeyen malın TAMAMI öbür depolarda varsa sipariş onaylanır, eksik mal oradan istenir (force = 'sevk': portalOnay satıştan hemen önce sevkYap çağırır).
    Portal siparişi onayı (parmak izli portalOnay, çalışma anında sarılır): stok hiçbir depoda yetmiyorsa artık "yine de onayla → stok eksiye" YOK.
    Sipariş müşterinin normal ön siparişine çevrilir (aynı sipariş sistemi, kaynak 'portal'); stokta olan kısım hemen satış olarak teslim edilir;
    kalan, stok gelince YÖNETİCİ onayıyla ayrılır. force ile (eski kip testleri / bilinçli çağrı) özgün davranış aynen çalışır. */
@@ -6474,7 +6477,7 @@ function onSipUyari(s,list,fiil){
    sevk.d malın FİZİKSEL durumudur ve stoğa dokunmaz: istendi → yolda → geldi; 'yok' = o depoda bulunamadı. Mal gelmeden sipariş hazırlanamaz / teslim edilemez. */
 var SEVK_AD={istendi:'📤 yollanacak',yolda:'🚚 yolda',geldi:'✓ geldi',yok:'⚠️ bulunamadı'};
 function depoIsi(s){return db.rol!=='depocu'||!depoBagli()||stokLok(s.lokId||ANA_LOK)===aktifLok}
-/* v278 (kullanıcı kararı): satışta BÜTÜN stok yerleri hesaba katılır — mağazaya depo bağlanmamış olsa da. Depoya bağlı mağazanın kendi stoğu sayılmaz (malı depodadır). */
+/* v279 (kullanıcı kararı): satışta BÜTÜN stok yerleri hesaba katılır — mağazaya depo bağlanmamış olsa da. Depoya bağlı mağazanın kendi stoğu sayılmaz (malı depodadır). */
 function digerDepolar(L){return lokListe().filter(x=>x.id!==L&&stokLok(x.id)===x.id)}
 /* depocu bu yerin işini görür mü: kendi yeri; hiç bağ yoksa yalnız BAŞKA BİR DEPONUN işi gizlenir (kimin olduğu belli olmayan iş kaybolmasın) */
 function _benimDepo(L){return db.rol!=='depocu'||stokLok(L)===aktifLok||(!depoBagli()&&!((lok(L)||{}).tip==='depo'&&(lok(aktifLok)||{}).tip==='depo'))}
