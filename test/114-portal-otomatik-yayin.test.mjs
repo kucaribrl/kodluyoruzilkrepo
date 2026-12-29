@@ -1,4 +1,4 @@
-// v268 — Müşteri portalı kataloğu yönetici cihazından HER ZAMAN kendiliğinden yayınlanır (ayar yok); yarım / örnek / boş veri yayınlanmaz. Sahte Firestore, dış ağ kapalı.
+// v269 — Müşteri portalı kataloğu yönetici cihazından HER ZAMAN kendiliğinden yayınlanır (ayar yok); yarım / örnek / boş veri yayınlanmaz. Sahte Firestore, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
 import { fileURLToPath } from 'url';
