@@ -1,4 +1,4 @@
-// v268 — Müşterinin gördüğü ürün listesi kendiliğinden güncel kalır: yönetici cihazı değişikliği yayınlar (baştan açık), müşteri telefonu geri dönünce tazeler.
+// v269 — Müşterinin gördüğü ürün listesi kendiliğinden güncel kalır: yönetici cihazı değişikliği yayınlar (baştan açık), müşteri telefonu geri dönünce tazeler.
 // Firebase sahte; sentetik veri.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -42,7 +42,7 @@ await page.evaluate(`(${KUR.toString()})()`);
 const Y = await page.evaluate(async () => { const r = {}, kat = () => __yaz.filter(x => x.y === 'magaza/iqbasics');
   localStorage.removeItem('iq_katalogOzet'); window.__girisli = true; bulutKul = { uid: 'a', rol: 'admin', onay: true }; db.ornek = false; delete db.otoYayin; _b2 = { m: { durum: () => ({}) } }; window.b2RozetCiz = () => {}; window._b2Yakala = () => {};
   db.urunler = [{ id: 9, ad: 'Yeni Ürün', satis: 50, birim: 'adet', renkler: [{ ad: 'Siyah', stok: 3, loklar: {}, foto: '' }], bedenler: [{ beden: 'S', adet: undefined }] }];
-  otoYayinTetik(); r.kuruldu = !!_otoYayinT; clearTimeout(_otoYayinT); await otoYayinYap(); r.ilk = kat().length; r.ad = r.ilk && kat()[0].v.urunler[0].ad; r.vitrin = __yaz.some(x => x.y === 'magaza_vitrin/iqbasics');
+  clearTimeout(_otoYayinT); _otoYayinT = null; r.kayit = save(); r.kuruldu = !!_otoYayinT; clearTimeout(_otoYayinT); await otoYayinYap(); r.ilk = kat().length; r.ad = r.ilk && kat()[0].v.urunler[0].ad; r.vitrin = __yaz.some(x => x.y === 'magaza_vitrin/iqbasics');
   await otoYayinYap(); r.ayni = kat().length; db.urunler[0].satis = 60; await otoYayinYap(); r.degisti = kat().length; r.fiyat = kat().at(-1).v.urunler[0].satis;
   db.urunler[0].satis = 70; const n = () => kat().length, o = n();
   db.otoYayin = false; await otoYayinYap(); r.kapali = n() === o; delete db.otoYayin;
@@ -52,7 +52,7 @@ const Y = await page.evaluate(async () => { const r = {}, kat = () => __yaz.filt
   const c = _fb.collection, m = []; window.toast = (x) => m.push(x); _fb.collection = () => ({ doc: () => ({ set: () => Promise.reject({ code: 'unavailable' }) }) });
   await otoYayinYap(); await otoYayinYap(); r.hata = _yayinHata; r.uyari = m.length; _fb.collection = c; await otoYayinYap(); r.tekrar = n() === o + 1 && _yayinHata === '';
   db.urunler[0].renkler[0].foto = 'data:image/jpeg;base64,' + 'A'.repeat(1000000); const d = _katalogBelge(); r.buyuk = d.urunler[0].renkler[0].foto === '' && db.urunler[0].renkler[0].foto.length > 1000000; return r; });
-T('Y1 otomatik yayın baştan açık: ürün listesi ve vitrin yazılır', Y.kuruldu && Y.ilk === 1 && Y.ad === 'Yeni Ürün' && Y.vitrin, Y);
+T('Y1 otomatik yayın baştan açık: başarılı kayıt (save) yayını sıraya koyar, ürün listesi ve vitrin yazılır', Y.kayit === true && Y.kuruldu && Y.ilk === 1 && Y.ad === 'Yeni Ürün' && Y.vitrin, Y);
 T('Y2 değişiklik yoksa yazmaz, fiyat değişince yeniden yayınlar', Y.ayni === 1 && Y.degisti === 2 && Y.fiyat === 60, Y);
 T('Y3 elle kapatılmışsa, yönetici değilse, örnek veride ve bağlantısızken yayınlamaz', Y.kapali && Y.ortak && Y.ornek && Y.baglisiz, Y);
 T('Y4 başarısız yayın görünür (bir kez uyarır) ve yeniden denenir', Y.hata === 'unavailable' && Y.uyari === 1 && Y.tekrar, Y);
