@@ -59,6 +59,14 @@ T('A9 dövizli tahsilat makbuzu ₺ yazmaz', /\$/.test(o.mak[1][1]) && /\$50/.te
 T('A10 fişe not eklenir, kayıt değişmez; karekod PDF\'te dokunulur; resim baskısı seçiliyse o fiş gider', o.notlu && o.saf && o.bag === 1 && !!o.url && o.resim[0] === 1152 && o.resim[1] === 1, o);
 T('A11 çok kalemli fiş kesilmez, tuval sınırı aşılmaz', o.uzun[0] <= 16.1e6 && o.uzun[1] <= 16001 && o.alt, [o.uzun, o.alt]);
 
+// A12+ (v268) müşteriye / ekrana / kâğıda giden fiş TEK: satıştan sonraki mesaj, "Fişi Gör" ekranı ve tarayıcıdan yazdırma termal fişin resmi
+o = await pc.evaluate(async () => { const gr = db.rol; db.rol = 'patron'; const s = { id: 98121, tip: 'satis', tarih: Date.now(), mid: 9001, mus: 'Ayşe Butik', pb: 'TL', araToplam: 500, tutar: 500, odenen: 0, kesik: 0, sipDurum: 'onaylandi', teslimDurum: 'ayrildi', kalemler: [{ uid: 1, urun: 'Tişört', mik: 2, birim: 'adet', fiyat: 250 }] }; db.satislar.push(s);
+  const w = [], ea = waAc, ep = window.print; waAc = (t, m) => w.push(m); sipBildir(98121, true, 'onaylandi'); sipBildir(98121, true, 'kargoda'); waAc = ea;
+  const png = fisTermalCiz(s).c.toDataURL('image/png'); fisTermalOnizle(98121); const ekran = $('mB').querySelector('img.fisdoc').src === png; let kagit = false, gen = 0; window.print = () => { const i = $('printarea').querySelector('img'); kagit = i.src === png; gen = i.naturalWidth; };
+  fisTermal(98121); await new Promise(r => setTimeout(r, 700)); window.print = ep; fisPrintTemizle(); closeM(); db.satislar = db.satislar.filter(x => x.id !== 98121); db.rol = gr; return { ilk: w[0].fis && w[0].fis.id, ayni: mesajCiz(w[0]).c.toDataURL('image/png') === png, kargo: !w[1].fis && /kargoya verildi/.test(JSON.stringify(w[1])), ekran, kagit, gen }; });
+T('A12 satıştan sonra müşteriye termal fişin aynısı gider; kargo haberi ayrı mesaj kalır', o.ilk === 98121 && o.ayni && o.kargo, o);
+T('A13 "Fişi Gör" ekranı ve tarayıcı baskısı aynı fiş', o.ekran && o.kagit && o.gen > 1000, o);
+
 // ---- B) gider
 o = await pc.evaluate(() => { db.rol = 'patron'; formKasaHareket(0, 'out'); const sec = $('kh-out').classList.contains('on') && !$('kh-in').classList.contains('on'); $('kh-t').value = '750'; $('kh-a').value = 'Elektrik'; kaydetKasaHareket();
   go('cari'); formOdeme(9002); $('o-t').value = '12000'; odemeGuncelle(); kaydetOdeme(9002); cariTab = 'gider'; rCari(); const liste = $('app').textContent; cariKart(9002); const kart = $('mB').textContent; closeM(); go('kasa'); const kasa = $('app').textContent;

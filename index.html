@@ -1050,7 +1050,7 @@ async function bulut2Baslat(o){o=o||{};
     if(!test&&['admin','ortak'].includes(rol)){try{const un=_fb.collection('isletme').doc(MAGAZA_ID).collection('denetim').where('sonuc','==','uyusmaz').onSnapshot(q=>{
       _b2.denetim=q.docs.map(d=>({id:d.id,...d.data()}));try{b2RozetCiz()}catch(e){}},()=>{});const d0=_b2.durdur;_b2.durdur=()=>{try{un()}catch(e){}d0&&d0();};}catch(e){}}
     if(!test&&['magaza','fasontakip'].includes(rol)){try{siparisGorDinle()}catch(e){}} /* v230: yeni müşteri siparişi bu ekranlara da düşer (yalnız görür) */
-    if(!test&&['admin','ortak'].includes(rol)){try{siparisDinle()}catch(e){}if(portalSunucuAcik())setTimeout(()=>{try{portalSunucuDenetle()}catch(e){}},5000);} /* v187 (kurallar: siparişleri yalnız admin okur): portal siparişleri Bulut 2'de de otomatik gelsin (eskiden yalnız eski senkronda / Portal ekranı açılınca) */
+    if(!test&&['admin','ortak'].includes(rol)){try{siparisDinle()}catch(e){}try{kayitDinle();yonBildirimYenile()}catch(e){}if(portalSunucuAcik())setTimeout(()=>{try{portalSunucuDenetle()}catch(e){}},5000);} /* v187 (kurallar: siparişleri yalnız admin okur): portal siparişleri Bulut 2'de de otomatik gelsin (eskiden yalnız eski senkronda / Portal ekranı açılınca) */
     if(r.mod==='yukle')toast('☁️ Bulut 2: bu cihazın verisi buluta yükleniyor…');else if(r.mod==='katil')toast('☁️ Bulut 2: buluttaki veri alınıyor…');
     return true;
   }catch(e){console.warn('bulut2',e);_b2=null;toast('⚠️ Bulut 2 başlatılamadı: '+((e&&e.message)||e));return false;}finally{_b2Basliyor=null;}})();
@@ -1324,7 +1324,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-268'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-270'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1467,7 +1467,7 @@ function portalCariCoz(bp){try{const uid=bp&&bp.uid;if(!uid||!_fb)return;
 async function bulutSiparisGonder(o){if(!bulutBaslat())return false;
   if(!bulutKul||!bulutKul.uid){toast('Sipariş için giriş yapmalısınız');return false}
   try{await _fb.collection('siparisler').add({...o,uid:bulutKul.uid,magaza:MAGAZA_ID,durum:'yeni',olusturma:Date.now()});return true;}catch(e){toast('Sipariş gönderilemedi: '+(e.message||e));return false}}
-/* neden verilirse (v268) müşteri siparişinin / isteğinin yanında görür; '' = eski sebep silinir (iptal geri alındı) */
+/* neden verilirse (v270) müşteri siparişinin / isteğinin yanında görür; '' = eski sebep silinir (iptal geri alındı) */
 function bulutSiparisDurum(bulutId,durum,neden){if(!bulutId||!bulutBaslat()||portalSunucuAcik())return;try{_fb.collection('siparisler').doc(bulutId).update(neden===undefined?{durum}:{durum,redNedeni:neden,redTarih:Date.now()}).catch(e=>{console.warn('sipdurum yazılamadı',e&&e.code)})}catch(e){}}
 // Onaylanan/reddedilen portal siparişleri: bir daha "bekleyen" olarak gelmesin diye yerel defter (buluta da senkronlanır)
 // Anahtar: bulutId varsa o, YOKSA yerel sipariş id'si ('bp'+id) — demo/kiosk (bulutId'siz) siparişlerde de çalışır.
@@ -1588,7 +1588,7 @@ async function _mbSil(){const j=localStorage.getItem('iq_musJeton')||'';localSto
 async function musBildirimKapat(){await _mbSil();toast('🔕 '+L('Bildirimler kapatıldı'));portalCiz();}
 /* bildirime dokununca müşterinin "Hesabım" ekranı açılır */
 function portalHesapGoster(){if(!bulutMusteriMod||!bulutKul||!bulutKul.onay)return;portalView='hesap';portalCiz();window.scrollTo(0,0);}
-if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='SIPARIS_BILDIRIM')portalHesapGoster();});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='SIPARIS_BILDIRIM')portalHesapGoster();else if(e.data&&e.data.type==='YONETIM_BILDIRIM')yonBildirimGoster(e.data.tur);});
 async function bulutCikisPortal(){try{siparisDinlemeDur();siparisMusDur();}catch(e){}try{await _mbSil()}catch(e){}try{await firebase.auth().signOut()}catch(e){}bulutKul=null;}
 function bulutAdminMi(){return !!(bulutKul&&bulutKul.rol==='admin')}
 // Admin: onay bekleyen kullanıcılar
@@ -1609,7 +1609,7 @@ async function bulutKullaniciSil(uid){
 // Erişimi kapat (pasife al) — kaydı silmeden girişi engelle (onay=false)
 async function bulutKullaniciPasif(uid){
   if(!bulutBaslat())return false;
-  try{await _fb.collection('kullanicilar').doc(uid).update({onay:false});return true;}catch(e){toast('Olmadı: '+(e.message||e));return false}
+  try{await _fb.collection('kullanicilar').doc(uid).update({onay:false,kapatildi:Date.now()});return true;}catch(e){toast('Olmadı: '+(e.message||e));return false}
 }
 // Admin: bulut kullanıcılarını yönet (onay / rol / cari bağla)
 async function bulutKullaniciYonet(){
@@ -1648,7 +1648,7 @@ function programHesabiAc(){if(!bulutAdminMi())return toast('⛔ Program hesabın
     const mail='program-'+_rastgele(6)+'@iqbasics.app',pw=_rastgele(16),secName='iqb-sec';let sec,uid=null;
     try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return toast('Bulut başlatılamadı: '+(e.code||e.message));}
     try{const cred=await sec.auth().createUserWithEmailAndPassword(mail,pw);uid=cred.user.uid;
-      await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',istenenRol:'ajan',ad:'Yazıcı programı',tel:'',onay:false,cariId:0,istenenCari:0,girisMail:mail,olusturma:Date.now()});
+      await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',acan:'yonetim',istenenRol:'ajan',ad:'Yazıcı programı',tel:'',onay:false,cariId:0,istenenCari:0,girisMail:mail,olusturma:Date.now()});
     }catch(e){try{await sec.auth().signOut()}catch(_){}return toast('Hesap açılamadı: '+(e.code||e.message));}
     try{await sec.auth().signOut()}catch(_){}
     try{await _fb.collection('kullanicilar').doc(uid).update({rol:'ajan',onay:true});}
@@ -1750,7 +1750,7 @@ async function bulutMusteriVeriYukle(){
   try{const d=await _fb.collection('musteri_veri').doc(bulutKul.uid).get();bulutMusVeri=d.exists?d.data():null;return bulutMusVeri;}
   catch(e){bulutMusVeri=null;return null}
 }
-/* v268: müşterinin buluttaki siparişleri + reddedilen ürün istekleri; yeni ret / iptal sebebiyle BİR KEZ bildirilir (görülenler cihazda saklanır, 7 günden eskisi sessiz).
+/* v270: müşterinin buluttaki siparişleri + reddedilen ürün istekleri; yeni ret / iptal sebebiyle BİR KEZ bildirilir (görülenler cihazda saklanır, 7 günden eskisi sessiz).
    Ret için sunucu telefon bildirimi göndermez → bildirim izni açık olsa da burada gösterilir. */
 var bulutIsteklerim=[];
 function _musSipAl(snap){const S=[],I=[];snap.forEach(d=>{const x={...d.data(),bid:d.id};(x.tip==='istek'?I:S).push(x);});
@@ -1799,26 +1799,24 @@ let _sipUnsub=null;
 function portalSunucuAcik(){try{return localStorage.getItem('iq_portalSunucu')==='1'}catch(e){return false}}
 function siparisDinle(){
   if(_sipUnsub)return; if(!bulutBaslat()||!bulutGirisli())return; if(portalSunucuAcik())return;
-  try{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})}catch(e){}
+  try{if('Notification'in window&&Notification.permission==='default')Notification.requestPermission().then(yonBildirimYenile).catch(()=>{})}catch(e){}
   try{
     _sipUnsub=_fb.collection('siparisler').where('magaza','==',MAGAZA_ID).where('durum','==','yeni').onSnapshot(snap=>{
       try{_fasonSipEsitle(snap)}catch(e){} /* v232: dış fason atölyesinin gördüğü arındırılmış kopya */
-      let n=0,ni=0;snap.forEach(doc=>{const o=siparisNormalize(doc.data());if(siparisIslendiMi(doc.id))return;
+      let n=0,ni=0,tek=null;snap.forEach(doc=>{const o=siparisNormalize(doc.data());if(siparisIslendiMi(doc.id))return;tek=tek?{}:{id:doc.id,mus:o.mus};
         if(o.tip==='istek'){db.stokBildirim=db.stokBildirim||[];if(!db.stokBildirim.some(x=>x.bulutId===doc.id))db.stokBildirim.push({id:_bpId(doc.id),uid:o.istekUid||0,mus:o.mus||'',tel:o.tel||'',tarih:o.tarih||Date.now(),bulutId:doc.id});ni++;return;}
         const _bp={id:_bpId(doc.id),bulutId:doc.id,mus:o.mus,mid:0,uid:o.uid||'',tarih:o.tarih||o.olusturma||Date.now(),kalemler:o.kalemler||[],tutar:o.tutar||0,not:o.not||'',tel:o.tel||'',adres:o.adres||'',sehir:o.sehir||'',kupon:o.kupon||null,calisan:o.calisan||''};
         db.bekleyenPortal.push(_bp);portalCariCoz(_bp);n++;});
       if(n||ni){save();try{if(typeof render==='function'&&typeof cur!=='undefined')render()}catch(e){}
         const ozet=[n?n+' yeni sipariş':'',ni?ni+' ürün isteği':''].filter(Boolean).join(' + ');
-        toast('🔔 '+ozet+' geldi!');
-        try{if(navigator.vibrate)navigator.vibrate([90,40,90])}catch(e){}
-        try{if('Notification'in window&&Notification.permission==='granted')new Notification('🔔 Yeni sipariş',{body:ozet+' geldi'+(n?' — onay bekliyor':'')});}catch(e){}}
+        _yonBildir('🔔 '+(tek.mus?tek.mus+' · ':'')+ozet+' geldi',n?'Onay bekliyor':'','siparis',tek.id);}
     },err=>{console.warn('sipdinle',err&&err.code);_sipUnsub=null;/* tekrar başlatılabilsin */});
   }catch(e){console.warn('sipdinle',e);}
 }
 /* portal sunucu kipinde, sunucunun 10 dakikadır almadığı portal siparişi var mı (işlev yayınlanmamış / hata) — yöneticiye uyarı; sipariş kaybolmaz, siparisler'de bekler */
 async function portalSunucuDenetle(){if(!portalSunucuAcik()||!bulutBaslat()||!bulutGirisli())return 0;try{const q=await _fb.collection('siparisler').where('magaza','==',MAGAZA_ID).where('durum','==','yeni').get();
   let n=0;q.forEach(d=>{const x=d.data()||{};if(!x.alindi&&Date.now()-(+x.olusturma||0)>600000)n++;});if(n)toast('⛔ '+n+' portal siparişi sunucuda işlenmedi (portal işlevi yayınlanmamış olabilir). Siparişler kaybolmadı — yöneticiye haber verin.');return n;}catch(e){return 0}}
-function siparisDinlemeDur(){if(_sipUnsub){try{_sipUnsub()}catch(e){}_sipUnsub=null;}if(_sipGorUnsub){try{_sipGorUnsub()}catch(e){}_sipGorUnsub=null;}_sipGorList=[];
+function siparisDinlemeDur(){if(_sipUnsub){try{_sipUnsub()}catch(e){}_sipUnsub=null;}if(_sipGorUnsub){try{_sipGorUnsub()}catch(e){}_sipGorUnsub=null;}_sipGorList=[];if(_kayitUnsub){try{_kayitUnsub()}catch(e){}_kayitUnsub=null;}_kayitBek=[];
   if(_fsUnsub){try{_fsUnsub()}catch(e){}_fsUnsub=null;}fasonSiparisler=[];}
 /* v232 DIŞ FASON ATÖLYESİ: onay bekleyen müşteri siparişlerini görür — ayrı, ARINDIRILMIŞ kopya (fason_siparis): yalnız ürün / renk / adet / tarih.
    Müşteri adı, telefon, adres, fiyat, not, kupon YAZILMAZ (atölye müşteriye ulaşamasın). Kopyayı yönetici / ortak cihazı tutar: sipariş onaylanınca ya da
@@ -1849,6 +1847,40 @@ function _yeniIsBildir(m,alt,ek){toast(m,3200);try{if(navigator.vibrate)navigato
   try{if(!('Notification'in window)||Notification.permission!=='granted')return;const o={body:alt||'',icon:'icon-192.png',...(ek||{})},duz=()=>{try{new Notification(m,o)}catch(e){}};
     /* Android'de bildirim yalnız servis çalışanı üzerinden gösterilebilir */
     if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(k=>k&&k.active?k.showNotification(m,o):duz()).catch(duz);else duz();}catch(e){}}
+/* ===== 🔔 v269 YÖNETİCİ BİLDİRİMİ: müşteri kayıt olunca (yalnız yönetici) ve sipariş verince (yönetici + ortak) =====
+   Uygulama açıkken buradaki dinleyiciler, kapalıyken sunucu (functions yeniSiparisBildir / yeniKayitBildir) haber verir. Cihaz anahtarı müşteri bildirimindeki gibi kişinin
+   KENDİ musteri_cihaz/{uid} belgesindedir. İkisi aynı etiketi (tag) taşır → telefonda tek bildirim görünür; uygulama ekrandaysa yalnız ekran yazısı çıkar. */
+function _yonBildir(m,alt,tur,id){if(musBildirimAcik()&&document.hasFocus()){toast(m,3200);try{if(navigator.vibrate)navigator.vibrate([90,40,90])}catch(e){}return;}
+  _yeniIsBildir(m,alt,{data:{yonetim:tur},...(id?{tag:'yeni-'+tur+'-'+id}:{})});}
+var _kayitUnsub=null,_kayitBek=[];
+/* onay bekleyen gerçek müşteri / fason / personel kaydı mı: yöneticinin kendi açtığı, erişimi kapatılan ve 30 günden eski kayıtlar sayılmaz */
+function kayitBekliyorMu(k){return !!k&&k.onay===false&&['musteri','fason'].includes(k.rol)&&!k.acan&&!k.kapatildi&&!(+k.cariId)&&k.istenenRol!=='ajan'&&Date.now()-(+k.olusturma||0)<30*86400000;}
+function _kayitAd(k){return (k.ad||k.tel||'İsimsiz')+(k.istenenRol&&k.istenenRol!=='musteri'?' ('+(ROL_AD[k.istenenRol]||k.istenenRol)+')':'');}
+/* Bildirilen kayıtlar cihazda hatırlanır: uygulama kapalıyken gelen kayıt açılışta bir kez bildirilir; ilk çalışmada eskiler sessizce hatırlanır */
+function kayitDinle(){if(_kayitUnsub||!bulutBaslat()||!bulutGirisli()||!bulutAdminMi())return;
+  try{_kayitUnsub=_fb.collection('kullanicilar').where('onay','==',false).onSnapshot(q=>{const L=[];q.forEach(d=>{const k={...d.data(),uid:d.id};if(kayitBekliyorMu(k))L.push(k);});
+      L.sort((a,b)=>(b.olusturma||0)-(a.olusturma||0));_kayitBek=L;let g=null;try{g=JSON.parse(localStorage.getItem('iq_kayitGor')||'null')}catch(e){}
+      if(!g&&q.metadata&&q.metadata.fromCache)return; /* ilk çalışmada eksik önbellek listesi "hepsi bu" sanılmasın */
+      const yeni=g?L.filter(k=>!g.includes(k.uid)):[];try{localStorage.setItem('iq_kayitGor',JSON.stringify([...new Set([...(g||[]),...L.map(k=>k.uid)])].slice(-300)))}catch(e){}
+      if(yeni.length)_yonBildir('👤 '+(yeni.length>1?yeni.length+' yeni kayıt var':_kayitAd(yeni[0])+' kayıt oldu'),'Onayınızı bekliyor','kayit',yeni.length===1?yeni[0].uid:'');
+      try{if(cur==='panel')render()}catch(e){}
+    },err=>{console.warn('kayitdinle',err&&err.code);_kayitUnsub=null;});}catch(e){console.warn('kayitdinle',e);}}
+function _yonBildirimKisi(){return !bulutMusteriMod&&!!bulutKul&&bulutKul.onay===true&&['admin','ortak'].includes(bulutKul.rol);}
+/* izin zaten verilmişse (ve kişi kapatmadıysa) bu cihaz kendiliğinden kaydedilir; anahtar değiştiyse yenilenir */
+function yonBildirimYenile(){try{if(_yonBildirimKisi()&&musBildirimUygun()&&Notification.permission==='granted'&&localStorage.getItem('iq_yonBildirim')!=='0')musBildirimYaz().then(()=>{if(cur==='portal')render()}).catch(e=>console.warn('bildirim',e&&(e.code||e.message)));}catch(e){}}
+function yonBildirimKart(){if(!_yonBildirimKisi())return '';const kim=bulutKul.rol==='admin'?'Müşteri kayıt olunca ve sipariş verince':'Müşteri sipariş verince';
+  const kutu=(m,b)=>`<div class="okbox" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span>📲 ${m}</span>${b||''}</div>`,dugme=(ad,fn)=>`<button class="btn ghost sm" style="width:auto;margin:0;padding:6px 10px;flex:0 0 auto" onclick="${fn}">${ad}</button>`;
+  if(!musBildirimUygun())return _iosTarayici()?kutu('iPhone\'a bildirim gelmesi için: Safari\'de Paylaş → "Ana Ekrana Ekle" deyin, uygulamayı ana ekrandan açın.'):'';
+  if(Notification.permission==='denied')return kutu('Bildirim izni kapalı. Telefon ayarlarından bu uygulamaya bildirim izni verin.');
+  return musBildirimAcik()?kutu(kim+' bu cihaza bildirim gelir <b style="color:var(--good)">✓ açık</b>',dugme('Kapat','yonBildirimKapat()')):kutu(kim+' bu cihaza bildirim gelsin',dugme('🔔 Aç','yonBildirimAc()'));}
+async function yonBildirimAc(){let izin;try{izin=await Notification.requestPermission()}catch(e){izin='denied'} /* iPhone: izin yalnız düğmeye basınca istenebilir → ilk iş */
+  if(izin!=='granted'){render();return toast('Bildirim izni verilmedi');}
+  try{localStorage.removeItem('iq_yonBildirim');await musBildirimYaz();toast('🔔 Bildirimler açıldı');}catch(e){console.warn('bildirim',e);toast('Bildirim açılamadı, sonra tekrar deneyin ('+((e&&(e.code||e.message))||'?')+')');}
+  render();}
+async function yonBildirimKapat(){localStorage.setItem('iq_yonBildirim','0');await _mbSil();toast('🔕 Bildirimler kapatıldı');render();}
+/* bildirime dokununca: yeni kayıt → onay ekranı, sipariş → Portal */
+function yonBildirimGoster(tur){const pv=$('pov');if(!_yonBildirimKisi()||(pv&&getComputedStyle(pv).display!=='none'))return; /* müşteri sayfası açık: telefon müşterinin elinde olabilir */
+  if(tur==='kayit'&&bulutAdminMi())bulutKullaniciYonet();else if(canSee('portal'))go('portal');}
 function sipGorAc(bid){const o=_sipGorList.find(x=>x.bid===bid);if(!o)return toast('Sipariş artık beklemiyor (onaylandı ya da reddedildi)');const para=paraGoster();
   const adet=(o.kalemler||[]).reduce((a,k)=>a+(+k.mik||0),0);
   open_('📮 Müşteri Siparişi',`<div class="mini">${esc(o.mus||'')}${o.sehir?' · '+esc(o.sehir):''} · ${tstr(o.olusturma||o.tarih||Date.now())}</div>
@@ -1917,7 +1949,7 @@ async function _sifirla(ornek){const e=_sfEngel();if(e)return toast('⛔ '+e,400
     try{if(_fb&&bulutGirisli()&&(await _fb.collection('magaza').doc(MAGAZA_ID).get()).exists){const y=db.yayinSon;await bulutYayinla();if(db.yayinSon===y)ek.push('müşteri kataloğu');}}catch(x){ek.push('müşteri kataloğu');}
     go('panel');open_(gitti&&!ek.length?'✅ Sıfırlandı':'⚠️ Sıfırlama tamamlanmadı',`<div class="${gitti&&!ek.length?'okbox':'warnbox'}">${gitti?'Bütün kayıtlar silindi'+(ornek?', yeni örnek veriler yüklendi':'')+'.':'Bazı işlemler buluta gönderilemedi. İnternet gelince kendiliğinden yeniden denenir; Ayarlar → Bulut Senkronu ekranından izleyin.'+(ornek?' Örnek veriler yüklenmemiş olabilir.':'')}${ek.length?'<br>Silinemeyen: '+esc(ek.join(', '))+'. Sıfırlamayı yeniden çalıştırın.':''}</div><button class="btn" style="margin-top:12px" onclick="closeM()">Tamam</button>`);
   }catch(x){console.warn('sifirla',x);open_('⚠️ Sıfırlama yarıda kaldı',`<div class="warnbox">${esc((x&&x.message)||String(x))}</div><div class="mini">Yedek dosyanız duruyor. Sıfırlamayı yeniden çalıştırabilirsiniz.</div>`);}
-  finally{_sfCalisiyor=false;_sfYedekT=0;try{siparisDinle()}catch(x){}}}
+  finally{_sfCalisiyor=false;_sfYedekT=0;try{siparisDinle();kayitDinle()}catch(x){}}}
 /* Bulut 2 dışındaki belgeler: müşteri siparişleri, müşterinin gördüğü bakiye / geçmiş, fasona gönderilen işler. Silinemeyenlerin adı döner. */
 async function _sifirlaBulutEk(){const hata=[];if(!_fb||!bulutGirisli())return hata;
   const sil=async(ad,sorgu)=>{try{const q=await sorgu.get({source:'server'}),L=[];q.forEach(d=>L.push(d.ref));for(let i=0;i<L.length;i+=20)await Promise.all(L.slice(i,i+20).map(r=>r.delete()));}catch(e){console.warn('sifirla',ad,e&&e.code);hata.push(ad);}};
@@ -1972,7 +2004,7 @@ function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('show');
 let _cYes=null;
 /* v260: iptal sebebi (ZORUNLU, kullanıcı kararı 28.12.2026) — onay penceresine eklenir; yazılan sebep onYes'e verilir, kayıtta iptalNedeni olarak durur */
 const IPTAL_NEDENLERI=['Müşteri vazgeçti','Ürün yok','Yanlış girildi','Ödeme gelmedi','Fiyatta anlaşılamadı'];
-/* v268: ret sebepleri; musteriye=true → yazılan sebebi müşterinin de göreceği söylenir */
+/* v270: ret sebepleri; musteriye=true → yazılan sebebi müşterinin de göreceği söylenir */
 const RET_NEDENLERI=['Stokta yok','Artık üretilmiyor','Sipariş adedi az','Fiyat değişti','Önce eski borç kapanmalı'];
 function _nedenAlani(musteriye,ret){const ad=ret?'Ret sebebi':'İptal sebebi';return `<label style="margin-top:12px">${ad}</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px">${(ret?RET_NEDENLERI:IPTAL_NEDENLERI).map(n=>`<button type="button" class="btn ghost sm" style="width:auto;padding:6px 10px" onclick="this.parentNode.nextElementSibling.value=this.textContent">${esc(n)}</button>`).join('')}</div><input data-iptal-neden="${ad}" maxlength="200" placeholder="Sebep seç ya da yaz">${musteriye?'<div class="mini" style="margin-top:6px">📣 Bu sebep müşteriye de bildirilir.</div>':''}`;}
 function _nedenOku(kutu){const i=$(kutu).querySelector('[data-iptal-neden]');return i?i.value.trim().slice(0,200):undefined;}
@@ -2491,6 +2523,7 @@ function rPanel(){
   const yon=db.rol==='patron'||db.rol==='ortak',fsn=db.rol==='fason';
   const bSat=!fsn&&canSee('satis'),bUre=!fsn&&canSee('uretim'),bHam=!fsn&&canHammadde();
     if(yon&&canSee('portal'))db.bekleyenPortal.forEach(o=>bekleyen.push({ic:'📮',bg:'var(--thr-s)',t:o.mus+' · portal siparişi',s:o.kalemler.length+' kalem · '+TL(o.tutar),act:()=>portalOnay(o.id)}));
+    if(yon&&_kayitBek.length)bekleyen.push({ic:'👤',bg:'var(--thr-s)',t:_kayitBek.length===1?_kayitAd(_kayitBek[0])+' · yeni kayıt':_kayitBek.length+' yeni kayıt',s:(_kayitBek.length===1?'':_kayitBek.slice(0,3).map(_kayitAd).join(', ')+(_kayitBek.length>3?'…':'')+' · ')+'onayınızı bekliyor',act:()=>bulutKullaniciYonet()});
     if(['magaza','fasontakip'].includes(db.rol))_sipGorList.forEach(o=>bekleyen.push({ic:'📮',bg:'var(--thr-s)',t:o.mus+' · yeni müşteri siparişi',s:(o.kalemler||[]).length+' kalem · onay bekliyor'+(para?' · '+TL(o.tutar):''),act:()=>sipGorAc(o.bid)}));
     if(yon&&_finansYonetici()){const dt=duzeltmeTalepleri();if(dt.length)bekleyen.push({ic:'📝',bg:'var(--thr-s)',t:dt.length+' satış düzeltme talebi — onay bekliyor',s:dt.slice(0,3).map(x=>x.s.mus).join(', ')+(dt.length>3?'…':'')+' · cari / stok etkiler',act:()=>duzeltmeTalepleriAc()});} /* v194 (K2) */
     if(bSat){const onSip=db.satislar.filter(s=>s.eksikStok&&!s.iptal&&s.teslimDurum==='ayrildi');const bek=onSip.filter(s=>onSipEksik(s).length),gel=onSip.filter(s=>!onSipEksik(s).length);const ad=a=>a.slice(0,3).map(s=>s.mus).join(', ')+(a.length>3?'…':'');
@@ -5839,7 +5872,7 @@ function faturaYazdir(id,irsaliye){const s=db.satislar.find(x=>x.id===id);if(!s)
   setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('printing');st.remove()},1200)},200);
 }
 function fisTermalOnizle(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
-  open_('Fiş',`<div class="mini">Gerçek yazı — net ve keskin. Yazdır ile PDF olarak da kaydedebilirsin.</div>
+  open_('Fiş',`<div class="mini">Termal yazıcıdan çıkan ve WhatsApp'tan giden fişin aynısı. Yazdır ile PDF olarak da kaydedebilirsin.</div>
     <div style="display:flex;justify-content:center;margin:12px 0;background:repeating-conic-gradient(#e9ebf2 0% 25%,#fff 0% 50%) 50%/16px 16px;border-radius:10px;padding:14px"><div style="width:380px;max-width:100%;box-shadow:0 3px 16px rgba(0,0,0,.25);background:#fff;border-radius:4px;overflow:hidden">${fisHTML(s)}</div></div>
     <button class="btn" onclick="fisTermal(${id})">🖨️ Yazdır / PDF olarak kaydet</button>
     <button class="btn ghost sm" style="margin-top:8px" onclick="fisWhatsapp(${id})">📱 WhatsApp'tan gönder</button>
@@ -5850,87 +5883,18 @@ function fisTermalOnizle(id){const s=db.satislar.find(x=>x.id===id);if(!s)return
 let _fisTemizT=null;
 function fisPrintTemizle(){if(_fisTemizT){clearTimeout(_fisTemizT);_fisTemizT=null;}document.body.classList.remove('printing','thermal');const s=document.getElementById('thermStyle');if(s)s.remove();const pa=document.getElementById('printarea');if(pa)pa.innerHTML='';}
 // iPhone/Android/bilgisayar — en uyumlu yol: fişi ANA pencerede bas, sadece fiş görünür.
-// (iframe iOS'ta bazen ana sayfayı basıyordu.) Görsel = fisResimData → format doğru, koyu.
+// (iframe iOS'ta bazen ana sayfayı basıyordu.)
 function fisTermal(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
-  // GERÇEK YAZI (HTML) yazdır → vektörel, PDF gibi net
   const pa=document.getElementById('printarea');pa.innerHTML=fisHTML(s);
   let st=document.getElementById('thermStyle');if(st)st.remove();
   st=document.createElement('style');st.id='thermStyle';
   st.textContent='@media print{@page{size:80mm auto;margin:2mm}body.printing>*{display:none!important}body.printing #printarea{display:block!important;padding:0;margin:0}body.printing #printarea .fisdoc{width:100%!important;font-size:2.7mm!important;box-shadow:none!important;padding:0!important;border:none!important}}';
   document.head.appendChild(st);
   document.body.classList.add('printing');
-  setTimeout(()=>{try{window.print()}catch(e){}_fisTemizT=setTimeout(fisPrintTemizle,4000);},120);
+  const bas=()=>{try{window.print()}catch(e){}_fisTemizT=setTimeout(fisPrintTemizle,4000);},r=pa.querySelector('img');setTimeout(()=>r.decode().then(bas,bas),120);
 }
-// QR'ı küçük data-url olarak üret (HTML fişe gömmek için)
-function fisQR(text,px){if(!window.qrcode)return '';try{const qr=window.qrcode(0,'M');qr.addData(text);qr.make();const n=qr.getModuleCount();const qs=Math.max(2,Math.floor((px||240)/n));const sz=n*qs;const c=document.createElement('canvas');c.width=c.height=sz;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,sz,sz);g.fillStyle='#000';for(let r=0;r<n;r++)for(let cc=0;cc<n;cc++)if(qr.isDark(r,cc))g.fillRect(cc*qs,r*qs,qs,qs);return c.toDataURL('image/png');}catch(e){return '';}}
-function _fisTot(l,v,big){return `<div style="border-top:1px dashed #000;display:flex;justify-content:space-between;align-items:baseline;padding:${big?'.5em 0 .1em':'.38em 0 .1em'}"><span style="font-weight:${big?800:700};font-size:${big?'1.5em':'1em'}">${l}</span><b style="font-size:${big?'1.62em':'1.06em'}">${v}</b></div>`;}
-// Fişi GERÇEK HTML olarak üret (ekran + yazdırma = vektörel net)
-function fisHTML(s){
-  const SYM={TL:'₺',USD:'$',EUR:'€'};const pb=s.pb||'TL';
-  const num=v=>{let t=(+v||0).toFixed(2);if(t.endsWith('0'))t=t.slice(0,-1);return t;};
-  const fmt=(v,cur)=>num(v)+(SYM[cur||pb]||'₺');
-  const m=cari(s.mid);
-  const d=new Date(s.tarih);const tarih=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  let toplamAdet=0;s.kalemler.forEach(k=>toplamAdet+=(+k.mik||0));
-  const _dv=satisDiv(s)||1;const araToplam=(s.araToplam!=null?(+s.araToplam||0)/_dv:(+s.tutar||0));const iskT=araToplam*(s.iskonto||0)/100;
-  const kdvHaric=(araToplam-iskT)*(1+(+s.vadeFarki||0)/100);const kdvTutar=+s.kdvTutar||0;
-  const satici=s.satici||db.satici||'';
-  const curSym=(m&&m.paraTercih&&SYM[m.paraTercih])?(' '+SYM[m.paraTercih]):(pb!=='TL'?' '+SYM[pb]:'');
-  const adres=(db.firmaAdres||'').split(/\n|\s\/\s|\//).map(x=>x.trim()).filter(Boolean);
-  const DB='1px dashed #000';
-  const rows=s.kalemler.map(k=>{const u=urun(k.uid);const kod=(u&&u.kod)||k.urun||'—';
-    let r=`<tr style="font-weight:800"><td style="padding-top:.25em">${esc(kod)}</td><td></td><td style="text-align:right">${+k.mik||0}</td><td style="text-align:right;white-space:nowrap">${fmt(k.fiyat/_dv)}</td><td style="text-align:right;white-space:nowrap">${fmt((+k.mik||0)*(+k.fiyat||0)/_dv)}</td></tr>`;
-    (k.renkler||[]).forEach(rr=>{r+=`<tr style="font-weight:600;font-size:.78em"><td></td><td style="padding-left:.6em">${esc(rr.ad||'—')}</td><td style="text-align:right">${+rr.mik||0}</td><td></td><td></td></tr>`;});
-    return r;}).join('');
-  const odeme=(s.odemeler&&s.odemeler.length)?s.odemeler:(s.odenen>0?[{tur:'Nakit',tutar:s.odenen,pb}]:[]);
-  const qtext=fisPortalLink(s); // müşteriye özel pazar-yeri linki — aldıkları sepette hazır
-  const qr=fisQR(qtext,300);
-  const logo=db.firmaLogo?`<img src="${guvenliSrc(db.firmaLogo)}" style="max-width:72%;max-height:4.6em;object-fit:contain">`:`<div style="font-size:2em;font-weight:800;letter-spacing:.5px">${esc((db.firma||'IQ BASICS').toLocaleUpperCase('tr-TR'))}</div>`;
-  return `<div class="fisdoc" style="font-size:15px;line-height:1.34;font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#000;background:#fff;padding:1em 1.1em;box-sizing:border-box">
-    <div style="text-align:center;margin-bottom:.3em">${logo}</div>
-    <div style="border-top:${DB};margin:.4em 0"></div>
-    <div style="text-align:center;font-size:1.5em;font-weight:800">Satış Fişi</div>
-    <div style="border-top:${DB};margin:.4em 0"></div>
-    ${adres.map(a=>`<div style="text-align:center;font-weight:700;font-size:.9em">${esc(a)}</div>`).join('')}
-    <div style="margin-top:.55em;font-weight:700;font-size:.98em">
-      ${db.firmaTel||db.firmaWp?`<div>📞 ${esc(db.firmaTel||db.firmaWp)}</div>`:''}
-      ${db.firmaTelegram?`<div>✈️ ${esc(db.firmaTelegram)}</div>`:''}
-      ${db.firmaSite?`<div>🌐 ${esc(db.firmaSite)}</div>`:''}
-    </div>
-    <div style="font-weight:700;font-size:.82em;margin-top:.55em">Müşteri:</div>
-    <div style="border:${DB};padding:.5em .6em;margin-top:.15em">
-      <div style="font-size:1.32em;font-weight:800">${esc((s.mus||'—')+curSym)}</div>
-      ${m&&m.adres?`<div style="font-weight:700;font-size:.9em">${esc(m.adres)}</div>`:''}
-      ${m&&(m.ulke||m.sehir)?`<div style="font-weight:700;font-size:.9em">${esc((m.ulke||m.sehir||'').toLocaleUpperCase('tr-TR'))}</div>`:''}
-      ${m&&m.tel?`<div style="font-weight:700;font-size:.9em">${esc(m.tel)}</div>`:''}
-    </div>
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:.6em">
-      <div style="font-size:.85em"><div>Tarihi: ${tarih}</div>${satici?`<div>Satıcı: ${esc(satici)}</div>`:''}</div>
-      <div style="font-size:1.55em;font-weight:800;white-space:nowrap">No. ${s.id}</div>
-    </div>
-    <table style="width:100%;border-collapse:collapse;margin-top:.5em;font-size:1.02em">
-      <thead><tr style="font-weight:800;border-bottom:2px solid #000"><td>Kod</td><td>Renk</td><td style="text-align:right">Adet</td><td style="text-align:right">Fiyat</td><td style="text-align:right">Toplam</td></tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-    <div style="display:inline-block;border:${DB};padding:.25em .8em;margin-top:.6em;font-weight:800;font-size:1.02em">Toplam Adet: ${toplamAdet}</div>
-    <div style="margin-top:.4em">
-      ${s.iskonto?_fisTot('İndirim %'+s.iskonto,'−'+fmt(iskT)):''}
-      ${s.vadeFarki?_fisTot('Vade farkı %'+s.vadeFarki,'+'+fmt((araToplam-iskT)*s.vadeFarki/100)):''}
-      ${_fisTot('Toplam KDV hariç',fmt(kdvHaric))}
-      ${s.kdv?_fisTot('KDV %'+s.kdv,fmt(kdvTutar)):''}
-      ${s.tasima?_fisTot('Taşıma / Kargo','+'+fmt(s.tasima)):''}
-      ${(s.ekstralar||[]).map(x=>_fisTot(esc(x.ad),'+'+fmt(x.tutar))).join('')}
-      ${_fisTot('TOPLAM',fmt(s.tutar),true)}
-      <div style="border-top:${DB};margin-top:.3em"></div>
-    </div>
-    <div style="display:flex;margin-top:.7em">
-      <div style="flex:1;border:${DB};padding:.4em .5em"><div style="text-align:center;font-weight:700;margin-bottom:.15em">Ödeme</div>${odeme.length?odeme.map(o=>`<div style="display:flex;justify-content:space-between;font-size:.88em"><span>${esc(o.tur||'Nakit')} ${SYM[o.pb||pb]||'₺'}</span><b>${num(o.tutar)}</b></div>`).join(''):'<div style="font-size:.85em;text-align:center;color:#555">—</div>'}</div>
-      <div style="flex:1;border:${DB};border-left:none;padding:.4em .5em;text-align:center"><div style="font-weight:700;margin-bottom:.15em">Kargo</div>${s.sevkiyat?`<div style="font-weight:700;font-size:.88em">${esc(s.sevkiyat)}</div>`:''}${s.tasima?`<div style="font-size:.88em">${num(s.tasima)}</div>`:''}${(!s.sevkiyat&&!s.tasima)?'<div style="font-size:.85em;color:#555">—</div>':''}</div>
-    </div>
-    <div style="border:${DB};padding:.4em .5em;margin-top:.5em;font-weight:700;font-size:.88em">Not:${s.not?' '+esc(s.not):''}</div>
-    ${qr?`<div style="text-align:center;margin-top:.8em"><img src="${qr}" style="width:9.5em;height:9.5em;image-rendering:pixelated"></div>`:''}
-  </div>`;
-}
+/* v268: ekrandaki fiş, tarayıcıdan yazdırılan ve WhatsApp'a giden AYNI resimdir (fisTermalCiz) — ayrı fiş tasarımı yok */
+function fisHTML(s){return `<img class="fisdoc" alt="Satış fişi" src="${fisTermalCiz(s).c.toDataURL('image/png')}" style="width:100%;display:block">`;}
 window.addEventListener('afterprint',()=>{if(document.body.classList.contains('printing'))fisPrintTemizle();});
 /* ===== OTOMATİK YAZDIRMA — fişi resme çevir, buluttaki kuyruğa gönder =====
    Bilgisayardaki "yazıcı ajanı" bu kuyruğu dinler ve termal yazıcıya basar. */
@@ -9968,6 +9932,7 @@ function rPortal(){
     ${bulutVar()?`<div style="margin-top:8px"><button class="btn sm" onclick="bulutYayinla()">☁️ Buluta Yayınla (katalog)${db.yayinSon?' · <span style="font-weight:600;opacity:.85">son '+tstr(db.yayinSon)+'</span>':''}</button></div>
     <label class="switch" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:11px 13px"><span>⚡ <b>Otomatik yayınla</b> — ürün/fiyat/stok/kupon değişince kendiliğinden güncellensin <span class="mini" style="text-transform:none">(elle basmana gerek kalmaz)</span></span><input type="checkbox" ${db.otoYayin?'checked':''} onchange="db.otoYayin=this.checked;save();toast(this.checked?'⚡ Otomatik yayın açık — değişiklikler kendiliğinden gider ✓':'Otomatik yayın kapalı');if(this.checked)bulutYayinla()"></label>
     <div class="okbox" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span>🔔 Siparişler otomatik geliyor${_sipUnsub?' <b style="color:var(--good)">✓ dinleniyor</b>':''}</span><button class="btn ghost sm" style="width:auto;margin:0;padding:6px 10px;flex:0 0 auto" onclick="bulutSiparisleriCek()">🔄 Yenile</button></div>
+    ${yonBildirimKart()}
     <div style="margin-top:8px"><button class="btn ghost sm" onclick="bulutKullaniciYonet()">👥 Bulut Kullanıcıları <span id="bk-rozet"></span></button></div>
     <div class="g2" style="margin-top:8px"><button class="btn ghost sm" onclick="bulutFasonYayinla()">🧵 Fasona İş Gönder</button><button class="btn ghost sm" onclick="bulutFasonDurumCek()">📥 Fason Durumları</button></div>
     <div style="margin-top:8px"><button class="btn sm" onclick="bulutDavetLinki()">🔗 Davet Linki & QR Oluştur</button></div>`:''}
@@ -10021,6 +9986,7 @@ function sipIlerlet(sid){const s=db.satislar.find(x=>x.id===sid);if(!s)return;co
 function sipBildir(sid,oto,asamaKey){const s=db.satislar.find(x=>x.id===sid);if(!s)return;const m=cari(s.mid);const a=(asamaKey&&SIP_ASAMA.find(x=>x.k===asamaKey))||SIP_ASAMA[sipAsamaIx(s)];
   const durum={onaylandi:'onaylandı, hazırlığa alınıyor.',hazirlaniyor:'hazırlandı, kargoya hazırlanıyor.',kargoda:'kargoya verildi, yolda.',teslim:'teslim edildi.'}[a.k]||a.t;
   const tel=((m&&m.tel)||s.tel||'');
+  if(a.k==='onaylandi'&&satisGorur(s))return fisWhatsapp(sid); /* v268 (kullanıcı kararı): satıştan sonra müşteriye termal fişin aynısı gider */
   waAc(tel,{bas:'SİPARİŞ',alt:'No '+s.id,dosya:'siparis-'+s.id,son:_TESEKKUR,kutu:[['Müşteri',(m&&m.ad)||s.mus||'—'],['Tarih',new Date().toLocaleDateString('tr-TR')]],govde:[{yazi:'Siparişiniz *'+durum+'*'},
     {tablo:{bas:['Ürün','Miktar'],sat:(s.kalemler||[]).map(k=>({h:[k.urun,k.mik+' '+(k.birim||'')]}))}},satisGorur(s)?{toplam:[['TOPLAM',money(s.tutar,s.pb),'g']]}:null]},{ad:(m&&m.ad)||s.mus||''});}
 // ---- Aşama takibi TÜM siparişlerde (portal + elle) ----
@@ -10145,7 +10111,7 @@ function kuponPaylas(i){const k=(db.kuponlar||[])[i];if(!k)return;const indTxt=k
   const url=location.href.split('#')[0]+'#siparis';
   const txt=`🎟️ *${db.firma||'IQ Basics'}* size özel kupon!\n\nKod: *${k.kod}* — ${indTxt} indirim${k.minTutar?` (min ${TL(k.minTutar)} sepet)`:''}${k.bitis?`\n⏳ Son: ${tstr(k.bitis)}`:''}\n\nKatalog: ${url}\nSepette kodu girin, indirim uygulansın.`;
   waAc('',txt,{bas:'KUPON'});}
-/* v268: müşterinin siparişi / ürün isteği SEBEPLE reddedilir; müşteri siparişinin yanında görür, uygulamasına bildirim gelir, WhatsApp mesajı hazırlanır */
+/* v270: müşterinin siparişi / ürün isteği SEBEPLE reddedilir; müşteri siparişinin yanında görür, uygulamasına bildirim gelir, WhatsApp mesajı hazırlanır */
 function portalRed(id){if(_kurtarma.durum!=='tamam')return _kUyar();const o0=db.bekleyenPortal.find(x=>x.id===id);if(!o0)return toast('Sipariş artık beklemiyor');
   askConfirm((o0.mus||'Müşteri')+' · '+TL(o0.tutar)+'\n\nSipariş reddedilsin mi?',neden=>{const o=db.bekleyenPortal.find(x=>x.id===id);
     if(!o||(o.bulutId&&((db.islenenSiparis||[]).includes(o.bulutId)||(db.satislar||[]).some(s=>s.bulutId===o.bulutId)))){rPortal();return toast('Bu sipariş başka cihazdan işlenmiş — reddedilmedi');}
@@ -10391,7 +10357,7 @@ async function _musteriBulutHesapAc(c){
   let sec;try{sec=firebase.apps.find(a=>a&&a.name===secName)||firebase.initializeApp(FB_CONFIG,secName);}catch(e){return {d:'hata',m:'Bulut başlatılamadı: '+(e.code||e.message)};}
   let uid=null;
   try{const cred=await sec.auth().createUserWithEmailAndPassword(authMail,pw);uid=cred.user.uid;
-    await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',istenenRol:'musteri',ad:c.ad||'',tel:c.tel||'',onay:false,cariId:0,istenenCari:c.id,girisMail:authMail,olusturma:Date.now()});
+    await sec.firestore().collection('kullanicilar').doc(uid).set({rol:'musteri',acan:'yonetim',istenenRol:'musteri',ad:c.ad||'',tel:c.tel||'',onay:false,cariId:0,istenenCari:c.id,girisMail:authMail,olusturma:Date.now()});
   }catch(e){try{await sec.auth().signOut()}catch(_){}
     if(e.code==='auth/email-already-in-use')return {d:'kayitli',m:'Bu telefonla zaten bir bulut hesabı var'+(ayni.length?' (aynı telefon: '+ayni.join(', ')+')':'')+' — "👥 Bulut Kullanıcıları"ndan kontrol edip bu cariye bağlayın'};
     if(e.code==='auth/too-many-requests'||e.code==='auth/quota-exceeded')return {d:'sinir',m:'Bulut kısa sürede çok hesap açılmasını sınırladı — biraz sonra yeniden deneyin'};

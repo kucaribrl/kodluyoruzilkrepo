@@ -1,4 +1,4 @@
-// v268 — RET / İPTAL SEBEBİ MÜŞTERİYE. Gerçek index.html, sahte bulut (siparisler belgeleri bellekte), dış ağ kapalı. A ret · B iptal · C müşteri telefonu.
+// v270 — RET / İPTAL SEBEBİ MÜŞTERİYE. Gerçek index.html, sahte bulut (siparisler belgeleri bellekte), dış ağ kapalı. A ret · B iptal · C müşteri telefonu.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

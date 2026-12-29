@@ -34,7 +34,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   WhatsApp v238'den beri yalnız elle: mesaj uygulamada hazırlanır, WhatsApp'ta açılır (`waAc`); otomatik gönderim / `wa_kuyruk` / `wa-agent` yok.
   v251: mesaj düz yazı değil resim / PDF gider: yeni gönderim `waAc(tel, metin ya da belge, {ad, bas, not, diger, sonra})` ile yazılır (test 101).
   v253: görünüm "Kurumsal" (kullanıcının seçimi; `mesajCiz`: lacivert başlık + logo, bilgi kutusu, tablo, toplam bandı); tutar / kalem taşıyan mesaj belge nesnesidir (`makbuzBelge`, `ekstreBelge`…).
-  v254: satış fişi bu görünümde değil, termal yazıcıdan çıkan fişin AYNISI gider (kullanıcı kararı): `fisTermalCiz`, `fisEscPosText`'in satırlarını çizer; fişi değiştirince ikisi birlikte değişir.
+  v254: satış fişi bu görünümde değil, termal yazıcıdan çıkan fişin AYNISI gider (kullanıcı kararı): `fisTermalCiz`, `fisEscPosText`'in satırlarını çizer; fişi değiştirince ikisi birlikte değişir. v268: satıştan sonraki ilk mesaj, "Fişi Gör" ekranı ve tarayıcı baskısı (`fisHTML`) da bu resimdir.
   v245: depocuda WhatsApp hiç açılmaz; sipariş aşaması müşterinin portal belgesine yönetici / ortak cihazından kendiliğinden yazılır (`sipMusteriYansit`), uygulamada bildirim çıkar (test 98).
 - Yayın: GitHub Pages, `main` dalından. Çalışma dalına push yalnız GitHub testlerini çalıştırır.
 
@@ -63,8 +63,10 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   süzgecinde `satLok(s)` kullan. Depoda olmayan mal öbür depodan istenir: `db.transferler` kaydı `{satisId, sevk:{d:'istendi'|'yolda'|'geldi'|'yok'}}`; stok satış anında taşınır, `sevk.d` stoğa dokunmaz (test 113).
 - Müşteri takibi (v247): satışın aşaması + eksik ürünü `satisTakip` (index.html ↔ `js/bulut2/portal.mjs`, test 53 / 99 aynı tutar) → `musteri_veri` (`sipMusteriYansit`); telefon bildirimini
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
-- Ret / iptal sebebi (v268): müşterinin siparişi / ürün isteği reddedilince ya da portaldan gelen (`bulutId`) satış / ön sipariş iptal edilince `siparisler/{id}` belgesine `durum:'red'|'iptal'` + `redNedeni` + `redTarih` yazılır
-  (`bulutSiparisDurum`); müşteri uygulaması gösterir ve bir kez bildirir (`_musRedBildir`, test 114). Uygulama kapalıyken telefon bildirimi YOK (`functions` ister).
+- Yönetici bildirimi (v269): kayıt / sipariş gelince açık uygulamada `kayitDinle` / `siparisDinle`, kapalıyken `functions` `yeniKayitBildir` / `yeniSiparisBildir` (metin `yonetimBildirimi`,
+  `js/bulut2/portal.mjs`); anahtar yine kişinin `musteri_cihaz/{uid}` belgesinde, iki yol aynı etiketi kullanır (test 114).
+- Ret / iptal sebebi (v270): müşterinin siparişi / ürün isteği reddedilince ya da portaldan gelen (`bulutId`) satış / ön sipariş iptal edilince `siparisler/{id}` belgesine `durum:'red'|'iptal'` + `redNedeni` + `redTarih` yazılır
+  (`bulutSiparisDurum`); müşteri uygulaması gösterir ve bir kez bildirir (`_musRedBildir`, test 115). Uygulama kapalıyken telefon bildirimi YOK (`functions` ister).
 - Gün sonu (v202): bulutta `isletme/{iid}/gunSonuGuncel` + yalnız eklenebilir `gunSonuGecmis` (`js/gunsonu-gecmis.mjs`); `db.gunSonu` yalnız kopya.
 - Rol/izin: `ROLLER`, `rolYetki`, `canSee`, `adminMi`, `paraGoster`, `karGoster`. İstemci kontrolü tek başına güvenlik değildir; gerekirse kurallar da güncellenir.
 - Her şeyi sıfırla (v262): bulut açıkken toplu silme yalnız `sifirlaAc` ile; yeni liste eklersen iş kaydıysa `_veriBosalt`'a da ekle (test 108).

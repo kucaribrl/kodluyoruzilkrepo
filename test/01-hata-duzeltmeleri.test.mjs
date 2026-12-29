@@ -129,11 +129,11 @@ const out = await page.evaluate(async () => {
 
     // ===== H12/H13: fişler =====
     const sFis = { id: 777, tip: 'satis', mid: 501, mus: 'Musteri A', tarih: Date.now(), kalemler: [{ uid: 601, urun: 'Polo TL', mik: 2, birim: 'adet', fiyat: 400 }], araToplam: 800, iskonto: 0, kdv: 0, kdvTutar: 0, tasima: 5, ekstralar: [{ ad: 'Nakış', tutar: 3 }], tutar: 28, odenen: 0, kesik: 0, pb: 'USD', satisKur: 40, odemeler: [] };
-    const html = fisHTML(sFis);
+    const fk = []; fisEscPosText(sFis, fk); const html = fk.map(x => x.t || '').join('\n'); /* v268: tek fiş var — ekran, baskı ve WhatsApp bu satırları gösterir */
     ok('H12: fişte Nakış satırı var', html.includes('Nakış'));
     ok('H12: fişte Taşıma satırı var', html.includes('Taşıma / Kargo'));
-    ok('H12: TOPLAM 28$ (taşıma dahil)', /TOPLAM[\s\S]{0,60}28(\.0)?\$/.test(html), (html.match(/TOPLAM[\s\S]{0,80}/)||[''])[0]);
-    ok('H13: kalem fiyatı PB (10$)', html.includes('10.0$')||html.includes('10$'), '');
+    ok('H12: TOPLAM 28$ (taşıma dahil)', /TOPLAM {5,}28,00\$/.test(html), (html.match(/TOPLAM[\s\S]{0,80}/)||[''])[0]);
+    ok('H13: kalem fiyatı PB (10$)', html.includes(' 10,00$'), '');
     const esc1 = fisEscPosText(sFis);
     ok('fiş: ESC/POS hatasız', !!esc1 && esc1.length > 100);
     const kayit = []; fisEscPosText(sFis, kayit); const wa = JSON.stringify(kayit); /* v254: WhatsApp fişi = termal fişin satırları */
