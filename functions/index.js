@@ -3,14 +3,14 @@
 // kasa ↔ kasa hareketleri, tür sınırları) burada denetlenir. İstemci kodundan bağımsızdır: aynı saf mantık (js/bulut2/denetim.mjs)
 // sunucu tarafında, sunucudaki kayıtlarla çalışır. Sonuç isletme/{iid}/denetim/{işlem} belgesine yazılır (yalnız yönetici okur;
 // istemci yazamaz — kurallar). Uyuşmazlık işlemi geri ALMAZ (çevrimdışı-öncelikli mimari): yöneticiye görünür, mutabakatla izlenir.
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { denetle } from './bulut2/denetim.mjs';
 import { dogrula, sorguAlanlari, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
-import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi } from './bulut2/portal.mjs';
+import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi, retBildirimi } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
 
@@ -228,3 +228,12 @@ async function yonetimeBildir(tur, id, kayit) { const b = yonetimBildirimi(tur, 
     .catch(e => console.warn('yonetimeBildir', tur, id, e && e.message)))); }
 export const yeniSiparisBildir = onDocumentCreated({ document: 'siparisler/{id}', region: BOLGE }, (ev) => yonetimeBildir('siparis', ev.params.id, ev.data && ev.data.data()));
 export const yeniKayitBildir = onDocumentCreated({ document: 'kullanicilar/{id}', region: BOLGE }, (ev) => yonetimeBildir('kayit', ev.params.id, ev.data && ev.data.data()));
+
+// ---- v273 RET / İPTAL BİLDİRİMİ: yönetici müşterinin siparişini / ürün isteğini reddedince ya da siparişini iptal edince müşteriye sebebiyle gider (uygulama kapalıyken de).
+//  Hiçbir kayda yazmaz; etiket uygulamadaki bildirimle aynı → telefonda tek bildirim.
+export const retBildir = onDocumentUpdated({ document: 'siparisler/{id}', region: BOLGE }, async (ev) => {
+  const b = ev.data && retBildirimi(ev.data.before.data(), ev.data.after.data(), Date.now()); if (!b) return;
+  const k = await vt.collection('kullanicilar').doc(b.uid).get(); if (!k.exists || k.data().onay !== true) return;
+  await cihazlaraGonder(b.uid, { baslik: b.baslik, govde: b.govde, etiket: 'ret-' + ev.params.id }, 'retBildir ' + ev.params.id)
+    .catch(e => console.warn('retBildir', ev.params.id, e && e.message));
+});
