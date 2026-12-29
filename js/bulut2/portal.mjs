@@ -65,6 +65,14 @@ export function yonetimBildirimi(tur, k) { if (!k) return null; const kisa = (x,
   const L = Array.isArray(k.kalemler) ? k.kalemler.filter(Boolean) : [];
   return { roller, baslik: '🔔 ' + mus + ' sipariş verdi', govde: L.slice(0, 3).map(x => kisa(x.urun, 40) + ' ×' + (+x.mik || 0)).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) + ' ürün' : '') + (L.length ? '\n' : '') + 'Onay bekliyor' }; }
 
+// v273 — müşterinin siparişi / ürün isteği reddedilince ya da siparişi iptal edilince MÜŞTERİYE bildirim metni (uygulamadaki _musRedBildir ile aynı haber).
+// once / sonra: siparisler/{id} belgesinin değişiklikten önceki / sonraki hali. Yalnız yeni ret / iptal, 24 saatten taze olan; tutar yazmaz. Dönüş: null | { uid, baslik, govde }.
+export function retBildirimi(once, sonra, simdi) { const o = sonra || {}, e = once || {}; if (!o.uid || !['red', 'iptal'].includes(o.durum) || !(+o.redTarih > 0)) return null;
+  if ((e.durum === o.durum && +e.redTarih === +o.redTarih) || simdi - o.redTarih >= BILDIRIM_TAZE) return null; const kisa = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const istek = o.tip === 'istek', L = Array.isArray(o.kalemler) ? o.kalemler.filter(Boolean) : [], neden = kisa(o.redNedeni, 200);
+  const urun = istek ? kisa(o.istekUrun, 80) : L.slice(0, 3).map(x => kisa(x.urun, 40) + ' ×' + (+x.mik || 0)).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) + ' ürün' : '');
+  return { uid: String(o.uid), baslik: istek ? '❌ Ürün isteğiniz reddedildi' : o.durum === 'iptal' ? '🚫 Siparişiniz iptal edildi' : '❌ Siparişiniz reddedildi', govde: [neden && 'Sebep: ' + neden, urun].filter(Boolean).join('\n') }; }
+
 // Müşterinin özel belgesi (musteri_veri/{uid}) — uygulamadaki musVeriBelge ile AYNI alanlar. bakiye TL (özet kuruş / 100).
 export function musteriBelgesi({ cari, bakiyeKurus = 0, dovizKurus = {}, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
   const gecmis = satislar.filter(s => s && String(s.mid) === String(id) && s.tip !== 'iade' && !s.iptal).sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, GECMIS_LIMIT)

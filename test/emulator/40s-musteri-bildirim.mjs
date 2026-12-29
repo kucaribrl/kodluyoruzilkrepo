@@ -54,5 +54,10 @@ try {
   await yaz('siparisler/sp1', { uid: A.uid, mus: 'A', durum: 'yeni', tutar: 5, kalemler: [{ urun: 'Polo', mik: 2 }] }); await yaz('kullanicilar/yeni1', { rol: 'musteri', onay: false, ad: 'Yeni' }); await yaz('kullanicilar/yeni2', { rol: 'musteri', onay: false, ad: 'Elle', acan: 'yonetim' });
   T('S10 yeni sipariş ve yeni kayıt yöneticinin cihazına gönderilir', await kadar(() => say(/yonetimeBildir["' ,]*siparis["' ,]*sp1/g) && say(/yonetimeBildir["' ,]*kayit["' ,]*yeni1/g), 60000), cik.slice(-900));
   T('S11 yöneticinin kendi açtığı hesap bildirilmez', !say(/kayit["' ,]*yeni2/g));
+  // v273 ret / iptal bildirimi: müşterinin kendi cihazına
+  await yaz(cihaz, jet()); await yaz('siparisler/sp2', { uid: A.uid, mus: 'A', durum: 'yeni', tutar: 5, kalemler: [{ urun: 'Polo', mik: 2 }] }); const s2 = await oku('siparisler/sp2');
+  await yaz('siparisler/sp1', { ...s2, durum: 'onaylandi' }); await yaz('siparisler/sp2', { ...s2, durum: 'red', redNedeni: 'Stokta yok', redTarih: Date.now() }, Y.t);
+  T('S12 yönetici reddedince müşterinin cihazına bildirim gönderilir', await kadar(() => say(/retBildir["' ,]*sp2/g), 60000), cik.slice(-900));
+  T('S13 onaylanan sipariş ret bildirimi üretmez', !say(/retBildir["' ,]*sp1/g));
 } catch (e) { fail++; console.log('FAIL beklenmeyen — ' + (e && e.stack)); }
 await kapat(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);
