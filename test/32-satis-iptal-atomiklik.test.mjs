@@ -273,7 +273,7 @@ const TABAN = {
   kirikStokUygula: 'f06e13d1da9f1767',
   defoUygula: '08930395b2c8a7f8',
   revertSatis: '1be85dd420636592',
-  satisGeriAl: 'b3a2fcd637d253e5' /* v270: kayıttan SONRA müşterinin siparişine durum yazılır (stok / para aynı; test 115 B2) */,
+  satisGeriAl: 'b3a2fcd637d253e5' /* v271: kayıttan SONRA müşterinin siparişine durum yazılır (stok / para aynı; test 116 B2) */,
   transferStokUygula: '06fd6711ac3da230',
   lokStokRenk: 'fd2ae5ad65c2edc8',
   _isEmriStoklaCommit: '2364325f3e178922', /* v216: iş emri → ürün stok birimi çevrimi (test 78) */

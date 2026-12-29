@@ -66,11 +66,11 @@ geri yapıştırmak en hızlı geri dönüştür (Console'un kural geçmişinden
   Otomatik gönderim (bilgisayardaki WhatsApp programı) v238'de kaldırıldı.
 
 ### Müşteri bildirimi (v247)
-Müşteri portalda **Hesabım → 🔔 Bildirimleri aç** der; sipariş hazırlanınca, kargoya verilince, teslimde ve eksik ürün çıkınca telefonuna bildirim gider.
+Müşteri portalda **Hesabım → 🔔 Bildirimleri aç** der; sipariş hazırlanınca, kargoya verilince, teslimde, eksik ürün çıkınca ve sipariş / istek reddedilince ya da iptal edilince (v271, `retBildir`) telefonuna bildirim gider.
 iPhone'da önce müşteri bağlantısı Safari'de açılıp *Paylaş → Ana Ekrana Ekle* yapılmalı.
 Sunucu tarafı (kural + `siparisBildir` işlevi) 22.12.2026'da yayınlandı. Yalnız `firestore.v2.rules`, `functions/` ya da `js/bulut2/portal.mjs` içindeki bildirim metni / kararı değişirse yeniden yüklenir (Google Cloud Shell: https://shell.cloud.google.com, `iq-basics` projesinin sahibi olan Google hesabıyla):
 ```bash
-cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir,functions:yeniSiparisBildir,functions:yeniKayitBildir
+cd ~ && K=iq-yayin-$(date +%s) && git clone --depth 1 https://github.com/kucaribrl/kodluyoruzilkrepo.git $K && cd $K && echo '{"firestore":{"rules":"firestore.v2.rules"},"functions":{"source":"functions"}}' > firebase.json && (cd functions && npm install && npm run hazirla) && firebase deploy --project iq-basics --only firestore:rules,functions:siparisBildir,functions:yeniSiparisBildir,functions:yeniKayitBildir,functions:retBildir
 ```
 Bitince "Deploy complete!" yazar. Bir adım hata verirse sonrakiler çalışmaz; komut baştan yeniden çalıştırılabilir (her seferinde yeni klasör açar, hiçbir şey silmez).
 

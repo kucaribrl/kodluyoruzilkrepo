@@ -1,6 +1,7 @@
-// v270 — RET / İPTAL SEBEBİ MÜŞTERİYE. Gerçek index.html, sahte bulut (siparisler belgeleri bellekte), dış ağ kapalı. A ret · B iptal · C müşteri telefonu.
+// v271 — RET / İPTAL SEBEBİ MÜŞTERİYE. Gerçek index.html, sahte bulut (siparisler belgeleri bellekte), dış ağ kapalı. A ret · B iptal · C müşteri telefonu · D sunucunun bildirim metni.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+import { retBildirimi } from '../js/bulut2/portal.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const srv = http.createServer((req, res) => {
   if (req.url.includes('sw.js')) { res.writeHead(404); return res.end(); }
@@ -70,6 +71,12 @@ const C = await ev(() => { const r = {}, L = [], t = Date.now(), B = _yeniIsBild
 T('C1 ret, iptal ve istek reddi müşteriye sebebiyle birer kez bildirilir; eski kayıtlar sessiz', C.ilk.length === 3 && C.tekrar === 3 && C.ilk.some(x => /reddedildi/.test(x[0]) && /Stokta/.test(x[1])) && C.ilk.some(x => /iptal edildi/.test(x[0]) && /Kumaş gelmedi/.test(x[1])) && C.ilk.some(x => /isteğiniz reddedildi/.test(x[0]) && /Üretilmiyor/.test(x[1])), C);
 T('C2 "Hesabım" ve ayrıntıda durum + sebep yazar, HTML olarak çalışmaz; bekleyen istek listelenmez', /Reddedildi/.test(C.ekran) && /İptal edildi/.test(C.ekran) && C.ekran.includes('Kumaş gelmedi') && C.ekran.includes('Üretilmiyor') && !C.ekran.includes('Bekleyen istek') && /İptal edildi/.test(C.ayrinti) && C.ayrinti.includes('Kumaş gelmedi') && !C.kotu, C);
 T('C3 reddedilen ürün yeniden istenebilir, yeni istek eski ret yüzünden silinmez', C.istek === 0 && C.yeniIstek === 1, C);
+const O = await ev(() => { let n = 0; const B = _yeniIsBildir, A = musBildirimAcik, F = document.hasFocus; _yeniIsBildir = () => n++; musBildirimAcik = () => true; const g = id => _musSipAl([{ id, data: () => ({ durum: 'red', redNedeni: 'x', redTarih: Date.now(), kalemler: [] }) }]);
+  document.hasFocus = () => true; g('o1'); const r = [n, $('toast').textContent]; document.hasFocus = () => false; g('o2'); r.push(n); _yeniIsBildir = B; musBildirimAcik = A; document.hasFocus = F; return r; });
+T('C4 telefon bildirimi açık ve uygulama ekrandayken yalnız ekran yazısı çıkar (sunucununkiyle iki kez olmaz)', O[0] === 0 && /reddedildi/.test(O[1]) && O[2] === 1, O);
+{ const z = Date.now(), y = { uid: 'm1', durum: 'yeni', tutar: 4321, tel: '0555', kalemler: [{ urun: 'Polo', mik: 2 }] }, red = { ...y, durum: 'red', redNedeni: 'Stokta yok', redTarih: z }, a = retBildirimi(y, red, z), b = retBildirimi({ ...y, durum: 'onaylandi' }, { ...red, durum: 'iptal' }, z), c = retBildirimi(y, { ...red, tip: 'istek', istekUrun: 'Kemer', kalemler: [] }, z);
+  T('D1 sunucu metni: ret / iptal / istek ayrı, sebep ve ürün var, tutar / telefon yok', /Siparişiniz reddedildi/.test(a.baslik) && a.govde === 'Sebep: Stokta yok\nPolo ×2' && /iptal edildi/.test(b.baslik) && /isteğiniz/.test(c.baslik) && /Kemer/.test(c.govde) && !/4321|0555/.test(JSON.stringify([a, b, c])), [a, b, c]);
+  T('D2 aynı ret yeniden, eski ret, onay ve damgasız eski kayıt bildirilmez; yeniden iptal bildirilir', [[red, { ...red, x: 1 }, z], [y, red, z + 25 * 3600000], [y, { ...y, durum: 'onaylandi' }, z], [y, { ...y, durum: 'red' }, z]].every(q => retBildirimi(...q) === null) && !!retBildirimi({ ...red, durum: 'onaylandi', redNedeni: '' }, { ...red, durum: 'iptal', redTarih: z + 1 }, z + 1)); }
 if (process.env.GORSEL) { await page.setViewportSize({ width: 400, height: 1100 }); await page.screenshot({ path: process.env.GORSEL }); }
 T('sayfa hatası yok', !errs.length, errs);
 console.log(`${ok} PASS, ${fail} FAIL`); await br.close(); srv.close(); process.exit(fail ? 1 : 0);
