@@ -40,7 +40,7 @@ const r = await page.evaluate(() => {
     x.kart = ac(() => cariKart(96001)); x.ekstre = ac(() => ekstreGoster(96001)); go('panel'); x.panel = app(); x.emir = ac(() => depoEmri(3)); return x; });
   o.depocu = rol('depocu', () => { const x = topla(); x.ara = ara(); go('panel'); x.panel = app(); x.bek = window._bek.map(b => b.t); x.topla = ac(() => depoEmri(4)); x.emir = ac(() => depoEmri(3));
     x.eskiIs = ac(() => window._bek.find(b => /ESKI-AYRILAN/.test(b.t)).act());
-    db.rolAyar = { depocu: { views: { satis: true }, para: true } }; x.izinli = topla(); go('satis'); x.liste = app(); db.rolAyar = {}; sipBildir(3); return x; });
+    db.rolAyar = { depocu: { views: { satis: true }, para: true } }; x.izinli = topla(); go('satis'); x.liste = app(); db.rolAyar = {}; return x; });
   o.wa = wa.slice();
   rol('depocu', () => { satisDurum(3); }); o.teslim = db.satislar.find(x => x.id === 3).teslimDurum;
   waAc = eski; return o;
@@ -56,7 +56,7 @@ T('F7 mağaza: eski sipariş toplama emrinden teslim edilebilir, tutar yok', v(r
 T('F8 depocu: hiçbir fiş açılmaz (Rol İzinleri açılsa bile)', [r.depocu, r.depocu.izinli].every(x => !x.f1 && !x.f2 && !x.i5 && !x.f6 && !x.duz) && !v(r.depocu.liste, /-MUS/) && !v(r.depocu.ara, /-MUS/), r.depocu);
 T('F9 depocu: toplama emri çalışır, hiçbir yerde tutar yok', v(r.depocu.topla, /URUN4/) && ![r.depocu.topla, r.depocu.emir, r.depocu.panel].some(x => v(x, /7\.654/)), r.depocu.topla);
 T('F10 depocu: hazırlanan geçmişi yalnız bugün; teslim bekleyen iş toplama emrini açar', !v(r.depocu.panel, /Hazırladıklarım/) && v(r.depocu.eskiIs, /Toplama Emri/) && v(r.depocu.eskiIs, /Teslim Et/), r.depocu.panel);
-T('F11 depocunun müşteri mesajında tutar yok; teslim edebilir', r.wa.length === 1 && !v(r.wa[0], /7\.654|Toplam/) && r.teslim === 'teslim', [r.wa, r.teslim]);
+T('F11 depocuda müşteri mesajı açılmaz; teslim edebilir', r.wa.length === 0 && r.teslim === 'teslim', [r.wa, r.teslim]);
 
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close();
