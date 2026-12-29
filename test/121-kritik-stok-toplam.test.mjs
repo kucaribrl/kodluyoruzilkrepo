@@ -37,6 +37,22 @@ T('A3 stok listesinde rozetler', R.pill === 'Burada yok,Azaldı,Tükendi,Var,Var
 T('A4 rapordaki kritik bölümü de toplama bakar', !/BURADAYOK[^\n]*\n[^\n]*kritik 10/.test(R.rapor), R.rapor);
 T('A5 açık yer değişince kritik liste aynı kalır', R.liste2 === R.liste && R.pill2 === 'Var,Burada yok', R);
 
+// v278 — yoldaki transfer toplamdadır
+const Y = await page.evaluate(() => {
+  const r = {}, B = 'L-2', A = lokListe().find(l => !['L-2', 'L-d'].includes(l.id)).id; setAktifLok(A); db.transferler = [];
+  const u = db.urunler.find(x => x.ad === 'COK'), rk = u.renkler[0], n = () => [sirketStok(u), kritikMi(u), _katalogStok(rk)].join();
+  const kl = [{ uid: u.id, urun: u.ad, renk: 'Siyah', adet: 8 }], yolla = (id, to) => { transferStokUygula(kl, A, -1); db.transferler.push({ id, fromLok: A, toLok: to, kalemler: kl, tarih: Date.now(), durum: 'yolda' }); stokProjYukle(); save(); };
+  r.once = n(); yolla('T1', B); r.yolda = n(); go('stok'); r.satir = [...document.querySelectorAll('#stok-list .row')].find(e => e.innerText.includes('COK')).innerText;
+  u.kritik = 12; go('panel'); r.panel = document.getElementById('app').innerText; u.kritik = 10;
+  transferTeslim('T1'); r.teslim = n(); closeM();
+  transferStokUygula(kl, B, -1); transferStokUygula(kl, A, 1); stokProjYukle(); yolla('T2', B); const t = db.transferler.find(x => x.id === 'T2'); transferStokUygula(kl, A, 1); t.iptal = true; t.durum = 'iptal'; stokProjYukle(); r.iptal = n();
+  yolla('T3', 'L-p'); r.pasif = n(); return r;
+});
+T('B1 yoldaki mal toplama girer, ürün kritik olmaz; müşteri kataloğunda sayılmaz', Y.once === '12,false,12' && Y.yolda === '12,false,4', Y);
+T('B2 stok listesi ve ana ekran yoldaki adedi yazar', /Σ 12 toplam · 🚚 8 yolda/.test(Y.satir) && /COK[\s\S]*🚚 yolda 8/.test(Y.panel), Y);
+T('B3 teslim alınınca ve iptal edilince mal iki kez sayılmaz', Y.teslim === '12,false,12' && Y.iptal === '12,false,12', Y);
+T('B4 kapalı yere giden mal sayılmaz', Y.pasif === '4,true,4', Y);
+
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close();
 console.log(`\nSONUÇ: ${ok} ok, ${fail} FAIL`);
