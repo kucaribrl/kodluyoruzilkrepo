@@ -100,12 +100,29 @@ T('E4 mal geri yazıldıysa iptal geri alınamaz (stok eksiye düşmez)', (await
 // F) Tersi + bulunamadı + nakit iade
 await git('L-ana'); await ac([['Beyaz', 6]], 1500); T('F1 tersi: Zeytinburnu satışı Merter deposundan ister', /Beyaz: 2 ← Merter Depo/.test(await cov()), await cov()); await evet();
 const f = await son(); o = await oku(f.id); T('F2 para Zeytinburnu kasasına girer', await ev(() => hesap(9511).bakiye) === 1500 && f.magLok === 'L-ana' && f.lokId === 'D-zey', f);
-await ev(id => { db.rol = 'depocu'; setAktifLok('D-mer'); sevkYok(id, 0); sevkDurum(id, 'yolda'); }, o.sevk[0].id); await wait(150);
+await ev(id => { db.rol = 'depocu'; setAktifLok('D-mer'); sevkAdetGir(id, 0); $('dpe-adet').value = 0; depoEksikKaydet(); sevkDurum(id, 'yolda'); }, o.sevk[0].id); await wait(150);
 T('F3 rafta bulunamayan mal mağazaya / yöneticiye iş olur', await ev(() => { const a = sevkIsleri().length; db.rol = 'patron'; const x = sevkIsleri(); return a === 0 && x.length === 1 && x[0].is === 'yok' && x[0].t.sevk.d === 'yok'; }));
 await git('L-mer'); await ev(id => { iadeAl(id); }, c.id); await wait(150);
 await ev(() => { iadeAdet(0, 'Siyah', 1, 1); $('iade-nakit').checked = true; iadeCiz(); }); await wait(100);
 await ev(() => { const h = $('iade-hs'); if (h) h.value = '9512'; iadeKaydet(); }); await wait(250);
 T('F4 nakit iade Merter kasasından çıkar, hareket mağazaya yazılır, mal depoya döner', await ev(() => { const h = db.hareketler.slice(-1)[0]; return hesap(9512).bakiye === 0 && h.tur === 'İade' && h.lokId === 'L-mer'; }) && /^0\/0\/8\/1/.test(await stok()), { h: await ev(() => db.hareketler.slice(-1)[0]), s: await stok(), t: await ev(() => __toast.slice(-3)) });
+// H) v282: iki depocu da eksik adet girer; yollanan iş kaybolmaz
+await git('L-mer'); await ev(() => { stokProjKaydet(); const r = urun(9521).renkler[0]; r.loklar['D-zey'] = 8; r.loklar['D-mer'] = 1; stokProjYukle(); save(); }); await ac([['Siyah', 6]]); await evet();
+const hs = await son(), hid = (await oku(hs.id)).sevk[0].id, hst = await stok(), gir = (n, i = 0) => ev(([id, i, n]) => { sevkAdetGir(id, i); const v = $('dpe-adet').value; $('dpe-adet').value = n; depoEksikKaydet(); return v; }, [hid, i, n]);
+await depocu('D-zey'); await gir(4); await ev(id => sevkDurum(id, 'yolda'), hid); z = await depocu('D-zey');
+T('H1 yollayan depocu eksik adet girer; "Yolladım" deyince iş ana ekranda "Yolladıklarım"da kalır', /Yolladıklarım/.test(z.t) && /Siyah ×4/.test(z.t) && !z.say.length && await stok() === hst, z);
+T('H2 öbür depoya yollanan iş Satış ekranında da görünür, tutar yazmaz', await ev(() => { satisFilt = 'tum'; rSatis(); const t = $('app').textContent; return /Öbür depoya yollananlar/.test(t) && /Siyah ×4/.test(t) && !/₺/.test(t); }));
+await depocu('D-mer'); const onceki = await gir(3); await ev(id => sevkDurum(id, 'geldi'), hid);
+T('H3 alan depocu sayıp düzeltir; stok değişmez', onceki === '4' && await ev(id => { const k = db.transferler.find(t => t.id === id).kalemler[0]; return k.adet === 5 && k.bul === 3; }, hid) && await stok() === hst, { onceki });
+T('H4 mal gelince yöneticiye "eksik çıktı" işi düşer', await ev(id => { db.rol = 'patron'; const x = sevkIsleri().find(x => x.t.id === id); return x && x.is === 'yok' && /eksik çıktı/.test(sevkBaslik(x)) && /2 eksik/.test(sevkEksikOzet(x.t)); }, hid));
+await depocu('D-mer'); T('H5 toplama satırına dokununca bulunan adet hazır gelir', await ev(id => { depoTik(id, '0_0'); const v = $('dpe-adet').value; depoEksikKaydet(); return v; }, hs.id) === '4');
+await gir(5); T('H6 yanlış sayım düzeltilince toplama işareti ve eksik kalkar', await ev(id => { const s = db.satislar.find(x => x.id === id); return !(s.depoCheck || {})['0_0'] && !satEksikList(s).length; }, hs.id));
+await gir(0); T('H7 hepsi yanlış çıkarsa "bulunamadı" olur, geri düzeltilebilir', await ev(id => db.transferler.find(t => t.id === id).sevk.d, hid) === 'yok'); await gir(3);
+T('H8 düzeltince yeniden "geldi" olur', await ev(id => db.transferler.find(t => t.id === id).sevk.d, hid) === 'geldi');
+await ev(id => depoHazirla(id), hs.id); await evet();
+T('H9 işaretlemeden kapatılsa da eksik mağazaya geçer; hazırlanınca sayım kilitlenir', await ev(([id, h]) => { const s = db.satislar.find(x => x.id === id); return s.depo === 'hazir' && satEksikList(s)[0]?.eksik === 2 && !sevkSayilir(db.transferler.find(t => t.id === h)); }, [hs.id, hid]) && await stok() === hst);
+T('H10 teslim edilen sipariş depocunun Satış ekranından kaybolmaz', await ev(id => { const s = db.satislar.find(x => x.id === id), d = s.teslimDurum; s.teslimDurum = 'teslim'; satisFilt = 'tum'; rSatis(); const t = $('app').textContent; s.teslimDurum = d; db.rol = 'patron'; return t.includes('#' + id) && /teslim edildi/.test(t) && !/₺/.test(t); }, hs.id));
+await ev(id => { const s = db.satislar.find(x => x.id === id); s.teslimDurum = 'teslim'; stokProjKaydet(); const r = urun(9521).renkler; r[0].loklar['D-zey'] = 8; r[0].loklar['D-mer'] = 1; stokProjYukle(); save(); }, hs.id);
 // G) Bulut 2
 const g0 = await ev(async () => { bulutKul = { rol: 'admin' }; localStorage.setItem('iq_bulutMimari', '2'); const ok = await bulut2Baslat(); return { ok, mod: _b2 && _b2.mod }; });
 const bos = async () => { for (let i = 0; i < 80; i++) { await wait(80); if (!(await ev(() => _b2.m.durum().bekleyen))) break; } await wait(200); }; await bos();
