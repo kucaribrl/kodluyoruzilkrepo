@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v271';
+const CACHE = 'iqbasics-v272';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -103,7 +103,7 @@ self.addEventListener('push', (e) => {
   }));
 });
 /* Bildirime dokununca açık uygulama öne gelir, yoksa açılır. Müşteri bildirimi (data.musteri) müşterinin "Hesabım" ekranını açar;
-   personel bildirimi (v245: depocu hazırladı, yeni sipariş) uygulamayı açar; data.ac varsa (v271) ilgili sayfaya gider (index.html bildirimAc). */
+   personel bildirimi (v245: depocu hazırladı, yeni sipariş) uygulamayı açar; data.ac varsa (v272) ilgili sayfaya gider (index.html bildirimAc). */
 self.addEventListener('notificationclick', (e) => {
   const veri = e.notification.data || {}, musteri = !!veri.musteri, ac = !musteri && veri.ac ? String(veri.ac) : '';
   e.notification.close();

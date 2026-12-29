@@ -1,4 +1,4 @@
-// v271 — BİLDİRİME DOKUNUNCA İLGİLİ SAYFA AÇILIR: yönetici yeni siparişte Portal'daki siparişe, depocu toplama emrine, mağaza sipariş ayrıntısına gider.
+// v272 — BİLDİRİME DOKUNUNCA İLGİLİ SAYFA AÇILIR: yönetici yeni siparişte Portal'daki siparişe, depocu toplama emrine, mağaza sipariş ayrıntısına gider.
 // Yarım yazı sorulmadan silinmez; PIN / müşteri sayfası açıkken bekler; hiçbir işlem kendiliğinden yapılmaz. Sahte Firestore, dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
