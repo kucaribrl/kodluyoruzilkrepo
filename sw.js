@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v268';
+const CACHE = 'iqbasics-v269';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -102,14 +102,15 @@ self.addEventListener('push', (e) => {
   }));
 });
 /* Bildirime dokununca açık uygulama öne gelir, yoksa açılır. Müşteri bildirimi (data.musteri) müşterinin "Hesabım" ekranını açar;
-   personel bildirimi (v245: depocu hazırladı, yeni sipariş) uygulamanın kendisini açar. */
+   personel bildirimi (v245: depocu hazırladı, yeni sipariş) uygulamayı açar; data.ac varsa (v269) ilgili sayfaya gider (index.html bildirimAc). */
 self.addEventListener('notificationclick', (e) => {
-  const musteri = !!(e.notification.data && e.notification.data.musteri);
+  const veri = e.notification.data || {}, musteri = !!veri.musteri, ac = !musteri && veri.ac ? String(veri.ac) : '';
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
-    const c = (musteri && l.find((x) => x.url.includes('#siparis'))) || l[0];
-    if (!c) return self.clients.openWindow(musteri ? './#siparis?hesap=1' : './');
+    const c = l.find((x) => x.url.includes('#siparis') === musteri) || l[0];
+    if (!c) return self.clients.openWindow(musteri ? './#siparis?hesap=1' : ac ? './#bildirim=' + encodeURIComponent(ac) : './');
     if (musteri) c.postMessage({ type: 'SIPARIS_BILDIRIM' });
+    if (ac) c.postMessage({ type: 'BILDIRIM_AC', ac });
     return c.focus();
   }));
 });
