@@ -1312,7 +1312,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-263'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-264'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -3377,14 +3377,14 @@ function formUrun(id,base){
   const teds=db.cariler.filter(c=>c.tip==='tedarikci');
   const sezonlar=['','4 Mevsim','Yaz','Kış','İlkbahar','Sonbahar'];
   open_(id?'Ürün Düzenle':(base?'Yeni Ürün (kopya)':'Yeni Ürün'),`
-    <div class="tabs" id="u-tabs"><div class="tb on" id="ut-genel" onclick="urunTab('genel')">📋 Genel Bilgi</div><div class="tb" id="ut-stok" onclick="urunTab('stok')">🎨 Renk & Stok</div></div>
+    <div class="tabs" id="u-tabs"><div class="tb on" id="ut-genel" onclick="urunTab('genel')">📋 Genel Bilgi</div><div class="tb" id="ut-stok" onclick="urunStokSekme()">🎨 Renk & Stok</div></div>
     <div id="upane-genel">
       <label>Ürün Adı</label><input id="u-ad" value="${esc(u.ad||'')}" placeholder="Polo Yaka Triko">
       <label class="ckrow" style="margin-top:12px"><input type="checkbox" id="u-aktif" ${u.pasif?'':'checked'}><span>Aktif — satışta ve B2B'de görünür <span style="color:var(--sub);font-weight:600">(kapatırsan arşive/pasife alınır)</span></span></label>
       <label style="margin-top:12px">Bu ürünü nasıl elde ediyorsun?</label>
       <div class="seg2"><div class="o" id="kn-uretim" onclick="setKaynak('uretim')">🏭 Kendi Üretimim</div><div class="o" id="kn-alim" onclick="setKaynak('alim')">📥 Hazır Aldım</div></div>
       <div class="mini" id="kaynak-not" style="margin-top:6px"></div>
-      <div class="g2"><div><label>Ürün Kodu</label><input id="u-kod" value="${esc(u.kod||'')}" placeholder="2026Y001"></div><div><label>Kategori</label><input id="u-kat" value="${esc(u.kat||'')}" placeholder="Polo"></div></div>
+      <div class="g2"><div><label>Ürün Kodu</label><input id="u-kod" value="${esc(u.kod||'')}" placeholder="2026Y001" autocomplete="off" oninput="urunKodKontrol()"><div class="mini" id="u-kod-uyari" style="margin-top:4px"></div></div><div><label>Kategori</label><input id="u-kat" value="${esc(u.kat||'')}" placeholder="Polo"></div></div>
       <div class="g2"><div><label>Marka</label><input id="u-marka" value="${esc(u.marka||'')}" placeholder="Öz Marka"></div><div><label>Yıl</label><input id="u-yil" value="${esc(u.yil||'')}" placeholder="2026"></div></div>
       <div class="g2"><div><label>Mevsim</label><select id="u-sezon">${sezonlar.map(s=>`<option ${u.sezon===s?'selected':''}>${s}</option>`).join('')}</select></div><div><label>Ağırlık (gr)</label><input id="u-agirlik" type="number" value="${u.agirlik||''}" placeholder="0"></div></div>
       <label>Ürün Kumaşı</label><input id="u-kumas" value="${esc(u.kumas||'')}" placeholder="Süprem %100 Pamuk">
@@ -3415,6 +3415,12 @@ function formUrun(id,base){
   cizBeden();cizRenk();karInfo();setKaynak(uKaynak);
 }
 function setKaynak(k){uKaynak=k;const a=$('kn-uretim'),b=$('kn-alim');if(a)a.classList.toggle('on',k==='uretim');if(b)b.classList.toggle('on',k==='alim');const tw=$('ted-wrap');if(tw)tw.style.display=k==='alim'?'':'none';const n=$('kaynak-not');if(n)n.textContent=k==='alim'?'Ürünü hazır aldın — geldiği firmayı (tedarikçi) aşağıda seç.':'Ürünü kendin üretiyorsun — kumaş/aksesuar Hammadde\'den, kesim/dikim/nakış takibi Üretim modülünden gelir.'}
+/* v264: ürün kodu tek olur — kod yazılırken bakılır; aynı kod varken yeni üründe Renk & Stok'a geçilmez, kayıt hiç yapılmaz (kaydetUrun). Pasif ürünün kodu da doludur. */
+function urunKodSahibi(kod,haricId){const k=(''+(kod||'')).trim().toLowerCase();return k?db.urunler.find(x=>x.id!==haricId&&(''+(x.kod||'')).trim().toLowerCase()===k):undefined;}
+function urunKodUyari(kod,cak){return cak?`<span style="color:var(--bad);font-weight:700">⛔ "${esc(kod)}" kodu zaten var (${esc(cak.ad)}${cak.pasif?' · pasif':''}) — başka kod gir</span>`:'<span style="color:var(--good)">✓ Kod uygun</span>';}
+function urunKodKontrol(){const g=$('u-kod'),el=$('u-kod-uyari');if(!g||!el)return null;const kod=g.value.trim(),cak=urunKodSahibi(kod,fUrunId);
+  g.style.borderColor=cak?'var(--bad)':'';el.innerHTML=kod?urunKodUyari(kod,cak):'';return cak||null;}
+function urunStokSekme(){if(!fUrunId&&urunKodKontrol()){$('u-kod').focus();return toast('Bu kod zaten kullanılıyor: '+$('u-kod').value.trim());}urunTab('stok');}
 function urunTab(t){uTab=t;$('upane-genel').style.display=t==='genel'?'':'none';$('upane-stok').style.display=t==='stok'?'':'none';$('ut-genel').classList.toggle('on',t==='genel');$('ut-stok').classList.toggle('on',t==='stok')}
 function setUPB(v){uPB=v;const seg=$('u-pb-seg');if(seg)[...seg.children].forEach(c=>c.classList.toggle('on',c.textContent.trim().startsWith(PBSYM[v])));karInfo()}
 function cizBeden(){const b=$('beden-box');if(!b)return;
@@ -3621,7 +3627,7 @@ function karInfo(){const al=+$('u-alis')?.value||0,st=+$('u-satis')?.value||0,ky
 function kaydetUrun(id){
   const ad=$('u-ad').value.trim();if(!ad){urunTab('genel');return toast('Ürün adı gerekli')}
   const kod=$('u-kod').value.trim();if(!kod){urunTab('genel');$('u-kod')&&$('u-kod').focus();return toast('Ürün kodu gerekli')}
-  if(db.urunler.some(x=>x.id!==id&&(x.kod||'').trim().toLowerCase()===kod.toLowerCase())){urunTab('genel');$('u-kod')&&$('u-kod').focus();return toast('Bu kod zaten kullanılıyor: '+kod)}
+  if(urunKodSahibi(kod,id)){urunTab('genel');urunKodKontrol();$('u-kod')&&$('u-kod').focus();return toast('Bu kod zaten kullanılıyor: '+kod)}
   const birim=$('sb-seri').classList.contains('on')?'seri':'adet';
   const bedenler=birim==='seri'?fBeden.filter(x=>x.beden).map(x=>({beden:x.beden.trim(),adet:Math.max(1,+x.adet||1)})):[];
   const curU=id?urun(id):null,kullanilan=new Set(),yeniRenkler=[];let cifte=false;
@@ -9076,8 +9082,7 @@ function ieUrunAra(zorlaU){const ad=($('ie-ad')?.value||'').trim().toLowerCase()
 function ieKodKontrol(){const el=$('ie-kod-uyari');if(!el)return;const kod=($('ie-kod')?.value||'').trim();
   if(ieUrunId){el.innerHTML='<span style="color:var(--sub)">Mevcut ürüne üretim — kod sabit</span>';return}
   if(!kod){el.innerHTML='';return}
-  const cak=db.urunler.find(u=>u.kod&&(u.kod||"").toLowerCase()===kod.toLowerCase());
-  el.innerHTML=cak?`<span style="color:var(--bad)">⚠️ "${esc(kod)}" kodu zaten var (${esc(cak.ad)}) — başka kod gir</span>`:`<span style="color:var(--good)">✓ Kod uygun</span>`;
+  el.innerHTML=urunKodUyari(kod,urunKodSahibi(kod));
 }
 function cizIeFoto(){const b=$('ie-foto-box');if(!b)return;
   b.innerHTML=`<div class="satfoto" onclick="$('ie-foto-in').click()">${ieFoto?`<img src="${guvenliSrc(ieFoto)}"><span class="rm" onclick="event.stopPropagation();ieFoto='';cizIeFoto()">✕</span>`:'<span class="ph">📷 Numune / ürün fotoğrafı</span>'}</div><input type="file" id="ie-foto-in" accept="image/*" style="display:none" onchange="ieFotoSec(this)">`;
@@ -9196,7 +9201,7 @@ function kaydetIsEmri(){
   const ad=($('ie-ad').value||'').trim();if(!ad)return toast('Ürün adı gir');
   const kod=($('ie-kod').value||'').trim();
   if(!ieUrunId){if(!kod)return toast('Ürün kodu gir');
-    if(db.urunler.some(u=>u.kod&&(u.kod||"").toLowerCase()===kod.toLowerCase()))return toast('Bu kod zaten kullanılıyor — başka kod gir');}
+    if(urunKodSahibi(kod))return toast('Bu kod zaten kullanılıyor — başka kod gir');}
   const renkDagilim=ieRenk.filter(r=>(r.ad||'').trim()&&r.adet>0).map(r=>({ad:r.ad.trim(),adet:r.adet}));
   if(!renkDagilim.length)return toast('En az bir renk ve adet gir (toplam buradan hesaplanır)');
   const hedef=renkDagilim.reduce((a,r)=>a+r.adet,0);
