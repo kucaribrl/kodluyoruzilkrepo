@@ -1,0 +1,28 @@
+// v281 — Müşteri panelinden (portal) gelen satış, hangi yerde onaylanırsa onaylansın yönetici / ortağın satış listesinde işaretli görünür; toplamlar değişmez.
+import { chromium } from 'playwright';
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let ok = 0, fail = 0;
+const T = (n, c, x) => { if (c) { ok++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n + (x !== undefined ? ' — ' + JSON.stringify(x).slice(0, 900) : '')); } };
+const srv = http.createServer((req, res) => { const y = req.url.split('?')[0], p = path.join(ROOT, y === '/' ? 'index.html' : y);
+  try { const d = fs.readFileSync(p); res.writeHead(200, { 'Content-Type': /\.m?js$/.test(p) ? 'text/javascript' : p.endsWith('.html') ? 'text/html' : 'application/octet-stream' }); res.end(d); } catch { res.writeHead(404); res.end(); } }).listen(0);
+await new Promise(r => srv.once('listening', r));
+const br = await chromium.launch(), errs = [], c = await br.newContext({ serviceWorkers: 'block' }); await c.route(/^https?:\/\/(?!localhost)/, r => r.abort());
+const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto(`http://localhost:${srv.address().port}/`);
+await p.waitForFunction(() => window.kurtarmaDurumu && kurtarmaDurumu.durum === 'tamam' && typeof satisPanelden === 'function');
+const R = await p.evaluate(() => { const t = Date.now(), r = {}; db.rol = 'patron';
+  db.lokasyonlar = [{ id: 'L-ana', ad: 'Zeytinburnu', tip: 'magaza', depoId: 'D-zey' }, { id: 'L-mer', ad: 'Merter', tip: 'magaza', depoId: 'D-mer' }, { id: 'D-zey', ad: 'ZB Depo', tip: 'depo' }, { id: 'D-mer', ad: 'Merter Depo', tip: 'depo' }];
+  const s = (id, mus, tutar, lokId, ek) => ({ id, tip: 'satis', mid: 1, mus, tarih: t - id, tutar, odenen: 0, pb: 'TL', satisKur: 1, lokId, kalemler: [{ urun: 'Polo', mik: 1 }], odemeler: [], teslimDurum: 'ayrildi', ...ek });
+  db.satislar = [s(1, 'ZBNORMAL', 100, 'D-zey', { magLok: 'L-ana' }), s(2, 'ZBPANEL', 200, 'D-zey', { kaynak: 'portal' }), s(3, 'MERNORMAL', 400, 'D-mer', { magLok: 'L-mer' }), s(4, 'MERPANEL', 800, 'D-mer', { kaynak: 'portal' }), s(5, 'ZBTESLIM', 1600, 'D-zey', { kaynak: 'siparis', siparisId: 77, teslimDurum: 'teslim' }), s(6, 'ZBIPTAL', 50, 'D-zey', { kaynak: 'portal', iptal: true })];
+  db.musSiparis = [{ id: 77, mus: 'ZBBEKLER', mid: 1, tarih: t, lokId: 'D-zey', kaynak: 'portal', tur: 'on', durum: 'bekliyor', satirlar: [{ urun: 'Polo', istenen: 2, teslim: 1 }], onaylar: [], teslimler: [] }, { id: 78, mus: 'ZBKENDI', mid: 1, tarih: t, lokId: 'D-zey', kaynak: 'satis', tur: 'on', durum: 'bekliyor', satirlar: [], onaylar: [], teslimler: [] }];
+  const bak = () => { satisFilt = 'tum'; go('satis'); const o = {}; document.querySelectorAll('#app .row').forEach(e => { const m = /(ZB|MER)[A-Z]+/.exec(e.innerText); if (m) o[m[0]] = /Panelden/.test(e.innerText); }); return { o, t: document.getElementById('app').innerText }; };
+  setAktifLok('L-mer'); r.mer = bak(); r.toplam = [TL(1200), TL(3800)]; satisFis(2); r.fis = document.getElementById('ov').innerText; closeM(); satisFis(3); r.fis2 = document.getElementById('ov').innerText; closeM(); spListe(); r.sp = document.getElementById('ov').innerText; closeM();
+  setAktifLok('L-ana'); r.zey = bak(); db.rol = 'magaza'; setAktifLok('L-mer'); r.magaza = bak(); return r; });
+T('A1 Merter seçiliyken Zeytinburnu\'nda onaylanan panel satışı da görünür ve işaretlidir; Zeytinburnu\'nun normal satışı görünmez', R.mer.o.ZBPANEL && R.mer.o.MERPANEL && R.mer.o.ZBTESLIM && R.mer.o.ZBIPTAL && R.mer.o.MERNORMAL === false && !('ZBNORMAL' in R.mer.o), R.mer);
+T('A2 toplam yalnız seçili mağazanındır ve bu söylenir', R.mer.t.includes(R.toplam[0]) && /katılmaz/.test(R.mer.t), { t: R.mer.t.slice(0, 500), b: R.toplam });
+T('A3 satış ayrıntısında "Panelden" yazar, normal satışta yazmaz', /Panelden/.test(R.fis) && !/Panelden/.test(R.fis2), R.fis.slice(0, 300));
+T('A4 panelden gelen bekleyen sipariş de her mağazada işaretli görünür, öbür mağazanın kendi siparişi görünmez', /ZBBEKLER[\s\S]*Panelden/.test(R.sp) && !/ZBKENDI/.test(R.sp), R.sp);
+T('A5 öbür mağazada da aynı: Zeytinburnu\'nda Merter\'in panel satışı görünür, normal satışı görünmez', R.zey.o.MERPANEL && R.zey.o.ZBNORMAL === false && !('MERNORMAL' in R.zey.o), R.zey.o);
+T('A6 mağaza elemanı yalnız kendi mağazasının satışlarını görür', R.magaza.o.MERPANEL && !Object.keys(R.magaza.o).some(k => k.startsWith('ZB')), R.magaza.o);
+console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
+await br.close(); srv.close(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);
