@@ -106,7 +106,7 @@ await git('L-mer'); await ev(id => { iadeAl(id); }, c.id); await wait(150);
 await ev(() => { iadeAdet(0, 'Siyah', 1, 1); $('iade-nakit').checked = true; iadeCiz(); }); await wait(100);
 await ev(() => { const h = $('iade-hs'); if (h) h.value = '9512'; iadeKaydet(); }); await wait(250);
 T('F4 nakit iade Merter kasasından çıkar, hareket mağazaya yazılır, mal depoya döner', await ev(() => { const h = db.hareketler.slice(-1)[0]; return hesap(9512).bakiye === 0 && h.tur === 'İade' && h.lokId === 'L-mer'; }) && /^0\/0\/8\/1/.test(await stok()), { h: await ev(() => db.hareketler.slice(-1)[0]), s: await stok(), t: await ev(() => __toast.slice(-3)) });
-// H) v281: iki depocu da eksik adet girer; yollanan iş kaybolmaz
+// H) v282: iki depocu da eksik adet girer; yollanan iş kaybolmaz
 await git('L-mer'); await ev(() => { stokProjKaydet(); const r = urun(9521).renkler[0]; r.loklar['D-zey'] = 8; r.loklar['D-mer'] = 1; stokProjYukle(); save(); }); await ac([['Siyah', 6]]); await evet();
 const hs = await son(), hid = (await oku(hs.id)).sevk[0].id, hst = await stok(), gir = (n, i = 0) => ev(([id, i, n]) => { sevkAdetGir(id, i); const v = $('dpe-adet').value; $('dpe-adet').value = n; depoEksikKaydet(); return v; }, [hid, i, n]);
 await depocu('D-zey'); await gir(4); await ev(id => sevkDurum(id, 'yolda'), hid); z = await depocu('D-zey');
