@@ -52,6 +52,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   Bulut 2'nin alan listesidir (`_b2Alanlar`) — yeni listeyi ilgili domaine VE gerekiyorsa `MERGE_LISTELER`'e ekle; toplanan sayaç alanları (bakiye/stok)
   `js/bulut2/cekirdek.mjs` `OZET_ALAN` / `STOK_LISTE`.
 - Kayıtlar `_m` damgası taşır; silinenler `_tomb` ile izlenir. Kayıt fiziksel silinmez: iptal = `iptal:true` (çizili kalır).
+  Tek istisna (v263, kullanıcı kararı): yalnız patron (`patronMu`; ortak değil) satışı / malzeme siparişini / ürünü "Tamamen Sil"er. Geçmişi olan ürün `silindi:true` ile ekranlardan kalkar (kâr maliyeti karttan okunur): ekranda ürün listelerken `urunListe()` ya da `!u.pasif` kullan.
 - Kim / nerede (v251): `_damgala` yeni kayda `yapan:{ad,lok,t}` yazar (`_IZ_LISTE`), iptal / transfer teslimi `iptalYapan` / `teslimYapan`; `lokId`'nin yerine geçmez. Ayrı liste yok (kullanıcı kararı, v252): işleme dokununca açılan ayrıntıda yazar (`_izBlok`, `hareketDetay`). Sayım: ürün / malzeme kaydında `sayimlar` (`_sayimIz`, son 30; kartta `_sayimGecmisi`).
 - Para: `kalem.fiyat` HER ZAMAN TL; satışın `tutar`/`odenen`/`tasima`/`ekstralar` alanları satışın para biriminde (`s.pb`); çevirme `satisDiv(s)`.
   Ürün fiyatı `urunSatisTL(u)` / `urunAlisTL(u)`. Seri üründe `u.alis`/`u.satis` PARÇA başıdır, `birimAdet(u)` seri adedi.

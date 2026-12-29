@@ -294,6 +294,19 @@ async function kritikOnay(p) { await p.waitForSelector('#kk-txt', { state: 'atta
   const ck = Object.keys(sahte.etki).find(k => k.startsWith('c|')); sahte.etki[ck] *= 10; const sOnce = temizAnlik();
   const rs = await sunucu.istemci().uygula(sahte);
   T('S1 cari etkisi şişirilmiş sahte satış işlemi doğrudan sunucuya: RED ve sunucuda hiçbir şey değişmedi', rs.sonuc === 'red' && temizAnlik() === sOnce, rs);
+  // E9–E11 v263 TAMAMEN SİL (patron): iptal + silme sunucu denetiminden geçer, öteki cihazdan da kalkar, etkisi bir kez
+  { const nT = sunucu.denetimler.length, r0 = (await durum(A)).r + (await durum(B)).r; const c0 = so('c|9001|bakiye'), h0 = so('h|9101|bakiye'), st0 = so(SK('L-ana'));
+    for (const C of [A, B]) await C.p.evaluate(() => { db.rol = 'patron'; });
+    await A.p.evaluate((id) => satisTamSil(id), e1.s.id); await kritikOnay(A.p); await sakin(A, B); await bekle(400);
+    const yok = (id) => Promise.all([A, B].map(C => C.p.evaluate((id) => !db.satislar.some(s => s.id === id), id)));
+    T('E9 aktif satış (250 TL, 50 ödenmiş, 3 adet) + geri alınmış iadesi tamamen silinir: iki cihazda da yok, bulutta mezar; cari / kasa / stok bir kez geri döner', (await yok(e1.s.id)).every(Boolean) && (await yok(iadeId)).every(Boolean)
+      && [e1.s.id, iadeId].every(id => (sunucu.kayit.get('satislar\u0000' + id) || {}).j === null) && so('c|9001|bakiye') === c0 - 25000 && so('h|9101|bakiye') === h0 - 5000 && so(SK('L-ana')) === st0 + 3000, { c: so('c|9001|bakiye') - c0, h: so('h|9101|bakiye') - h0, s: so(SK('L-ana')) - st0, k: sunucu.kayit.get('satislar\u0000' + e1.s.id) });
+    await A.p.evaluate(() => { db.musSiparis.filter(o => !o.iptal).forEach(o => { spIptal(o.id); document.querySelector('#cEk [data-iptal-neden]').value = 'Test'; $('cYes').click(); }); closeM(); }); await sakin(A, B);
+    await A.p.evaluate(() => db.satislar.filter(s => !s.iptal && (s.kalemler || []).some(k => k.uid === 9201)).forEach(s => { s.teslimDurum = 'teslim'; s.depo = 'hazir'; })); await A.p.evaluate(() => { save(); }); await sakin(A, B);
+    await A.p.evaluate(() => silUrun(9201)); const acildi = await A.p.evaluate(() => !!$('kk-txt') && $('ov').classList.contains('show')); if (acildi) await kritikOnay(A.p); await sakin(A, B); await bekle(400);
+    const u = await Promise.all([A, B].map(C => C.p.evaluate(() => { const u = urun(9201); go('stok'); return { silindi: u && u.silindi, stok: u && stokTop(u), liste: $('app').innerHTML.includes('Sentetik Polo') }; })));
+    T('E10 geçmişi olan ürün iki cihazda da kalkar, buluttaki stoğu sıfırlanır', u.every(x => x.silindi === true && x.stok === 0 && !x.liste) && so(SK('L-ana')) === 0, { acildi, u, t: await A.p.evaluate(() => $('toast').textContent), s: so(SK('L-ana')) });
+    T('E11 silmelerin hiçbiri sunucu denetimince reddedilmedi', sunucu.denetimler.slice(nT).every(d => d.sonuc !== 'uyusmaz') && (await durum(A)).r + (await durum(B)).r === r0, sunucu.denetimler.slice(nT).filter(d => d.sonuc === 'uyusmaz')); }
   T('Z hiçbir cihazda sayfa hatası yok', SAYFA_HATA.length === 0, SAYFA_HATA.slice(0, 6));
   for (const C of [A, B]) { C.istemci.kapat(); await C.ctx.close().catch(() => {}); }
 }
