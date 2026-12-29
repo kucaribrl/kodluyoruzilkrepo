@@ -63,6 +63,8 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   süzgecinde `satLok(s)` kullan. Depoda olmayan mal öbür depodan istenir: `db.transferler` kaydı `{satisId, sevk:{d:'istendi'|'yolda'|'geldi'|'yok'}}`; stok satış anında taşınır, `sevk.d` stoğa dokunmaz (test 113).
 - Müşteri takibi (v247): satışın aşaması + eksik ürünü `satisTakip` (index.html ↔ `js/bulut2/portal.mjs`, test 53 / 99 aynı tutar) → `musteri_veri` (`sipMusteriYansit`); telefon bildirimini
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
+- Ret / iptal sebebi (v268): müşterinin siparişi / ürün isteği reddedilince ya da portaldan gelen (`bulutId`) satış / ön sipariş iptal edilince `siparisler/{id}` belgesine `durum:'red'|'iptal'` + `redNedeni` + `redTarih` yazılır
+  (`bulutSiparisDurum`); müşteri uygulaması gösterir ve bir kez bildirir (`_musRedBildir`, test 114). Uygulama kapalıyken telefon bildirimi YOK (`functions` ister).
 - Gün sonu (v202): bulutta `isletme/{iid}/gunSonuGuncel` + yalnız eklenebilir `gunSonuGecmis` (`js/gunsonu-gecmis.mjs`); `db.gunSonu` yalnız kopya.
 - Rol/izin: `ROLLER`, `rolYetki`, `canSee`, `adminMi`, `paraGoster`, `karGoster`. İstemci kontrolü tek başına güvenlik değildir; gerekirse kurallar da güncellenir.
 - Her şeyi sıfırla (v262): bulut açıkken toplu silme yalnız `sifirlaAc` ile; yeni liste eklersen iş kaydıysa `_veriBosalt`'a da ekle (test 108).
