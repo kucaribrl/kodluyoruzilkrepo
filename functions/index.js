@@ -229,7 +229,7 @@ async function yonetimeBildir(tur, id, kayit) { const b = yonetimBildirimi(tur, 
 export const yeniSiparisBildir = onDocumentCreated({ document: 'siparisler/{id}', region: BOLGE }, (ev) => yonetimeBildir('siparis', ev.params.id, ev.data && ev.data.data()));
 export const yeniKayitBildir = onDocumentCreated({ document: 'kullanicilar/{id}', region: BOLGE }, (ev) => yonetimeBildir('kayit', ev.params.id, ev.data && ev.data.data()));
 
-// ---- v272 RET / İPTAL BİLDİRİMİ: yönetici müşterinin siparişini / ürün isteğini reddedince ya da siparişini iptal edince müşteriye sebebiyle gider (uygulama kapalıyken de).
+// ---- v273 RET / İPTAL BİLDİRİMİ: yönetici müşterinin siparişini / ürün isteğini reddedince ya da siparişini iptal edince müşteriye sebebiyle gider (uygulama kapalıyken de).
 //  Hiçbir kayda yazmaz; etiket uygulamadaki bildirimle aynı → telefonda tek bildirim.
 export const retBildir = onDocumentUpdated({ document: 'siparisler/{id}', region: BOLGE }, async (ev) => {
   const b = ev.data && retBildirimi(ev.data.before.data(), ev.data.after.data(), Date.now()); if (!b) return;

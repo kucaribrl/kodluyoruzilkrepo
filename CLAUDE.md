@@ -65,8 +65,9 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
 - Yönetici bildirimi (v269): kayıt / sipariş gelince açık uygulamada `kayitDinle` / `siparisDinle`, kapalıyken `functions` `yeniKayitBildir` / `yeniSiparisBildir` (metin `yonetimBildirimi`,
   `js/bulut2/portal.mjs`); anahtar yine kişinin `musteri_cihaz/{uid}` belgesinde, iki yol aynı etiketi kullanır (test 114).
-- Ret / iptal sebebi (v272): müşterinin siparişi / ürün isteği reddedilince ya da portaldan gelen (`bulutId`) satış / ön sipariş iptal edilince `siparisler/{id}` belgesine `durum:'red'|'iptal'` + `redNedeni` + `redTarih` yazılır
-  (`bulutSiparisDurum`); müşteri uygulaması gösterir ve bir kez bildirir (`_musRedBildir`, test 117). Uygulama kapalıyken `functions` `retBildir` gönderir (metin `retBildirimi`, `js/bulut2/portal.mjs`); iki yol aynı etiketi (`ret-{id}`) taşır.
+- Bildirime dokunma (v272): `_yeniIsBildir(m, alt, {data:{ac:'portal:<bulutId>'}})` — `ac` dokununca açılacak yerdir (`bildirimAc`, `sw.js` aynı hedefi taşır, test 117); yeni bildirim eklerken hedefini de ver.
+- Ret / iptal sebebi (v273): müşterinin siparişi / ürün isteği reddedilince ya da portaldan gelen (`bulutId`) satış / ön sipariş iptal edilince `siparisler/{id}` belgesine `durum:'red'|'iptal'` + `redNedeni` + `redTarih` yazılır
+  (`bulutSiparisDurum`); müşteri uygulaması gösterir ve bir kez bildirir (`_musRedBildir`, test 118). Uygulama kapalıyken `functions` `retBildir` gönderir (metin `retBildirimi`, `js/bulut2/portal.mjs`); iki yol aynı etiketi (`ret-{id}`) taşır.
 - Gün sonu (v202): bulutta `isletme/{iid}/gunSonuGuncel` + yalnız eklenebilir `gunSonuGecmis` (`js/gunsonu-gecmis.mjs`); `db.gunSonu` yalnız kopya.
 - Rol/izin: `ROLLER`, `rolYetki`, `canSee`, `adminMi`, `paraGoster`, `karGoster`. İstemci kontrolü tek başına güvenlik değildir; gerekirse kurallar da güncellenir.
 - Her şeyi sıfırla (v262): bulut açıkken toplu silme yalnız `sifirlaAc` ile; yeni liste eklersen iş kaydıysa `_veriBosalt`'a da ekle (test 108).

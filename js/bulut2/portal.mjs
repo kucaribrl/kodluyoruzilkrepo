@@ -65,7 +65,7 @@ export function yonetimBildirimi(tur, k) { if (!k) return null; const kisa = (x,
   const L = Array.isArray(k.kalemler) ? k.kalemler.filter(Boolean) : [];
   return { roller, baslik: '🔔 ' + mus + ' sipariş verdi', govde: L.slice(0, 3).map(x => kisa(x.urun, 40) + ' ×' + (+x.mik || 0)).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) + ' ürün' : '') + (L.length ? '\n' : '') + 'Onay bekliyor' }; }
 
-// v272 — müşterinin siparişi / ürün isteği reddedilince ya da siparişi iptal edilince MÜŞTERİYE bildirim metni (uygulamadaki _musRedBildir ile aynı haber).
+// v273 — müşterinin siparişi / ürün isteği reddedilince ya da siparişi iptal edilince MÜŞTERİYE bildirim metni (uygulamadaki _musRedBildir ile aynı haber).
 // once / sonra: siparisler/{id} belgesinin değişiklikten önceki / sonraki hali. Yalnız yeni ret / iptal, 24 saatten taze olan; tutar yazmaz. Dönüş: null | { uid, baslik, govde }.
 export function retBildirimi(once, sonra, simdi) { const o = sonra || {}, e = once || {}; if (!o.uid || !['red', 'iptal'].includes(o.durum) || !(+o.redTarih > 0)) return null;
   if ((e.durum === o.durum && +e.redTarih === +o.redTarih) || simdi - o.redTarih >= BILDIRIM_TAZE) return null; const kisa = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);

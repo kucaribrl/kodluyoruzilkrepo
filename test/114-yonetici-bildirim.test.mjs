@@ -47,9 +47,9 @@ const G = await p.evaluate(async () => { const r = {}; let izin = 'default'; win
   _mbJeton = async () => 'j1'; _mbSdk = async () => {}; window.firebase = { firestore: { FieldValue: { arrayRemove: x => 'sil:' + x } }, messaging: () => ({ deleteToken: async () => {} }) }; const bek = () => new Promise(r => setTimeout(r, 50));
   r.kapali = yonBildirimKart(); await yonBildirimAc(); r.acik = yonBildirimKart(); r.belge = Object.keys(__belge).filter(k => k.startsWith('musteri_cihaz')); await yonBildirimKapat(); r.silindi = __belge['musteri_cihaz/y1'].jetonlar; yonBildirimYenile(); await bek(); r.kendiliginden = musBildirimAcik();
   localStorage.removeItem('iq_yonBildirim'); yonBildirimYenile(); await bek(); r.otomatik = musBildirimAcik(); bulutKul = { uid: 'd1', rol: 'depocu', onay: true }; r.depocu = yonBildirimKart(); bulutKul = { uid: 'y1', rol: 'admin', onay: true };
-  const o = bulutKullaniciYonet, g = go; let ac = []; bulutKullaniciYonet = () => ac.push('kayit'); go = v => ac.push(v); yonBildirimGoster('kayit'); yonBildirimGoster('siparis'); const pv = document.getElementById('pov'), d = pv.style.display; pv.style.display = 'block'; yonBildirimGoster('kayit'); pv.style.display = d; bulutKullaniciYonet = o; go = g; r.ac = ac; return r; });
+  const o = bulutKullaniciYonet, g = go; let ac = []; bulutKullaniciYonet = () => ac.push('kayit'); go = v => ac.push(v); bildirimAc('kayit'); bildirimAc('portal'); const pv = document.getElementById('pov'), d = pv.style.display; pv.style.display = 'block'; bildirimAc('kayit'); clearTimeout(_bilAc && _bilAc.z); _bilAc = null; pv.style.display = d; bulutKullaniciYonet = o; go = g; r.ac = ac; return r; });
 T('B8 aç / kapat: anahtar yalnız kişinin kendi belgesine; kapatan kişide kendiliğinden açılmaz, izin varsa kendiliğinden kaydolur; depocuda yok', /🔔 Aç/.test(G.kapali) && /✓ açık/.test(G.acik) && G.belge.join() === 'musteri_cihaz/y1' && G.silindi === 'sil:j1' && !G.kendiliginden && G.otomatik && G.depocu === '', G);
-T('B9 bildirime dokununca kayıt → onay ekranı, sipariş → Portal; müşteri sayfası açıkken hiçbiri açılmaz', G.ac.join() === 'kayit,portal', G.ac);
+T('B9 bildirime dokununca kayıt → onay ekranı, sipariş → Portal; müşteri sayfası açıkken hiçbiri açılmaz', G.ac.join() === 'panel,kayit,portal', G.ac);
 await c.close();
 
 // ---- C servis çalışanı ----
@@ -59,8 +59,8 @@ const sw = c2.serviceWorkers()[0] || await c2.waitForEvent('serviceworker');
 const C = await sw.evaluate(async () => { const r = {}, bekle = []; self.registration.showNotification = async (b, o) => { r.n = [b, o.tag, o.data]; };
   const e = new Event('push'); e.data = { json: () => ({ data: { baslik: 'B', govde: 'G', etiket: 'yeni-kayit-a', yonetim: 'kayit' } }) }; e.waitUntil = x => bekle.push(x); self.dispatchEvent(e); await Promise.all(bekle);
   const tik = async urller => { const s = {}; self.clients.matchAll = async () => urller.map(u => ({ url: u, focus: async () => { s.one = u; }, postMessage: m => { s.m = m; } })); self.clients.openWindow = async u => { s.ac = u; };
-    const t = new Event('notificationclick'), b = []; t.notification = { data: { yonetim: 'kayit' }, close() {} }; t.waitUntil = x => b.push(x); self.dispatchEvent(t); await Promise.all(b); return s; };
+    const t = new Event('notificationclick'), b = []; t.notification = { data: { ac: 'kayit' }, close() {} }; t.waitUntil = x => b.push(x); self.dispatchEvent(t); await Promise.all(b); return s; };
   r.acik = await tik(['x/#siparis', 'x/']); r.kapali = await tik([]); return r; });
-T('C1 yönetici bildirimi gösterilir; dokununca yönetim penceresi öne gelir, kapalıysa uygulama açılır', JSON.stringify(C) === JSON.stringify({ n: ['B', 'yeni-kayit-a', { yonetim: 'kayit' }], acik: { m: { type: 'YONETIM_BILDIRIM', tur: 'kayit' }, one: 'x/' }, kapali: { ac: './' } }), C);
+T('C1 yönetici bildirimi gösterilir; dokununca yönetim penceresi öne gelir, kapalıysa uygulama o ekranla açılır', JSON.stringify(C) === JSON.stringify({ n: ['B', 'yeni-kayit-a', { ac: 'kayit' }], acik: { m: { type: 'BILDIRIM_AC', ac: 'kayit' }, one: 'x/' }, kapali: { ac: './#bildirim=kayit' } }), C);
 console.log('pageErrors:', errs.length ? errs : 'none'); if (errs.length) fail++;
 await br.close(); srv.close(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);
