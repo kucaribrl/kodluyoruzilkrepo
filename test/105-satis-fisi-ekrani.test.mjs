@@ -35,13 +35,13 @@ const var_ = (s, ...a) => a.every(x => s.includes(x)), yok = (s, ...a) => a.ever
 
 const a = await fis(1, true);
 T('A1 biten satışta yalnız 4 ana düğme', a.ana === '🖨️ Yazdır|📱 WhatsApp|✏️ Düzenle|↩️ İade Al' && a.kapali, a);
-T('A2 öbür işlevlerin hepsi "Diğer işlemler"de', var_(a.diger, 'Fişi Gör / PDF', 'A4 Fatura', 'İrsaliye', 'Durumu Bildir', 'Toplama Emri', 'Teslimi Geri Al', 'Satışı İptal Et'), a.diger);
+T('A2 öbür işlevlerin hepsi "Diğer işlemler"de', var_(a.diger, 'Fişi Gör / PDF', 'A4 Fatura', 'İrsaliye', 'Toplama Emri', 'Teslimi Geri Al', 'Satışı İptal Et') && yok(a.diger, 'Bildir'), a.diger);
 T('A3 borcu kalmayan satışta "Ödeme Planı" yok; bitmiş aşama çizgisi yok', yok(a.ana + a.diger, 'Ödeme Planı') && !a.takip, a);
 const y = await fis(1, false);
 T('A4 buluta giriş yoksa ana düğme fişi açar, ikinci kez listelenmez', var_(y.ana, 'Fişi Yazdır') && yok(y.diger, 'Fişi Gör'), y);
 const b = await fis(2, true);
-T('B1 bekleyen işler dışarıda: toplama emri, teslim, sıradaki aşama', var_(b.ana, 'Toplama Emri', 'Teslim Et', 'Hazırlandı ›', 'Durumu Bildir') && b.takip, b);
-T('B2 borçlu satışta "Ödeme Planı" var; "Teslimi Geri Al" yok', var_(b.diger, 'Ödeme Planı', 'Satışı İptal Et') && yok(b.diger, 'Teslimi Geri Al', 'Durumu Bildir'), b);
+T('B1 bekleyen işler dışarıda: toplama emri, teslim, sıradaki aşama', var_(b.ana, 'Toplama Emri', 'Teslim Et', 'Hazırlandı ›') && yok(b.ana, 'Bildir') && b.takip, b);
+T('B2 borçlu satışta "Ödeme Planı" var; "Teslimi Geri Al" yok', var_(b.diger, 'Ödeme Planı', 'Satışı İptal Et') && yok(b.diger, 'Teslimi Geri Al'), b);
 const c = await fis(3, true);
 T('C1 iptal satışta düzenle / iade / teslim / iptal yok; geri al + yerine koy var', var_(c.ana, 'İptali Geri Al', 'Yerine Konacak') && yok(c.ana + c.diger, 'Düzenle', 'İade Al', 'Teslim', 'Satışı İptal Et', 'Ödeme Planı') && var_(c.diger, 'A4 Fatura', 'İrsaliye'), c);
 const d = await fis(4, true);

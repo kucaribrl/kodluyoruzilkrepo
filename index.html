@@ -1326,7 +1326,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-273'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-274'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -4833,7 +4833,7 @@ function kaydetSatis(maliyetOnay){
       const _tk=db.otoSipTakip!==false&&(()=>{const _m=cari(data.mid);return !!(_m&&_m.tel);})();if(_tk){data.sipDurum='onaylandi';data.sipGecmis=[{k:'onaylandi',t:Date.now()}];}
       db.satislar.push(data);applySatis(data);if(bulut2Aktif())b2Etiket({tur:'satis',aciklama:'Satış #'+data.id+' · '+(data.mus||'')});save();try{satisTaslakSil()}catch(e){}try{musVeriGuncelle(data.mid)}catch(e){}closeM();go('satis');toast('Satış kaydedildi ✓ '+money(tutar,sPB));
       if(db.otoYazdir)try{yaziciyaGonder(data.id,true)}catch(e){}
-      if(_tk&&db.otoSipBildir!==false)setTimeout(()=>{try{sipBildir(data.id,true,'onaylandi')}catch(e){}},400);} // telefonu olan müşteri → ilk WhatsApp (kayıt değişmez)
+      if(_tk&&db.otoSipBildir!==false&&satisGorur(data))setTimeout(()=>{try{fisWhatsapp(data.id)}catch(e){}},400);} // telefonu olan müşteri → fişi WhatsApp'tan gönderme penceresi (kayıt değişmez)
   };
   const eskiBorc=old?(old.tutar-old.odenen-(old.kesik||0))*satisDiv(old):0;
   const yeniBorc=m.bakiye-eskiBorc+(tutar-oden-kesik)*div;
@@ -4862,7 +4862,7 @@ function satisFis(id){
   const dg=(ad,is,sinif)=>`<button class="btn ${sinif||'ghost'} sm" onclick="${is}">${ad}</button>`,izgara=L=>L.length?`<div class="g2" style="margin-top:10px">${L.join('')}</div>`:'';
   const emir=s.depo&&(aktif||yerine)?dg(aktif?'📦 Toplama Emri'+(emirBekler?'':' (hazır)'):'↩️ Yerine Konacak Ürünler',`closeM();setTimeout(()=>depoEmri(${id}),160)`,aktif&&emirBekler?'g':''):'';
   const isler=[emirBekler?emir:'',_satisYollanir(s)?dg('🚚 Satışı Yolla (depocu sevk etsin)',`satisYolla(${id})`,'g'):'',aktif&&!teslim?dg(onSipEksik(s).length?'⏳ Teslim Et (mal bekleniyor)':'✓ Teslim Et',`satisDurum(${id})`,'g'):''].filter(Boolean);
-  const diger=[yazici?dg('🧾 Fişi Gör / PDF',`fisTermalOnizle(${id})`):'',dg('🧾 A4 Fatura',`faturaYazdir(${id},false)`),dg('📋 İrsaliye (fiyatsız)',`faturaYazdir(${id},true)`),bitti?dg('📱 Durumu Bildir',`sipBildir(${id})`):'',
+  const diger=[yazici?dg('🧾 Fişi Gör / PDF',`fisTermalOnizle(${id})`):'',dg('🧾 A4 Fatura',`faturaYazdir(${id},false)`),dg('📋 İrsaliye (fiyatsız)',`faturaYazdir(${id},true)`),
     planli?dg('📆 Ödeme Planı',`odemePlaniAc(${id})`):'',emirBekler?'':emir,aktif&&teslim?dg('🔖 Teslimi Geri Al',`satisDurum(${id})`):''].filter(Boolean);
   open_('Satış Fişi'+(s.iptal?' · 🚫 İPTAL':''),`
     <div class="mini">${satisNoHTML(s)} · ${esc(s.mus)} · ${tstr(s.tarih)}${s.pb!=='TL'?' · '+s.pb:''}${lokListe().length>1&&s.lokId?' · '+lokIc(satLok(s))+' '+esc(lokAd(satLok(s)))+(satLok(s)!==s.lokId?' · mal '+esc(lokAd(s.lokId)):''):''}</div>${_talepHtml(s)}${sevkKutu(s)}
@@ -4887,7 +4887,7 @@ function satisFis(id){
     <div class="kv"><span class="k">Durum</span><span class="v">${durP}</span></div>
     ${_izBlok(s)}
     ${s.depo?`<div class="kv"><span class="k">Depo</span><span class="v">${s.iptal?(s.depoGeri?'<span class="pill ok">✓ Yerine kondu</span> <span class="mini">'+esc(s.depoGeri.by||'')+'</span>':depoGeriKalem(s).length?'<span class="pill low">↩️ Yerine konacak</span>':'—'):s.depo==='hazir'?'<span class="pill ok">✓ '+(s.depoIs==='ayir'?'Mal ayrıldı':'Hazırlandı')+'</span>':'<span class="pill low">📦 Ayrılıyor</span>'}</span></div>`:''}
-    ${bitti?'':takip?`<div class="sec" style="margin-top:12px">🚚 Sipariş Takibi</div><div class="card" style="padding:12px 13px">${sipStepperHtml(s)}<div class="g2" style="margin-top:12px"><button class="btn ghost sm" onclick="sipBildir(${id})">📱 Durumu Bildir</button>${sipAsamaIx(s)<SIP_ASAMA.length-1?`<button class="btn g sm" onclick="sipAsamaSet(${id},'${SIP_ASAMA[sipAsamaIx(s)+1].k}');closeM();setTimeout(()=>satisFis(${id}),260)">${SIP_ASAMA[sipAsamaIx(s)+1].ic} ${SIP_ASAMA[sipAsamaIx(s)+1].t} ›</button>`:`<span class="mini" style="align-self:center;text-align:center">🎉 tamamlandı</span>`}</div></div>`:((!s.iptal&&((cari(s.mid)||{}).tel))?`<button class="btn ghost sm" style="margin-top:10px" onclick="sipTakipBaslat(${id});closeM();setTimeout(()=>satisFis(${id}),300)">🚚 Sipariş Takibini Başlat (müşteriye aşama bildir)</button>`:'')}
+    ${bitti?'':takip?`<div class="sec" style="margin-top:12px">🚚 Sipariş Takibi</div><div class="card" style="padding:12px 13px">${sipStepperHtml(s)}<div style="margin-top:12px">${sipAsamaIx(s)<SIP_ASAMA.length-1?`<button class="btn g sm" onclick="sipAsamaSet(${id},'${SIP_ASAMA[sipAsamaIx(s)+1].k}');closeM();setTimeout(()=>satisFis(${id}),260)">${SIP_ASAMA[sipAsamaIx(s)+1].ic} ${SIP_ASAMA[sipAsamaIx(s)+1].t} ›</button>`:`<span class="mini" style="align-self:center;text-align:center">🎉 tamamlandı</span>`}</div></div>`:((!s.iptal&&((cari(s.mid)||{}).tel))?`<button class="btn ghost sm" style="margin-top:10px" onclick="sipTakipBaslat(${id});closeM();setTimeout(()=>satisFis(${id}),300)">🚚 Sipariş Takibini Başlat (müşteriye aşama bildir)</button>`:'')}
     ${(s.odemeler&&s.odemeler.length)?`<div class="sec" style="margin-top:12px">Ödemeler</div>`+s.odemeler.map(l=>`<div class="kv"><span class="k">${esc(l.tur)}${l.tur==='Çek'&&l.vade?' · vade '+dstr(l.vade):l.tur==='Kredi Kartı'?' · ≈34 gün':''}</span><span class="v pos">${money(l.tutar,l.pb)}</span></div>`).join(''):''}
     ${s.sevkiyat?`<div class="infobox" style="margin-top:12px">📦 <b>Sevkiyat:</b> ${esc(s.sevkiyat)}</div>`:''}
     ${s.foto?`<div class="sec" style="margin-top:12px">📷 Sipariş Fotoğrafı</div><img src="${guvenliSrc(s.foto)}" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px">`:''}
@@ -5165,7 +5165,7 @@ function spRezerveBirak(id,sessiz,satir){const o=_spBul(id);if(!o)return 0;if(!s
 function spIptal(id){const o=_spBul(id);if(!o||o.iptal)return;if(o.satirlar.every(x=>x.teslim>=x.istenen))return toast('Tamamlanmış sipariş iptal edilmez');
   const avans=o.tur==='ozel'?Math.max(0,(+o.kapora||0)-(+o.kaporaMahsup||0)):(+o.onOdeme||0);
   askConfirm('Sipariş iptal edilsin mi? Teslim edilmemiş kısım kapanır, rezerve stok satılabilir stoğa döner.'+(avans?'\n\nKapora / ön ödeme ('+TL(avans)+') müşteri ALACAĞI olarak kalır; iade ayrı işlemle (yönetici) yapılır.':''),neden=>{
-    spRezerveBirak(id,true);_nedenYaz(o,neden);o.iptal=true;o.iptalTarih=Date.now();o.durum='iptal';musVeriPlan(o.mid);if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:'Sipariş iptal #'+o.id});save();spDetay(id);toast('Sipariş iptal edildi');_musIptalBildir(o,o.satirlar.filter(x=>x.istenen>(+x.teslim||0)).map(x=>[x.urun+(x.renk?' · '+x.renk:''),+(x.istenen-(+x.teslim||0)).toFixed(2)+' '+(x.birim||'')]),o.satirlar.some(x=>+x.teslim>0));},'İptal Et',_nedenAlani(!!o.bulutId));}
+    spRezerveBirak(id,true);_nedenYaz(o,neden);o.iptal=true;o.iptalTarih=Date.now();o.durum='iptal';musVeriPlan(o.mid);if(bulut2Aktif())b2Etiket({tur:'siparis',aciklama:'Sipariş iptal #'+o.id});save();spDetay(id);toast('Sipariş iptal edildi');_musIptalBildir(o);},'İptal Et',_nedenAlani(!!o.bulutId));}
 function spKaporaForm(id){const o=_spBul(id);if(!o||o.iptal||o.tur!=='ozel')return toast('Kapora yalnız özel üretim siparişinde');
   open_('💵 Kapora · özel üretim #'+o.id,`<div class="mini">${esc(o.mus)} — kapora müşteri AVANSI olarak cariye işlenir; teslim edilmemiş ürün için borç oluşturmaz, teslimde satış bedeline mahsup edilir.</div>
     <label>Hangi kasa / hesaba?</label><select id="sp-hs" onchange="spKaporaGuncelle()">${db.hesaplar.map(h=>`<option value="${h.id}">${esc(h.ad)} · ${hesapPB(h)}</option>`).join('')}</select>
@@ -6381,7 +6381,7 @@ function satisDurum(id){const s=db.satislar.find(x=>x.id===id);if(!s)return;
   if(yeniTeslim&&sevkKilit(s,'teslim edilemez'))return;
   if(yeniTeslim&&_teslimKontrolSor(s))return;
   s.teslimDurum=yeniTeslim?'teslim':'ayrildi';
-  if(s.teslimDurum==='teslim'){if(sipTrackli(s))sipAsamaSet(id,'teslim');} // aşama: teslim → WhatsApp mesajı açılır + "fişi de gönder" uyarısı
+  if(s.teslimDurum==='teslim'){if(sipTrackli(s))sipAsamaSet(id,'teslim');}
   else if(s.sipDurum==='teslim')s.sipDurum='kargoda'; // teslim geri alındı → bir önceki aşamaya düş
   save();try{sipMusteriYansit()}catch(e){}closeM();go('satis');toast(s.teslimDurum==='ayrildi'?'Mal ayrıldı (rezerve) 🔖':'Teslim edildi ✓')}
 /* ===== ⏳ ÖN SİPARİŞ KİLİDİ — stokta olmadan satılan mal STOĞA GİRMEDEN teslim / toplama / kargo yapılamaz =====
@@ -6518,7 +6518,7 @@ function depoSevkIlerlet(id){const s=db.satislar.find(x=>x.id===id);if(!s||s.ipt
   if(s.depoIs==='ayir')return toast('🔖 Bu sipariş yalnız ayrılacak — sevk edilmez');const nx=_depoSonraki(s);if(!nx)return;
   askConfirm(nx.ic+' '+(s.mus||'')+' — "'+nx.t+'" olarak işaretlensin mi?',()=>{if(s.iptal||s.depoIs==='ayir'||_depoSonraki(s)!==nx)return;
     if(!s.sipDurum){s.sipDurum='hazirlaniyor';s.sipGecmis=[{k:'hazirlaniyor',t:Date.now()}];} /* takibi başlatılmamış (telefonsuz) müşteri */
-    const telsiz=!((cari(s.mid)||{}).tel||s.tel);sipAsamaSet(id,nx.k,{bildirme:telsiz,fisYok:telsiz}); /* telefonsuz müşteriye mesaj / fiş sorulmaz */
+    sipAsamaSet(id,nx.k);
     render();depoEmri(id);if(s.sipDurum===nx.k)toast(nx.ic+' '+nx.t+' ✓');},nx.t);}
 function _satisYollanir(s){return !s.iptal&&s.depoIs==='ayir'&&s.teslimDurum==='ayrildi'&&db.rol!=='depocu';}
 /* ayrılan sipariş sevke açılır (depocu dışındaki roller) */
@@ -6980,7 +6980,7 @@ function silSatis(id){const s0=db.satislar.find(x=>x.id===id);
   if(s0.iptal)return toast('Bu satış zaten iptal edilmiş');
   {const on=_satisIptalHazirla(id);if(on.hata)return toast('⛔ Satış iptal edilemedi — '+on.hata);}
   askKritik('Satış iptal edilsin mi? Stok, bakiye, ödeme ve çek geri alınır.\n\nKayıt SİLİNMEZ — listede "İPTAL" olarak üzeri çizili durur.',neden=>{const s=_satisIptalYap(id,neden);if(!s)return;
-  try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış iptal edildi ✓ (çizili olarak duruyor)');_musIptalBildir(s,(s.kalemler||[]).map(k=>[k.urun,k.mik+' '+(k.birim||'')]))},'İptal Et','Satış İptali',_nedenAlani(!!s0.bulutId))}
+  try{musVeriGuncelle(s.mid)}catch(e){}closeM();go('satis');toast('Satış iptal edildi ✓ (çizili olarak duruyor)');_musIptalBildir(s)},'İptal Et','Satış İptali',_nedenAlani(!!s0.bulutId))}
 /* İptalin kendisi (onaydan sonra; silSatis ve satisTamSil kullanır). Başarılıysa satışı döndürür; başarısızsa sebebi söyler ve hiçbir şey değişmez. */
 function _satisIptalYap(id,neden){
   const s1=db.satislar.find(x=>x.id===id);if(s1&&satisKilitliCek(s1))return toast('⚠️ Çeki tahsil/ciro edilmiş satış iptal edilemez — önce Çekler ekranından işlemi geri al');
@@ -7295,12 +7295,11 @@ function _waAcilmadiysa(tarayici){const t0=Date.now();let soru=null;
    engellenme riskine sokuyordu. Mesajlar uygulamada hazırlanır (waAc), gönder'e kullanıcı basar. */
 function waOtoAyar(){
   open_('💬 WhatsApp Bildirimleri',`
-    <div class="sec" style="margin-top:0">📦 Sipariş Aşama Bildirimi</div>
-    <div class="mini" style="line-height:1.55">Müşteriye sipariş aşamaları (✅ Onaylandı → 📦 Hazırlandı → 🚚 Kargoda → 🎉 Teslim) için mesaj <b>resim / PDF</b> olarak hazırlanır; gönder'e siz basarsınız. Teslimde "fişi de gönder" uyarısı çıkar.<br>📦 <b>Depocuda WhatsApp açılmaz</b>: hazırladığı siparişin durumu müşterinin uygulamasına (Hesabım) kendiliğinden gider.</div>
-    <div class="card" style="margin-top:8px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Yeni siparişte otomatik başlat <span class="mini">(telefonu olan müşteri)</span></span><b style="color:${db.otoSipTakip!==false?'var(--good)':'var(--sub)'}">${db.otoSipTakip!==false?'AÇIK':'kapalı'}</b></div>
+    <div class="mini" style="line-height:1.55">Satışı kaydedince fişi WhatsApp'tan gönderme penceresi açılır; gönder'e siz basarsınız.<br>📦 Sipariş aşamaları (✅ Onaylandı → 📦 Hazırlandı → 🚚 Kargoda → 🎉 Teslim) WhatsApp'tan gitmez: uygulaması olan müşterinin <b>Hesabım</b> ekranına ve telefon bildirimine kendiliğinden gider.</div>
+    <div class="card" style="margin-top:8px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Yeni siparişte aşama takibini başlat <span class="mini">(telefonu olan müşteri)</span></span><b style="color:${db.otoSipTakip!==false?'var(--good)':'var(--sub)'}">${db.otoSipTakip!==false?'AÇIK':'kapalı'}</b></div>
     <button class="btn ${db.otoSipTakip!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipTakip=${db.otoSipTakip!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipTakip!==false?'⏹ Otomatik başlatmayı kapat':'▶️ Otomatik başlatmayı aç'}</button>
-    <div class="card" style="margin-top:10px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Aşama değişince gönderme penceresini aç</span><b style="color:${db.otoSipBildir!==false?'var(--good)':'var(--sub)'}">${db.otoSipBildir!==false?'AÇIK':'kapalı'}</b></div>
-    <button class="btn ${db.otoSipBildir!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipBildir=${db.otoSipBildir!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipBildir!==false?'🔕 Otomatik bildirimi kapat':'🔔 Otomatik bildirimi aç'}</button>`);
+    <div class="card" style="margin-top:10px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center"><span>Satıştan sonra fiş gönderme penceresini aç</span><b style="color:${db.otoSipBildir!==false?'var(--good)':'var(--sub)'}">${db.otoSipBildir!==false?'AÇIK':'kapalı'}</b></div>
+    <button class="btn ${db.otoSipBildir!==false?'danger':'g'} sm" style="margin-top:6px" onclick="db.otoSipBildir=${db.otoSipBildir!==false?'false':'true'};save();closeM();waOtoAyar()">${db.otoSipBildir!==false?'🔕 Fiş penceresini kapat':'🔔 Fiş penceresini aç'}</button>`);
 }
 /* v251: WhatsApp'a giden her mesaj RESİM ya da PDF'tir (düz yazı gitmez — kullanıcı kararı). waAc mesajı belgeye çevirip önizler; tarayıcı dosya paylaşımını
    yalnız dokunuşla açtığından gönderim düğmeyledir. Telefonda paylaşım ekranı açılır (kişiyi kullanıcı seçer: WhatsApp dosyayla birlikte kişi
@@ -9990,7 +9989,7 @@ function rPortal(){
     html+=`<div class="sec">🚚 Sipariş Takibi (${aktifSip.length})</div>`+aktifSip.map(s=>{const ix=sipAsamaIx(s),a=SIP_ASAMA[ix],nx=SIP_ASAMA[ix+1];const m=cari(s.mid);
       return `<div class="card" style="padding:12px 13px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center"><div style="min-width:0"><b>${esc(s.mus)}</b><div class="mini">${tstr(s.tarih)} · ${TL(s.tutar)}${(m&&m.tel)||s.tel?' · 📞 '+esc((m&&m.tel)||s.tel):''}</div></div><span class="tag" style="background:#e7effb;color:var(--ind2);flex:0 0 auto">${a.ic} ${a.t}</span></div>
       <div style="margin:11px 2px 3px">${sipStepperHtml(s)}</div>
-      <div class="g2" style="margin-top:11px"><button class="btn ghost sm" onclick="sipBildir(${s.id})">📱 Müşteriye Bildir</button>${nx?`<button class="btn g sm" onclick="sipIlerlet(${s.id})">${nx.ic} ${nx.t} ›</button>`:''}</div></div>`}).join('')+`<div class="mini" style="margin:2px 3px 0">💡 Her aşamada "Müşteriye Bildir" ile WhatsApp'tan durum mesajı gönderebilirsin.</div>`;
+      ${nx?`<button class="btn g sm" style="margin-top:11px" onclick="sipIlerlet(${s.id})">${nx.ic} ${nx.t} ›</button>`:''}</div>`}).join('')+`<div class="mini" style="margin:2px 3px 0">💡 Aşama değişince uygulaması olan müşteriye kendiliğinden haber gider.</div>`;
   }
   // stoğa girince haber ver talepleri
   const bil=db.stokBildirim||[];
@@ -10017,24 +10016,16 @@ function sipIlerlet(sid){const s=db.satislar.find(x=>x.id===sid);if(!s)return;co
   {const _bk=onSipEksik(s);if(_bk.length)return onSipUyari(s,_bk,{hazirlaniyor:'hazırlanamaz',kargoda:'kargoya verilemez',teslim:'teslim edilemez'}[nx.k]||'ilerletilemez');} // ⏳ ön sipariş kilidi
   if(sevkKilit(s,'ilerletilemez'))return;
   if(nx.k==='teslim'&&_teslimKontrolSor(s))return;
-  s.sipDurum=nx.k;s.sipGecmis=s.sipGecmis||[];s.sipGecmis.push({k:nx.k,t:Date.now()});if(nx.k==='teslim')s.teslimDurum='teslim';save();try{sipMusteriYansit()}catch(e){}rPortal();toast(nx.ic+' '+nx.t+' — müşteriye bildiriliyor');
-  if(db.otoSipBildir!==false)setTimeout(()=>{try{sipBildir(sid,true,nx.k)}catch(e){}},250);} // WhatsApp durum mesajı açılır (gönder'e kullanıcı basar)
-function sipBildir(sid,oto,asamaKey){const s=db.satislar.find(x=>x.id===sid);if(!s)return;const m=cari(s.mid);const a=(asamaKey&&SIP_ASAMA.find(x=>x.k===asamaKey))||SIP_ASAMA[sipAsamaIx(s)];
-  const durum={onaylandi:'onaylandı, hazırlığa alınıyor.',hazirlaniyor:'hazırlandı, kargoya hazırlanıyor.',kargoda:'kargoya verildi, yolda.',teslim:'teslim edildi.'}[a.k]||a.t;
-  const tel=((m&&m.tel)||s.tel||'');
-  if(a.k==='onaylandi'&&satisGorur(s))return fisWhatsapp(sid); /* v268 (kullanıcı kararı): satıştan sonra müşteriye termal fişin aynısı gider */
-  waAc(tel,{bas:'SİPARİŞ',alt:'No '+s.id,dosya:'siparis-'+s.id,son:_TESEKKUR,kutu:[['Müşteri',(m&&m.ad)||s.mus||'—'],['Tarih',new Date().toLocaleDateString('tr-TR')]],govde:[{yazi:'Siparişiniz *'+durum+'*'},
-    {tablo:{bas:['Ürün','Miktar'],sat:(s.kalemler||[]).map(k=>({h:[k.urun,k.mik+' '+(k.birim||'')]}))}},satisGorur(s)?{toplam:[['TOPLAM',money(s.tutar,s.pb),'g']]}:null]},{ad:(m&&m.ad)||s.mus||''});}
+  s.sipDurum=nx.k;s.sipGecmis=s.sipGecmis||[];s.sipGecmis.push({k:nx.k,t:Date.now()});if(nx.k==='teslim')s.teslimDurum='teslim';save();try{sipMusteriYansit()}catch(e){}rPortal();toast(nx.ic+' '+nx.t+' ✓');}
 // ---- Aşama takibi TÜM siparişlerde (portal + elle) ----
 function sipTrackli(s){return !!(s&&s.sipDurum&&!s.iptal);}
-// Takibi başlat (yeni satışta telefonu olan müşteri → otomatik) + ilk "sipariş alındı" mesajı
-function sipTakipBaslat(sid,opt){opt=opt||{};const s=db.satislar.find(x=>x.id===sid);if(!s||s.iptal||s.sipDurum)return;const m=cari(s.mid);
+// Takibi başlat (yeni satışta telefonu olan müşteri → otomatik); v274 (kullanıcı kararı): aşamalar WhatsApp'tan gitmez, uygulaması olan müşteriye kendiliğinden gider (sipMusteriYansit + functions siparisBildir)
+function sipTakipBaslat(sid){const s=db.satislar.find(x=>x.id===sid);if(!s||s.iptal||s.sipDurum)return;
   s.sipDurum='onaylandi';s.sipGecmis=[{k:'onaylandi',t:Date.now()}];
   save();try{sipMusteriYansit()}catch(e){}
-  if(!opt.sessiz){try{render()}catch(e){}try{toast('🚚 Sipariş takibi başladı — müşteriye bildiriliyor')}catch(e){}}
-  if(db.otoSipBildir!==false&&!opt.bildirme&&((m&&m.tel)||s.tel))setTimeout(()=>{try{sipBildir(sid,true,'onaylandi')}catch(e){}},250);
+  try{render()}catch(e){}toast('🚚 Sipariş takibi başladı');
 }
-// Aşamayı İLERİ al (geri gitmez) + (depocu dışında) WhatsApp mesajı + teslimde "fişi de gönder" uyarısı
+// Aşamayı İLERİ al (geri gitmez)
 function sipAsamaSet(sid,key,opt){opt=opt||{};const s=db.satislar.find(x=>x.id===sid);if(!s||s.iptal||!s.sipDurum)return;
   const cur=sipAsamaIx(s),tgt=SIP_ASAMA.findIndex(a=>a.k===key);if(tgt<0||tgt<=cur)return;
   if(_depoSevkYasak(s))return toast('🔖 Bu sipariş yalnız ayrılacak — depocu sevk edemez');
@@ -10045,9 +10036,6 @@ function sipAsamaSet(sid,key,opt){opt=opt||{};const s=db.satislar.find(x=>x.id==
   s.sipDurum=key;s.sipGecmis=s.sipGecmis||[];if(!s.sipGecmis.some(g=>g.k===key))s.sipGecmis.push({k:key,t:Date.now()});
   if(key==='teslim')s.teslimDurum='teslim';
   save();try{sipMusteriYansit()}catch(e){}
-  if(db.rol==='depocu')return; /* v245: depocuda WhatsApp / fiş sorusu açılmaz; durum müşterinin uygulamasına kendiliğinden gider (sipMusteriYansit) */
-  if(db.otoSipBildir!==false&&!opt.bildirme)setTimeout(()=>{try{sipBildir(sid,true,key)}catch(e){}},250);
-  if(key==='teslim'&&!opt.fisYok&&satisGorur(s))setTimeout(()=>{try{askConfirm('🎉 Teslim edildi.\nMüşteriye *teslim fişini* de WhatsApp\'tan gönderelim mi?',()=>{try{fisWhatsapp(sid)}catch(e){}},'Fişi Gönder')}catch(e){}},750);
 }
 function portalOnay(id,override,force){
   const o=db.bekleyenPortal.find(x=>x.id===id);if(!o)return;
@@ -10147,20 +10135,16 @@ function kuponPaylas(i){const k=(db.kuponlar||[])[i];if(!k)return;const indTxt=k
   const url=location.href.split('#')[0]+'#siparis';
   const txt=`🎟️ *${db.firma||'IQ Basics'}* size özel kupon!\n\nKod: *${k.kod}* — ${indTxt} indirim${k.minTutar?` (min ${TL(k.minTutar)} sepet)`:''}${k.bitis?`\n⏳ Son: ${tstr(k.bitis)}`:''}\n\nKatalog: ${url}\nSepette kodu girin, indirim uygulansın.`;
   waAc('',txt,{bas:'KUPON'});}
-/* v273: müşterinin siparişi / ürün isteği SEBEPLE reddedilir; müşteri siparişinin yanında görür, uygulamasına bildirim gelir, WhatsApp mesajı hazırlanır */
+/* v273: müşterinin siparişi / ürün isteği SEBEPLE reddedilir; müşteri siparişinin yanında görür, uygulamasına bildirim gelir */
 function portalRed(id){if(_kurtarma.durum!=='tamam')return _kUyar();const o0=db.bekleyenPortal.find(x=>x.id===id);if(!o0)return toast('Sipariş artık beklemiyor');
   askConfirm((o0.mus||'Müşteri')+' · '+TL(o0.tutar)+'\n\nSipariş reddedilsin mi?',neden=>{const o=db.bekleyenPortal.find(x=>x.id===id);
     if(!o||(o.bulutId&&((db.islenenSiparis||[]).includes(o.bulutId)||(db.satislar||[]).some(s=>s.bulutId===o.bulutId)))){rPortal();return toast('Bu sipariş başka cihazdan işlenmiş — reddedilmedi');}
-    siparisIsle(o);db.bekleyenPortal=db.bekleyenPortal.filter(x=>x.id!==id);save();bulutSiparisDurum(o.bulutId,'red',neden);rPortal();toast('Sipariş reddedildi');
-    _musRetMesaj((cari(o.mid)||{}).tel||o.tel,o.mus,'Siparişiniz *reddedildi.*',neden,(o.kalemler||[]).map(k=>[k.urun,k.mik+' '+(k.birim||'')]));},'Reddet',_nedenAlani(true,true));}
+    siparisIsle(o);db.bekleyenPortal=db.bekleyenPortal.filter(x=>x.id!==id);save();bulutSiparisDurum(o.bulutId,'red',neden);rPortal();toast('Sipariş reddedildi');},'Reddet',_nedenAlani(true,true));}
 function portalIstekRed(uid){if(_kurtarma.durum!=='tamam')return _kUyar();const liste=()=>(db.stokBildirim||[]).filter(x=>x.uid===uid),ad=(urun(uid)||{}).ad||'',L0=liste();if(!L0.length)return;
   askConfirm((ad||'Ürün')+' · '+L0.length+' istek\n'+L0.map(x=>'• '+x.mus).join('\n')+'\n\nİstek reddedilsin mi?',neden=>{const l=liste();if(!l.length)return rPortal();
-    l.forEach(x=>{if(x.bulutId)siparisIsle(x);});db.stokBildirim=db.stokBildirim.filter(x=>x.uid!==uid);save();l.forEach(x=>bulutSiparisDurum(x.bulutId,'red',neden));rPortal();toast('İstek reddedildi');
-    const tek=l.length===1?l[0]:null;_musRetMesaj(tek?tek.tel:'',tek?tek.mus:'',(ad?'*'+ad+'* için ürün':'Ürün')+' isteğiniz *karşılanamıyor.*',neden,null,tek?'':'Haber verilecekler:\n'+l.map(x=>'• '+x.mus+(x.tel?' ('+x.tel+')':'')).join('\n'));},'Reddet',_nedenAlani(true,true));}
-/* müşterinin uygulamadan verdiği (onaylanmış) sipariş iptal edilince: buluttaki siparişine sebep yazılır + WhatsApp mesajı. Elle girilen satışta bir şey yapmaz. */
-function _musIptalBildir(r,sat,kalan){if(!r.bulutId)return;bulutSiparisDurum(r.bulutId,'iptal',r.iptalNedeni||'');_musRetMesaj((cari(r.mid)||{}).tel||r.tel,r.mus,(kalan?'Siparişinizin kalan kısmı':'Siparişiniz')+' *iptal edildi.*',r.iptalNedeni,sat);}
-function _musRetMesaj(tel,ad,yazi,neden,sat,not){if(db.otoSipBildir===false)return;
-  setTimeout(()=>waAc(tel||'',{bas:sat?'SİPARİŞ':'ÜRÜN İSTEĞİ',dosya:'bilgi',kutu:[...(ad?[['Müşteri',ad]]:[]),['Tarih',new Date().toLocaleDateString('tr-TR')]],govde:[{yazi},neden?{yazi:'*Sebep:* '+neden}:null,sat&&sat.length?{tablo:{bas:['Ürün','Miktar'],sat:sat.map(h=>({h}))}}:null]},{ad:ad||'',not:not||''}),250);}
+    l.forEach(x=>{if(x.bulutId)siparisIsle(x);});db.stokBildirim=db.stokBildirim.filter(x=>x.uid!==uid);save();l.forEach(x=>bulutSiparisDurum(x.bulutId,'red',neden));rPortal();toast('İstek reddedildi');},'Reddet',_nedenAlani(true,true));}
+/* müşterinin uygulamadan verdiği (onaylanmış) sipariş iptal edilince: buluttaki siparişine sebep yazılır. Elle girilen satışta bir şey yapmaz. */
+function _musIptalBildir(r){if(r.bulutId)bulutSiparisDurum(r.bulutId,'iptal',r.iptalNedeni||'');}
 // Toptan fiyat listesi (müşteriye WhatsApp'tan) — seri fiyatlarıyla, kategoriye göre
 function _flKat(){const kats={};db.urunler.filter(u=>!u.pasif&&stokTop(u)>0).forEach(u=>{const k=u.kat||'Diğer';(kats[k]=kats[k]||[]).push(u)});return kats;}
 function fiyatListesiBelge(){const kats=_flKat(),ind=kademeler();
@@ -11917,7 +11901,7 @@ function rAyarlar(){
 
     <div class="row" onclick="formKur()"><div class="av o">💱</div><div class="mid"><div class="t">Kur</div><div class="s">$ ${db.kurUSD.toFixed(2)} · € ${db.kurEUR.toFixed(2)}</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="yaziciAyar()"><div class="av" style="background:${db.otoYazdir?'var(--good)':'var(--ind2)'}">🖨️</div><div class="mid"><div class="t">Otomatik Yazıcı ${db.otoYazdir?'<span class="pill ok">açık</span>':''}</div><div class="s">bilgisayara bağlı termal yazıcıdan otomatik fiş</div></div><span style="color:var(--sub)">›</span></div>
-    <div class="row" onclick="waOtoAyar()"><div class="av" style="background:var(--ind2)">💬</div><div class="mid"><div class="t">WhatsApp Bildirimleri</div><div class="s">sipariş aşamasında müşteriye mesaj hazırla</div></div><span style="color:var(--sub)">›</span></div>
+    <div class="row" onclick="waOtoAyar()"><div class="av" style="background:var(--ind2)">💬</div><div class="mid"><div class="t">WhatsApp Bildirimleri</div><div class="s">satıştan sonra müşteriye fiş gönder</div></div><span style="color:var(--sub)">›</span></div>
     <div class="row" onclick="fotoDepoAyar()"><div class="av" style="background:${fotoDepoTur()==='storage'?'var(--good)':'var(--ind2)'}">🖼️</div><div class="mid"><div class="t">Fotoğraf Depolama</div><div class="s">${fotoDepoTur()==='storage'?'Firebase Storage (bulut)':'cihazda — bulut girişi yapılmadı'}</div></div><span style="color:var(--sub)">›</span></div></div>`;
   if(!kisitli)html+=`<div class="sec">Kullanıcılar & Roller</div><div class="card">
     <div class="row" onclick="rolIzinAyar()"><div class="av" style="background:var(--pur)">🔐</div><div class="mid"><div class="t">Rol İzinleri${Object.keys(db.rolAyar||{}).length?' <span class="pill ok">özelleştirildi</span>':''}</div><div class="s">her rolün görebileceği ekranlar ve yetkiler — sen belirle</div></div><span style="color:var(--sub)">›</span></div>`+Object.keys(ROLLER).map(k=>{const y=rolYetki(k);return `<div class="row" onclick="setRol('${k}')"><div class="av" style="background:${rolRenk(k)}">${ROLLER[k].ic}</div><div class="mid"><div class="t">${ROLLER[k].ad}${(db.rolAyar||{})[k]?' <span class="tag" style="background:var(--thr-s);color:var(--thr)">özel</span>':''}</div><div class="s">${y.kar?'kâr görür':'kâr gizli'}</div></div>${db.rol===k?'<span class="pill ok">aktif</span>':''}</div>`}).join('')+`</div>`;

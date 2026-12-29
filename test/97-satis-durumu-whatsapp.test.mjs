@@ -80,7 +80,7 @@ await ev(() => { cari(9501).tel = '05321112233'; window.__wa = []; const k = { t
 const asama = async (rol, id) => { await ev(([rol, id]) => { window.__wa = []; db.rol = rol; depoEmri(id); const b = [...document.querySelectorAll('#mB button')].filter(x => /Teslim/.test(x.textContent)); window.__dugme = b.length; b[0].click(); }, [rol, id]); await evet(); await wait(900);
   const o = { dugme: await ev(() => window.__dugme), wa: await ev(() => window.__wa), fis: await covAcik(), t: await ev(id => db.satislar.find(x => x.id === id).teslimDurum, id) }; await ev(() => $('cNo').click()); return o; };
 { const o = await asama('depocu', 77002); T('C6 depocu "Teslim" deyince telefonunda WhatsApp açılmaz, tutarlı fiş önerilmez; tek teslim düğmesi', o.t === 'teslim' && o.wa.length === 0 && !o.fis && o.dugme === 1, o); }
-{ const o = await asama('patron', 77003); T('C7 yönetici aynı adımı girince müşteri mesajı tutarıyla açılır, fiş sorulur', o.t === 'teslim' && o.wa.length === 1 && /teslim edildi/.test(o.wa[0]) && /"TOPLAM","[^"]*7\.654"/.test(o.wa[0]) && o.fis, o); }
+{ const o = await asama('patron', 77003); T('C7 v274 yönetici aynı adımı girince de WhatsApp açılmaz, fiş sorulmaz', o.t === 'teslim' && o.wa.length === 0 && !o.fis, o); }
 await ev(() => { db.satislar = db.satislar.filter(s => s.id < 77000); delete cari(9501).tel; });
 const f = await ev(() => { const k = { tip: 'satis', mid: 9501, mus: 'Oto', pb: 'TL', depo: 'bekliyor', teslimDurum: 'ayrildi', sipDurum: 'onaylandi', tarih: Date.now(), kalemler: [], odemeler: [], tutar: 10, odenen: 0 };
   db.satislar.push({ ...k, id: 77011, depoIs: 'ayir', sipGecmis: [] }, { ...k, id: 77012, depoIs: 'yolla', sipGecmis: [] });

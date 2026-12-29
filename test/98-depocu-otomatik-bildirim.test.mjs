@@ -57,7 +57,7 @@ await page.evaluate(() => { __hata = false; _syHata = {}; _b2Uygulandi(); }); aw
 const y6 = await page.evaluate(() => ({ y: __yaz.slice(-1)[0], g: JSON.parse(localStorage.getItem('iq_sipYansi')) }));
 T('Y6 sonraki denemede yazılır (kayıtta aşama + eksik ürün: v247)', /^hazirlaniyor\|Gömlek/.test(y6.g[9612]) && y6.y.b.gecmis.find(g => g.id === 9612).sipDurum === 'hazirlaniyor', y6);
 await page.evaluate(() => { __wa = 0; __sat(9614, 9601); sipAsamaSet(9614, 'hazirlaniyor'); }); await bekle(500);
-T('Y7 yöneticinin kendi aşama değişikliğinde WhatsApp eskisi gibi açılır', await page.evaluate(() => __wa === 1));
+T('Y7 v274 yöneticinin aşama değişikliğinde de WhatsApp açılmaz, aşama ilerler', await page.evaluate(() => __wa === 0 && db.satislar.find(x => x.id === 9614).sipDurum === 'hazirlaniyor'));
 
 // 3) Müşteri uygulaması
 const m = await page.evaluate(() => { bulutKul = { uid: 'mus-1', rol: 'musteri', onay: true, ad: 'Bulutlu' }; const g = (id, sipDurum, tarih) => ({ id, sipDurum, tarih: tarih || Date.now(), kalemler: [{ urun: 'Gömlek', mik: 2 }] });
