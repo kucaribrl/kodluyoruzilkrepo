@@ -238,6 +238,7 @@ await sahte(A, 'S18 sahte aktarım: bilinmeyen kovadan fazlasını (yeni parça)
 await A.p.evaluate(() => kirikSayimKaydet(9301, 0, 'L-2', { M: 4 })); await sakin(...H);
 T('S19 lokasyon bazlı sayım (L-2 M: sistem 1 → sayılan 4): yalnız L-2 düzeltildi, L-ana değişmedi', so(GK('L-2~K:M')) === 4000 && so(GK('L-ana~K:M')) === 2000);
 
+/* v279: öbür depodan isteme burada kapalı (konu: hiçbir yerde olmayan mal); o akış test 113 / 122'de */ await A.p.evaluate(() => { digerDepolar = () => []; });
 // ---------- S20 portal siparişi: stok yetmezse sipariş (eksiye düşmez, rezervasyon yok), stokta olan teslim ----------
 await A.p.evaluate(() => { transferForm(); trSatirEkle(9201, 'Sentetik Polo', 'Siyah', 2); $('tr-from').value = 'L-dep'; $('tr-to').value = 'L-ana'; transferKaydet(); }); await sakin(...H);
 await A.p.evaluate((id) => transferTeslim(id), await A.p.evaluate(() => db.transferler.slice(-1)[0].id)); await sakin(...H);

@@ -1,5 +1,5 @@
 // v267 — MAĞAZANIN DEPOSU + ÖBÜR DEPODAN İSTEME (gerçek index.html): bağlı mağazanın satışı kendi deposundan düşer, parası mağazada kalır;
-// depoda olmayan mal öbür depodan istenir (yolla → yolda → geldi), her depocu yalnız kendi deposunun işini görür. Bağ yoksa davranış değişmez.
+// depoda olmayan mal öbür depodan istenir (yolla → yolda → geldi), her depocu yalnız kendi deposunun işini görür. v279: bağ yoksa da öbür depolar hesaba katılır (test 122).
 // Son bölüm: aynı akış Bulut 2 açıkken; her işlem sunucu denetiminden (denetim.mjs) geçer. Dış ağ kapalı.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';
@@ -54,7 +54,7 @@ const depocu = lok => ev(lok => { db.rol = 'depocu'; setAktifLok(lok); go('panel
 
 // A) Bağ yokken eski davranış
 await git('L-mer'); await ac([['Siyah', 2]]);
-T('A1 bağ yokken öbür depodan istenmez, eksik bekleyen siparişe ayrılır (eski davranış)', /BEKLEYEN SİPARİŞE/.test(await cov()) && !/öbür depodan/.test(await cov()), await cov());
+T('A1 v279: bağ yokken de öbür stok yerleri hesaba katılır, önce depolardan istenir', /Siyah: 1 ← Zeytinburnu Depo/.test(await cov()) && !/BEKLEYEN SİPARİŞE/.test(await cov()), await cov());
 await ev(() => { closeConfirm ? closeConfirm() : 0; }).catch(() => ev(() => document.getElementById('cov').classList.remove('show'))); await ev(() => closeM());
 // B) Ayar
 await ev(() => { lokForm('L-mer'); $('lk-depo').value = 'D-mer'; lokKaydet('L-mer'); lokForm('L-ana'); $('lk-depo').value = 'D-zey'; lokKaydet('L-ana'); }); await wait(200);

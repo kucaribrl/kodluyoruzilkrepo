@@ -199,6 +199,7 @@ const satisNo = (C, id) => C.p.evaluate((id) => (db.satislar.find(s => s.id === 
   await agAc(A); await sakin(A, B); await bekle(300);
   const no1 = await satisNo(A, s1.id);
   T('E1 bağlanınca sunucu mağazaya özel KESİN numarayı verdi (M01-…-000001) ve iki cihaz da gördü', /^M01-\d{4}-000001$/.test(no1 || '') && await satisNo(B, s1.id) === no1, no1);
+  /* v279: öbür depodan isteme burada kapalı (konu: hiçbir yerde olmayan mal); o akış test 113 / 122'de */ for (const c of [A, B]) await c.p.evaluate(() => { digerDepolar = () => []; });
   // E2 kısmi stok: 6 istenir, 4 kullanılabilir → onay penceresi → 4 satış + 2 bekleyen sipariş
   const c0 = so('c|9001|bakiye');
   await ekrandanSatis(A, { mus: 'Sentetik Müşteri A', urun: 'Sentetik Polo', adet: 6 }); const onay2 = await tamamla(A); await sakin(A, B);

@@ -141,6 +141,7 @@ let oR;
 { /* L-ana'yı 3'e indir (sayım) */
   await A.p.evaluate(() => { const u = db.urunler[0], r = u.renkler[0]; r.stok = 3; syncStok(u); b2Etiket({ tur: 'stok', aciklama: 'sayım' }); save(); }); await sakin(...H);
   const portal = (X, id, mik) => X.p.evaluate(([id, mik]) => { db.bekleyenPortal.push({ id, mus: 'Stres Müşteri A', mid: 9001, tel: '', tarih: Date.now(), kalemler: [{ uid: 9201, urun: 'Stres Polo', mik, birim: 'adet', fiyat: 100, renkler: [{ ad: 'Siyah', rid: db.urunler[0].renkler[0].rid, mik }] }], tutar: mik * 100 }); save(); }, [id, mik]);
+  /* v279: öbür depodan isteme burada kapalı (konu: hiçbir yerde olmayan mal); o akış test 113 / 122'de */ await A.p.evaluate(() => { digerDepolar = () => []; });
   // P1 dürüst onay → "siparişe çevir"
   await portal(A, 8801, 5); await sakin(...H); await A.p.evaluate(() => portalOnay(8801)); await bekle(150); await A.p.click('#cYes'); await sakin(...H); await bekle(200); await sakin(...H);
   const o1 = (await A.p.evaluate(() => JSON.parse(JSON.stringify(db.musSiparis.find(o => o.portalId === 8801) || null))));

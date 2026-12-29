@@ -10,7 +10,7 @@ import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { denetle } from './bulut2/denetim.mjs';
 import { dogrula, sorguAlanlari, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
-import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi, retBildirimi } from './bulut2/portal.mjs';
+import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi, retBildirimi, depoBildirimi, depoHedef } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
 
@@ -218,6 +218,21 @@ export const siparisBildir = onDocumentCreated({ document: 'isletme/{iid}/isleml
   const satislar = [...new Set((op.kayitlar || []).filter(y => typeof y === 'string' && y.startsWith('satislar/')).map(y => y.slice(9)))];
   if (satislar.length > 50) return;   /* ilk yükleme / toplu aktarma: bildirim konusu değil */
   for (const sid of satislar) { try { await satisBildir(kok, sid); } catch (e) { console.warn('siparisBildir', sid, e && e.message); } }
+});
+
+// ---- v279 DEPOCU TELEFON BİLDİRİMİ: yeni toplama emri ve öbür depodan istenen / yola çıkan mal — yalnız ilgili deponun depocusuna, uygulama kapalıyken de.
+//  Depocunun yeri musteri_cihaz/{uid}.lok (uygulama yazar). Her iş bir kez: isletme/{iid}/bildirim/{anahtar}. Stok / satış kaydına YAZMAZ.
+async function depoyaBildir(kok, L, id, yapan) { const d = await kok.collection('k_' + L).doc(id).get(); if (!d.exists || d.data()._s || !d.data().j) return;
+  const kayit = JSON.parse(d.data().j); if (!depoBildirimi(L, kayit, [], Date.now())) return;
+  const ls = await kok.collection('ayar').doc('lokasyonlar').get(), b = depoBildirimi(L, kayit, ls.exists && ls.data().j ? JSON.parse(ls.data().j) : [], Date.now());
+  const q = await vt.collection('kullanicilar').where('rol', '==', 'depocu').get(), kisiler = await Promise.all(q.docs.filter(x => x.data().onay === true && x.id !== yapan).map(async x => { const c = await vt.collection('musteri_cihaz').doc(x.id).get(); return { uid: x.id, lok: (c.exists && c.data().lok) || '' }; }));
+  if (!kisiler.length) return; const ref = kok.collection('bildirim').doc(b.anahtar), hedef = depoHedef(kisiler, b.lok);
+  const yeni = await vt.runTransaction(async (tx) => { if ((await tx.get(ref)).exists) return false; tx.set(ref, { baslik: b.baslik, govde: b.govde, lok: b.lok, hedef, zaman: FieldValue.serverTimestamp() }); return true; });
+  if (yeni) await Promise.all(hedef.map(u => cihazlaraGonder(u, { baslik: b.baslik, govde: b.govde, etiket: 'is-' + b.ac, ac: b.ac }, 'depoBildir ' + b.ac).catch(e => console.warn('depoBildir', b.ac, e && e.message)))); }
+export const depoBildir = onDocumentCreated({ document: 'isletme/{iid}/islemler/{id}', region: BOLGE }, async (ev) => {
+  const op = ev.data && ev.data.data(); if (!op) return; const kok = vt.collection('isletme').doc(ev.params.iid);
+  const isler = [...new Set((op.kayitlar || []).filter(y => typeof y === 'string' && /^(satislar|transferler)\//.test(y)))]; if (isler.length > 50) return;   /* ilk yükleme / toplu aktarma */
+  for (const y of isler) { const i = y.indexOf('/'); try { await depoyaBildir(kok, y.slice(0, i), y.slice(i + 1), op.kul); } catch (e) { console.warn('depoBildir', y, e && e.message); } }
 });
 
 // ---- v269 YÖNETİCİ TELEFON BİLDİRİMİ: müşteri sipariş verince (yönetici + ortak) / kayıt olunca (yönetici). Uygulama kapalıyken de gider.

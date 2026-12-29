@@ -65,6 +65,18 @@ export function yonetimBildirimi(tur, k) { if (!k) return null; const kisa = (x,
   const L = Array.isArray(k.kalemler) ? k.kalemler.filter(Boolean) : [];
   return { roller, baslik: '🔔 ' + mus + ' sipariş verdi', govde: L.slice(0, 3).map(x => kisa(x.urun, 40) + ' ×' + (+x.mik || 0)).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) + ' ürün' : '') + (L.length ? '\n' : '') + 'Onay bekliyor' }; }
 
+// v279 — DEPOCUYA bildirim: L = 'satislar' (yeni toplama emri) | 'transferler' (öbür depodan istenen mal: istendi → gönderen depo, yolda → alan depo).
+// Dönüş: null | { lok: işin yapılacağı stok yeri, anahtar: bir kez gönderme izi, ac: dokununca açılacak yer, baslik, govde }. Tutar yazmaz; 24 saatten eski iş gitmez.
+export function depoBildirimi(L, k, lokasyonlar, simdi) { if (!k || k.iptal || k.tip === 'iade') return null; const lk = id => (lokasyonlar || []).find(x => x && x.id === id) || null, ad = id => (lk(id) || {}).ad || 'Depo';
+  const stokYeri = id => { const l = lk(id), d = l && l.tip !== 'depo' && l.depoId ? lk(l.depoId) : null; return d && !d.pasif && d.tip === 'depo' ? d.id : id; }, taze = t => +t > 0 && simdi - t < BILDIRIM_TAZE;   /* uygulamadaki stokLok ile aynı */
+  if (L === 'satislar') { const t = +k.depoTekrar || +k.tarih; if (k.depo !== 'bekliyor' || !taze(t)) return null; const yer = stokYeri(k.lokId || 'L-ana'), n = (k.kalemler || []).length;
+    return { lok: yer, anahtar: 'depo-' + k.id + (k.depoTekrar ? '-' + k.depoTekrar : ''), ac: 'depo:' + k.id, baslik: '📦 ' + (k.mus || 'Müşteri') + ' · yeni toplama emri', govde: ad(yer) + ' · ' + n + ' kalem' + (k.depoIs === 'ayir' ? ' · yalnız ayrılacak' : '') }; }
+  if (L !== 'transferler' || !k.sevk) return null; const d = k.sevk.d, yolla = d === 'istendi'; if (!yolla && d !== 'yolda') return null; if (!taze(yolla ? k.tarih : k.sevk.yoldaT)) return null;
+  const mal = (k.kalemler || []).filter(x => !x.yok).map(x => x.urun + (x.renk ? ' ' + x.renk : '') + ' ×' + x.adet).join(', ').slice(0, 160);
+  return { lok: yolla ? k.fromLok : k.toLok, anahtar: 'sevk-' + k.id + '-' + d, ac: 'sevk:' + k.id, baslik: yolla ? '📤 ' + ad(k.toLok) + ' için mal yollanacak' : '📥 ' + ad(k.fromLok) + ' deposundan mal geliyor', govde: ad(yolla ? k.fromLok : k.toLok) + ' · ' + mal }; }
+// Kime: o depodaki depocular + deposu bilinmeyenler; hiçbiri yoksa bütün depocular (iş sahipsiz kalmasın). kisiler: [{ uid, lok }]
+export function depoHedef(kisiler, yer) { const u = kisiler.filter(k => !k.lok || k.lok === yer); return (u.length ? u : kisiler).map(k => k.uid); }
+
 // v273 — müşterinin siparişi / ürün isteği reddedilince ya da siparişi iptal edilince MÜŞTERİYE bildirim metni (uygulamadaki _musRedBildir ile aynı haber).
 // once / sonra: siparisler/{id} belgesinin değişiklikten önceki / sonraki hali. Yalnız yeni ret / iptal, 24 saatten taze olan; tutar yazmaz. Dönüş: null | { uid, baslik, govde }.
 export function retBildirimi(once, sonra, simdi) { const o = sonra || {}, e = once || {}; if (!o.uid || !['red', 'iptal'].includes(o.durum) || !(+o.redTarih > 0)) return null;
