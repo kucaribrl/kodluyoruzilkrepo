@@ -54,6 +54,17 @@ export function bildirimKarari(s, gonderilen, simdi) { const t = satisTakip(s); 
   return { baslik: asama ? ASAMA_BASLIK[t.asama] + (eksik ? ' — eksik ürün var' : '') : '⚠️ Siparişinizde eksik ürün var', govde: gun + (eksik ? '\n' + liste : ''),
     gonderilen: { asamalar: asama ? [...giden, t.asama] : giden, eksik: eksik ? hz : (g.eksik || 0) } }; }
 
+// v269 — YÖNETİCİYE bildirim metni: müşteri sipariş verince / kayıt olunca. tur: 'siparis' | 'kayit'. Dönüş: null | { roller, baslik, govde }. Tutar / telefon yazmaz (kilit ekranında görünür).
+// Yöneticinin kendi açtığı hesap (acan) ve program hesabı bildirilmez; kaydı yalnız yönetici onaylar → ortağa gitmez.
+export function yonetimBildirimi(tur, k) { if (!k) return null; const kisa = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  if (tur === 'kayit') { if (k.onay !== false || !['musteri', 'fason'].includes(k.rol) || k.acan || k.istenenRol === 'ajan') return null;
+    const r = { fason: 'fason', calisan: 'çalışan', magaza: 'mağaza', depocu: 'depocu', ortak: 'ortak', fasontakip: 'fason takipçi' }[k.istenenRol];
+    return { roller: ['admin'], baslik: '👤 ' + (kisa(k.ad, 60) || 'Yeni müşteri') + ' kayıt oldu', govde: (r ? 'İstenen: ' + r + ' · ' : '') + 'Onayınızı bekliyor' }; }
+  if (tur !== 'siparis' || (k.durum && k.durum !== 'yeni')) return null; const mus = kisa(k.mus, 60) || 'Müşteri', roller = ['admin', 'ortak'];
+  if (k.tip === 'istek') return { roller, baslik: '🔔 ' + mus + ' · ürün isteği', govde: kisa(k.istekUrun, 80) || 'Stok gelince haber istiyor' };
+  const L = Array.isArray(k.kalemler) ? k.kalemler.filter(Boolean) : [];
+  return { roller, baslik: '🔔 ' + mus + ' sipariş verdi', govde: L.slice(0, 3).map(x => kisa(x.urun, 40) + ' ×' + (+x.mik || 0)).join(', ') + (L.length > 3 ? ' +' + (L.length - 3) + ' ürün' : '') + (L.length ? '\n' : '') + 'Onay bekliyor' }; }
+
 // Müşterinin özel belgesi (musteri_veri/{uid}) — uygulamadaki musVeriBelge ile AYNI alanlar. bakiye TL (özet kuruş / 100).
 export function musteriBelgesi({ cari, bakiyeKurus = 0, dovizKurus = {}, satislar = [], siparisler = [], zaman = 0 }) { const id = cari && cari.id;
   const gecmis = satislar.filter(s => s && String(s.mid) === String(id) && s.tip !== 'iade' && !s.iptal).sort((a, b) => (b.tarih || 0) - (a.tarih || 0)).slice(0, GECMIS_LIMIT)

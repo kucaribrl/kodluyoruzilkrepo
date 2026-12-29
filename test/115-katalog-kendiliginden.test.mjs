@@ -1,4 +1,4 @@
-// v269 — Müşterinin gördüğü ürün listesi kendiliğinden güncel kalır: yönetici cihazı değişikliği yayınlar (baştan açık), müşteri telefonu geri dönünce tazeler.
+// v270 — Müşterinin gördüğü ürün listesi kendiliğinden güncel kalır: yönetici cihazı değişikliği yayınlar (baştan açık), müşteri telefonu geri dönünce tazeler.
 // Firebase sahte; sentetik veri.
 import { chromium } from 'playwright';
 import http from 'http'; import fs from 'fs'; import path from 'path';

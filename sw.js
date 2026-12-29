@@ -1,5 +1,5 @@
 /* IQ Basics — Service Worker (çevrimdışı çalışma + kurulabilir PWA) */
-const CACHE = 'iqbasics-v269';
+const CACHE = 'iqbasics-v270';
 
 /* Uygulama kabuğu: internet olmasa da açılması gereken dosyalar */
 const SHELL = [
@@ -93,23 +93,25 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
+/* v269: d.yonetim ('siparis' | 'kayit') = yöneticiye giden bildirim (functions yeniSiparisBildir / yeniKayitBildir). */
 /* v247 — MÜŞTERİ BİLDİRİMİ: sunucunun (functions siparisBildir) gönderdiği sipariş bildirimi. Uygulama kapalıyken de gösterilir. */
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = (e.data && e.data.json().data) || {}; } catch (x) { /* bozuk içerik: genel metin gösterilir */ }
   e.waitUntil(self.registration.showNotification(d.baslik || 'Siparişinizde yenilik var', {
-    body: d.govde || '', tag: d.etiket || 'siparis', renotify: true, icon: './icon-192.png', badge: './favicon-32.png', data: { musteri: 1 }
+    body: d.govde || '', tag: d.etiket || 'siparis', renotify: true, icon: './icon-192.png', badge: './favicon-32.png', data: d.yonetim ? { yonetim: d.yonetim } : { musteri: 1 }
   }));
 });
 /* Bildirime dokununca açık uygulama öne gelir, yoksa açılır. Müşteri bildirimi (data.musteri) müşterinin "Hesabım" ekranını açar;
    personel bildirimi (v245: depocu hazırladı, yeni sipariş) uygulamanın kendisini açar. */
 self.addEventListener('notificationclick', (e) => {
-  const musteri = !!(e.notification.data && e.notification.data.musteri);
+  const musteri = !!(e.notification.data && e.notification.data.musteri), yonetim = e.notification.data && e.notification.data.yonetim;
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
-    const c = (musteri && l.find((x) => x.url.includes('#siparis'))) || l[0];
+    const c = ((musteri || yonetim) && l.find((x) => x.url.includes('#siparis') === musteri)) || l[0];
     if (!c) return self.clients.openWindow(musteri ? './#siparis?hesap=1' : './');
     if (musteri) c.postMessage({ type: 'SIPARIS_BILDIRIM' });
+    if (yonetim) c.postMessage({ type: 'YONETIM_BILDIRIM', tur: yonetim });
     return c.focus();
   }));
 });
