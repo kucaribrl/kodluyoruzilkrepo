@@ -70,5 +70,9 @@ try {
   const d1 = await bk('sevk-T1-istendi'), d2 = await bk('depo-7100');
   T('S15 istenen mal yalnız Zeytinburnu depocusuna, toplama emri yalnız Merter depocusuna gider', d1 && d1.hedef.join() === dep.D.uid && /Merter Depo için mal yollanacak/.test(d1.baslik) && /Siyah ×2/.test(d1.govde) && d2 && d2.hedef.join() === dep.E.uid, { d1, d2 });
   await kayit('transferler', { ...tr, sevk: { d: 'yolda', yoldaT: Date.now() } }); const d3 = await bk('sevk-T1-yolda'); T('S16 yola çıkınca alan depoya haber gider; gönderim denenir', d3 && d3.hedef.join() === dep.E.uid && await kadar(() => say(/depoBildir["' ,]*sevk:T1/g), 60000), d3);
+  // v284 stokta var, rafta yok: patron + ortağa, işaretleyene değil; aynı kayda yeniden dokunulunca tekrar yok
+  await yaz('kullanicilar/ortak1', { rol: 'ortak', onay: true }); const rt = Date.now(), rs = { id: 7200, tip: 'satis', mus: 'A', lokId: 'D-zey', tarih: rt - 90000000, depo: 'bekliyor', kalemler: [], rafYok: [{ key: '0_0', lok: 'D-zey', uid: 1, urun: 'Polo', renk: 'Siyah', ist: 5, bul: 3, sil: 5, t: rt }] };
+  await kayit('satislar', rs); const e1 = await bk('raf-s7200-' + rt); T('S17 rafta eksik patron ve ortağa gider, depocuya gitmez; gönderim denenir', e1 && e1.hedef.length === 2 && e1.hedef.includes(Y.uid) && e1.hedef.includes('ortak1') && /Zeytinburnu Depo · sistemde 10, rafta 3/.test(e1.govde) && await kadar(() => say(/rafBildir["' ,]*raf-s7200/g), 60000), e1);
+  await kayit('satislar', { ...rs, not: 'x' }); await bekle(2500); T('S18 aynı kayda yeniden dokunulunca ikinci bildirim yok', JSON.stringify(await oku(kok + 'bildirim/raf-s7200-' + rt)) === JSON.stringify(e1));
 } catch (e) { fail++; console.log('FAIL beklenmeyen — ' + (e && e.stack)); }
 await kapat(); console.log(`${ok} PASS, ${fail} FAIL`); process.exit(fail ? 1 : 0);

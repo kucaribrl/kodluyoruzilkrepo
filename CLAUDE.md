@@ -68,6 +68,7 @@ Kullanıcıyla Türkçe, sade ve teknik terim kullanmadan konuş. Commit mesajla
   7 gün, Satış ekranında 30 gün tutarsız kalır (`depoYollanan`, `satisDepocuGorur`, test 113 H / 96).
   v283 (kullanıcı kararı): eksikte stok kendiliğinden düzelir. Rafta eksik → o depodaki kalan stok 0 + patron / ortağa "stokta var, rafta yok" raporu (`_rafSay`, `rafRapor`; kayıt `s.rafYok` / `k.raf`);
   yolda eksik → gönderen depoya geri (`k.geri`). Satıştan çıkan eksik mal stoğa dönmez (`_eksikStokTakip`): satışı geri alan / düzelten yeni kod bunu da çağırsın (test 113 H / I).
+  v284: bu rapor uygulama kapalıyken `functions` `depoBildir` ile gider (metin `rafBildirimi`, `js/bulut2/portal.mjs`; etiket uygulamadakiyle aynı, test 113 A0 / emülatör 40s S17–S18).
 - Müşteri takibi (v247): satışın aşaması + eksik ürünü `satisTakip` (index.html ↔ `js/bulut2/portal.mjs`, test 53 / 99 aynı tutar) → `musteri_veri` (`sipMusteriYansit`); telefon bildirimini
   `functions` `siparisBildir` gönderir (cihaz anahtarı `musteri_cihaz/{uid}`, gönderilenler `isletme/{iid}/bildirim`), `sw.js` gösterir. Kural / işlev dosyasındaki açıklamada "v241" yazar.
 - Eksik ürün cevabı (v276, kullanıcı kararı): müşterinin cevabı `siparisler`'e tip `istek`, not `EKSIKCEVAP|…` belgesiyle gelir (`_eksikCevapAl`), satışta `eksikCevap` alanında durur; tutar / stok / bakiye YALNIZ yönetici / ortak onaylayınca (`eksikCevapOnayla`) değişir (test 120).

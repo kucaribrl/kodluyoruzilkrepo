@@ -83,6 +83,9 @@ Uygulama açıkken sunucu gerekmez; **kapalıyken** gelmesi için `yeniSiparisBi
 Yeni toplama emri ve öbür depodan istenen mal ilgili deponun depocusuna gider. Depocu ana ekranında **📲 🔔 Aç** der ve üstten kendi deposunu seçer.
 Uygulama kapalıyken gelmesi için `depoBildir` işlevi ve `firestore.v2.rules` yukarıdaki komutla yayınlanmış olmalı (kural yayınlanmazsa bütün depo işleri her depocuya gider).
 
+### "Stokta var, rafta yok" bildirimi (v284)
+Depocu rafta eksik girince yönetici + ortağa gider (açma / kapama: **Portal → 📲 satırı**). Uygulama kapalıyken gelmesi için `depoBildir` işlevi yukarıdaki komutla YENİDEN yayınlanmalı; yeni kural gerekmez.
+
 ### Uygulamayı telefona kurma
 - Android/Chrome: **"📲 Uygulamayı Yükle"** ya da menü → *Ana ekrana ekle* · iPhone/Safari: Paylaş → *Ana Ekrana Ekle*.
 
