@@ -1017,11 +1017,11 @@ function _depoHazirBildir(){if(!['admin','ortak'].includes(canliRol()))return;co
   if(_hazirGorulen==null){_hazirGorulen=new Set(L.map(s=>s.id));return;}const yeni=L.filter(s=>!_hazirGorulen.has(s.id));L.forEach(s=>_hazirGorulen.add(s.id));if(!yeni.length)return;
   const eks=yeni.reduce((a,s)=>a+Object.keys(s.depoEksik||{}).length,0);
   _yeniIsBildir('📦 '+(yeni.length>1?yeni.length+' sipariş hazırlandı':yeni[0].mus+(yeni[0].depoIs==='ayir'?' · mal ayrıldı':' · sipariş hazırlandı'))+(eks?' · ⚠️ '+eks+' eksik kalem':''),'Depocu hazırladı',{data:{ac:yeni.length>1?'panel':'depo:'+yeni[0].id}});}
-/* v283: stokta görünüp rafta çıkmayan mal → yönetici / ortağa bildirim (ilk yüklemede yalnız hatırlanır) */
+/* v283: stokta görünüp rafta çıkmayan mal → yönetici / ortağa bildirim (ilk yüklemede yalnız hatırlanır). Uygulama kapalıyken functions depoBildir gönderir (rafBildirimi, aynı etiket) */
 var _rafGorulen=null;
 function _rafBildir(){if(!['admin','ortak'].includes(canliRol()))return;const L=rafAcik(),a=x=>x.tur+x.id+'|'+x.i+'|'+x.r.t;
   if(_rafGorulen==null){_rafGorulen=new Set(L.map(a));return;}const yeni=L.filter(x=>!_rafGorulen.has(a(x)));L.forEach(x=>_rafGorulen.add(a(x)));if(!yeni.length)return;const r=yeni[0].r;
-  _yeniIsBildir('🚨 '+(yeni.length>1?yeni.length+' üründe stokta var, rafta yok':r.urun+(r.renk?' '+r.renk:'')+' · stokta var, rafta yok'),lokAd(r.lok)+' · '+rafYaz(r),{data:{ac:'raf'},tag:'is-raf'});}
+  _yeniIsBildir('🚨 '+(yeni.length>1?yeni.length+' üründe stokta var, rafta yok':r.urun+(r.renk?' '+r.renk:'')+' · stokta var, rafta yok'),lokAd(r.lok)+' · '+rafYaz(r),{data:{ac:'raf'},tag:yeni.length>1?'is-raf':'raf-'+yeni[0].tur+yeni[0].id});}
 function _b2Uygulandi(){db.ornek=false;
   /* katılan cihaz: buluttan lokasyonlar gelince cihazın KENDİ seçtiği mağaza/depo yeniden uygulanır (açılışta henüz yoktu → ana lokasyona düşmüştü) */
   try{const v=localStorage.getItem('iq_aktifLok');aktifLokKur(v&&lok(v)&&!lok(v).pasif?v:secL());}catch(e){} /* v267: mağazanın depo bağı buluttan değişmiş olabilir */
@@ -1332,7 +1332,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-283'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-284'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -1959,7 +1959,7 @@ function kayitDinle(){if(_kayitUnsub||!bulutBaslat()||!bulutGirisli()||!bulutAdm
 function _yonBildirimKisi(){return !bulutMusteriMod&&!!bulutKul&&bulutKul.onay===true&&['admin','ortak','depocu'].includes(bulutKul.rol);} /* v279: depocu da — uygulama kapalıyken functions depoBildir */
 /* izin zaten verilmişse (ve kişi kapatmadıysa) bu cihaz kendiliğinden kaydedilir; anahtar değiştiyse yenilenir */
 function yonBildirimYenile(){try{if(_yonBildirimKisi()&&musBildirimUygun()&&Notification.permission==='granted'&&localStorage.getItem('iq_yonBildirim')!=='0')musBildirimYaz().then(()=>{if(cur==='portal'||(cur==='panel'&&db.rol==='depocu'))render()}).catch(e=>console.warn('bildirim',e&&(e.code||e.message)));}catch(e){}}
-function yonBildirimKart(){if(!_yonBildirimKisi())return '';const kim=bulutKul.rol==='admin'?'Müşteri kayıt olunca ve sipariş verince':bulutKul.rol==='depocu'?'Yeni toplama emri ve depo isteği gelince':'Müşteri sipariş verince';
+function yonBildirimKart(){if(!_yonBildirimKisi())return '';const kim=bulutKul.rol==='admin'?'Müşteri kayıt olunca, sipariş verince ve stoktaki mal rafta çıkmayınca':bulutKul.rol==='depocu'?'Yeni toplama emri ve depo isteği gelince':'Müşteri sipariş verince ve stoktaki mal rafta çıkmayınca';
   const kutu=(m,b)=>`<div class="okbox" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span>📲 ${m}</span>${b||''}</div>`,dugme=(ad,fn)=>`<button class="btn ghost sm" style="width:auto;margin:0;padding:6px 10px;flex:0 0 auto" onclick="${fn}">${ad}</button>`;
   if(!musBildirimUygun())return _iosTarayici()?kutu('iPhone\'a bildirim gelmesi için: Safari\'de Paylaş → "Ana Ekrana Ekle" deyin, uygulamayı ana ekrandan açın.'):'';
   if(Notification.permission==='denied')return kutu('Bildirim izni kapalı. Telefon ayarlarından bu uygulamaya bildirim izni verin.');

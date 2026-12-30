@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { bellekSunucu } from '../js/bulut2/bellek-sunucu.mjs';
 import { denetle } from '../js/bulut2/denetim.mjs';
 import { dogrula } from '../js/bulut2/cekirdek.mjs';
+import { rafBildirimi, depoBildirimi } from '../js/bulut2/portal.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const srv = http.createServer((req, res) => {
   if (req.url.includes('sw.js')) { res.writeHead(404); return res.end(); }
@@ -52,6 +53,11 @@ const kritik = async () => { await wait(150); await ev(() => { $('kk-txt').value
 const git = lok => ev(lok => { setAktifLok(lok); }, lok);
 const depocu = lok => ev(lok => { db.rol = 'depocu'; setAktifLok(lok); go('panel'); const g = []; const say = sevkIsleri().map(x => x.is); return { say, top: depoBekleyen().map(s => s.id), t: $('app').textContent }; }, lok);
 
+// A0) v284 uygulama kapalıyken giden metin (functions depoBildir)
+{ const z = Date.now(), LK = [{ id: 'D', ad: 'Zey Depo', tip: 'depo' }], r = { lok: 'D', uid: 1, urun: 'Polo', renk: 'Siyah', ist: 5, bul: 3, sil: 5, t: z }, s = { id: 7, rafYok: [r] }, a = rafBildirimi('satislar', s, LK, z), t = rafBildirimi('transferler', { id: 'T1', kalemler: [{}, { raf: r }] }, LK, z);
+  T('A01 rafta eksik metni: ürün, depo, sistemdeki / bulunan / kayıp', a && a.baslik === '🚨 Polo Siyah · stokta var, rafta yok' && a.govde === 'Zey Depo · sistemde 10, rafta 3 · 7 kayıp' && a.etiket === 'raf-s7' && t.etiket === 'raf-tT1', { a, t });
+  T('A02 incelenmiş, eski ve eksiksiz kayıt bildirilmez; yeni sayım yeni haberdir', [{ id: 7 }, { id: 7, rafYok: [{ ...r, ok: { t: z } }] }, { id: 7, rafYok: [{ ...r, t: z - 25 * 3600000 }] }].every(x => rafBildirimi('satislar', x, LK, z) === null) && rafBildirimi('satislar', { id: 7, rafYok: [{ ...r, t: z - 5 }] }, LK, z).anahtar !== a.anahtar);
+  T('A03 yoldaki mal bildirimi yollanan gerçek adedi yazar', /Polo ×3$/.test(depoBildirimi('transferler', { id: 'T1', fromLok: 'D', toLok: 'D', sevk: { d: 'yolda', yoldaT: z }, kalemler: [{ urun: 'Polo', adet: 5, bul: 3 }] }, LK, z).govde)); }
 // A) Bağ yokken eski davranış
 await git('L-mer'); await ac([['Siyah', 2]]);
 T('A1 v279: bağ yokken de öbür stok yerleri hesaba katılır, önce depolardan istenir', /Siyah: 1 ← Zeytinburnu Depo/.test(await cov()) && !/BEKLEYEN SİPARİŞE/.test(await cov()), await cov());

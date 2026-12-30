@@ -10,7 +10,7 @@ import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { denetle } from './bulut2/denetim.mjs';
 import { dogrula, sorguAlanlari, anahtarCoz, kararliJSON, kayitTemizle, islemImzasi, islemKimligiRastgele, modelYeterli, surumYeterli } from './bulut2/cekirdek.mjs';
-import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi, retBildirimi, depoBildirimi, depoHedef } from './bulut2/portal.mjs';
+import { portalBekleyenKaydi, stokIstegiKaydi, musteriBelgesi, satisTakip, bildirimKarari, yonetimBildirimi, retBildirimi, depoBildirimi, rafBildirimi, depoHedef } from './bulut2/portal.mjs';
 import { islemYetkisi } from './bulut2/yetki.mjs';
 import { numaraPlani, sayacGerek, numaraUygula, surumOzetleri } from './bulut2/numara.mjs';
 
@@ -222,17 +222,23 @@ export const siparisBildir = onDocumentCreated({ document: 'isletme/{iid}/isleml
 
 // ---- v279 DEPOCU TELEFON BİLDİRİMİ: yeni toplama emri ve öbür depodan istenen / yola çıkan mal — yalnız ilgili deponun depocusuna, uygulama kapalıyken de.
 //  Depocunun yeri musteri_cihaz/{uid}.lok (uygulama yazar). Her iş bir kez: isletme/{iid}/bildirim/{anahtar}. Stok / satış kaydına YAZMAZ.
-async function depoyaBildir(kok, L, id, yapan) { const d = await kok.collection('k_' + L).doc(id).get(); if (!d.exists || d.data()._s || !d.data().j) return;
-  const kayit = JSON.parse(d.data().j); if (!depoBildirimi(L, kayit, [], Date.now())) return;
-  const ls = await kok.collection('ayar').doc('lokasyonlar').get(), b = depoBildirimi(L, kayit, ls.exists && ls.data().j ? JSON.parse(ls.data().j) : [], Date.now());
+const yerler = async (kok) => { const ls = await kok.collection('ayar').doc('lokasyonlar').get(); return ls.exists && ls.data().j ? JSON.parse(ls.data().j) : []; };
+async function depoyaBildir(kok, L, kayit, yapan) { if (!depoBildirimi(L, kayit, [], Date.now())) return;
+  const b = depoBildirimi(L, kayit, await yerler(kok), Date.now());
   const q = await vt.collection('kullanicilar').where('rol', '==', 'depocu').get(), kisiler = await Promise.all(q.docs.filter(x => x.data().onay === true && x.id !== yapan).map(async x => { const c = await vt.collection('musteri_cihaz').doc(x.id).get(); return { uid: x.id, lok: (c.exists && c.data().lok) || '' }; }));
   if (!kisiler.length) return; const ref = kok.collection('bildirim').doc(b.anahtar), hedef = depoHedef(kisiler, b.lok);
   const yeni = await vt.runTransaction(async (tx) => { if ((await tx.get(ref)).exists) return false; tx.set(ref, { baslik: b.baslik, govde: b.govde, lok: b.lok, hedef, zaman: FieldValue.serverTimestamp() }); return true; });
   if (yeni) await Promise.all(hedef.map(u => cihazlaraGonder(u, { baslik: b.baslik, govde: b.govde, etiket: 'is-' + b.ac, ac: b.ac }, 'depoBildir ' + b.ac).catch(e => console.warn('depoBildir', b.ac, e && e.message)))); }
+// v284: depocu "rafta yok" deyince patron + ortağa (işaretleyenin kendisine değil); aynı işlev, her sayım bir kez.
+async function rafEksigiBildir(kok, L, kayit, yapan) { if (!rafBildirimi(L, kayit, [], Date.now())) return; const b = rafBildirimi(L, kayit, await yerler(kok), Date.now());
+  const q = await vt.collection('kullanicilar').where('rol', 'in', ['admin', 'ortak']).get(), hedef = q.docs.filter(x => x.data().onay === true && x.id !== yapan).map(x => x.id); if (!hedef.length) return;
+  const ref = kok.collection('bildirim').doc(b.anahtar), yeni = await vt.runTransaction(async (tx) => { if ((await tx.get(ref)).exists) return false; tx.set(ref, { baslik: b.baslik, govde: b.govde, hedef, zaman: FieldValue.serverTimestamp() }); return true; });
+  if (yeni) await Promise.all(hedef.map(u => cihazlaraGonder(u, { baslik: b.baslik, govde: b.govde, etiket: b.etiket, ac: 'raf' }, 'rafBildir ' + b.anahtar).catch(e => console.warn('rafBildir', b.anahtar, e && e.message)))); }
 export const depoBildir = onDocumentCreated({ document: 'isletme/{iid}/islemler/{id}', region: BOLGE }, async (ev) => {
   const op = ev.data && ev.data.data(); if (!op) return; const kok = vt.collection('isletme').doc(ev.params.iid);
   const isler = [...new Set((op.kayitlar || []).filter(y => typeof y === 'string' && /^(satislar|transferler)\//.test(y)))]; if (isler.length > 50) return;   /* ilk yükleme / toplu aktarma */
-  for (const y of isler) { const i = y.indexOf('/'); try { await depoyaBildir(kok, y.slice(0, i), y.slice(i + 1), op.kul); } catch (e) { console.warn('depoBildir', y, e && e.message); } }
+  for (const y of isler) { const i = y.indexOf('/'), L = y.slice(0, i); try { const d = await kok.collection('k_' + L).doc(y.slice(i + 1)).get(); if (!d.exists || d.data()._s || !d.data().j) continue; const kayit = JSON.parse(d.data().j);
+    for (const f of [depoyaBildir, rafEksigiBildir]) await f(kok, L, kayit, op.kul).catch(e => console.warn('depoBildir', y, e && e.message)); } catch (e) { console.warn('depoBildir', y, e && e.message); } }
 });
 
 // ---- v269 YÖNETİCİ TELEFON BİLDİRİMİ: müşteri sipariş verince (yönetici + ortak) / kayıt olunca (yönetici). Uygulama kapalıyken de gider.

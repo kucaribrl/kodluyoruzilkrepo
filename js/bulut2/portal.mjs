@@ -72,10 +72,19 @@ export function depoBildirimi(L, k, lokasyonlar, simdi) { if (!k || k.iptal || k
   if (L === 'satislar') { const t = +k.depoTekrar || +k.tarih; if (k.depo !== 'bekliyor' || !taze(t)) return null; const yer = stokYeri(k.lokId || 'L-ana'), n = (k.kalemler || []).length;
     return { lok: yer, anahtar: 'depo-' + k.id + (k.depoTekrar ? '-' + k.depoTekrar : ''), ac: 'depo:' + k.id, baslik: '📦 ' + (k.mus || 'Müşteri') + ' · yeni toplama emri', govde: ad(yer) + ' · ' + n + ' kalem' + (k.depoIs === 'ayir' ? ' · yalnız ayrılacak' : '') }; }
   if (L !== 'transferler' || !k.sevk) return null; const d = k.sevk.d, yolla = d === 'istendi'; if (!yolla && d !== 'yolda') return null; if (!taze(yolla ? k.tarih : k.sevk.yoldaT)) return null;
-  const mal = (k.kalemler || []).filter(x => !x.yok).map(x => x.urun + (x.renk ? ' ' + x.renk : '') + ' ×' + x.adet).join(', ').slice(0, 160);
+  const mal = (k.kalemler || []).filter(x => !x.yok).map(x => x.urun + (x.renk ? ' ' + x.renk : '') + ' ×' + (x.bul != null ? x.bul : x.adet)).join(', ').slice(0, 160);
   return { lok: yolla ? k.fromLok : k.toLok, anahtar: 'sevk-' + k.id + '-' + d, ac: 'sevk:' + k.id, baslik: yolla ? '📤 ' + ad(k.toLok) + ' için mal yollanacak' : '📥 ' + ad(k.fromLok) + ' deposundan mal geliyor', govde: ad(yolla ? k.fromLok : k.toLok) + ' · ' + mal }; }
 // Kime: o depodaki depocular + deposu bilinmeyenler; hiçbiri yoksa bütün depocular (iş sahipsiz kalmasın). kisiler: [{ uid, lok }]
 export function depoHedef(kisiler, yer) { const u = kisiler.filter(k => !k.lok || k.lok === yer); return (u.length ? u : kisiler).map(k => k.uid); }
+
+// v284 — PATRON / ORTAĞA: stokta görünüp rafta çıkmayan mal (kayıt satışta rafYok[] / depo isteğinde kalemler[].raf; uygulamadaki _rafBildir ile aynı haber, aynı etiket).
+// Dönüş: null | { anahtar: bir kez gönderme izi (yeni sayım = yeni haber), etiket, baslik, govde }. Tutar yazmaz; incelenmiş ve 24 saatten eski kayıt gitmez.
+export function rafBildirimi(L, k, lokasyonlar, simdi) { if (!k || !['satislar', 'transferler'].includes(L)) return null;
+  const R = (L === 'satislar' ? k.rafYok || [] : (k.kalemler || []).map(x => x && x.raf)).filter(r => r && !r.ok && +r.t > 0 && simdi - r.t < BILDIRIM_TAZE).sort((a, b) => b.t - a.t); if (!R.length) return null;
+  const kisa = (x, n) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n), mal = r => kisa(r.urun, 50) + (r.renk ? ' ' + kisa(r.renk, 30) : ''), yuv = n => Math.round(n * 1000) / 1000;
+  const satir = r => { const sis = yuv((+r.ist || 0) + (+r.sil || 0)), bul = +r.bul || 0; return 'sistemde ' + sis + ', rafta ' + bul + ' · ' + yuv(sis - bul) + ' kayıp'; }, l = (lokasyonlar || []).find(x => x && x.id === R[0].lok), iz = (L === 'satislar' ? 's' : 't') + k.id;
+  return { anahtar: 'raf-' + iz + '-' + R[0].t, etiket: 'raf-' + iz, baslik: '🚨 ' + (R.length > 1 ? R.length + ' üründe' : mal(R[0]) + ' ·') + ' stokta var, rafta yok',
+    govde: ((l && l.ad) || 'Depo') + (R.length > 1 ? '\n' + R.slice(0, 4).map(r => mal(r) + ': ' + satir(r)).join('\n') : ' · ' + satir(R[0])) }; }
 
 // v273 — müşterinin siparişi / ürün isteği reddedilince ya da siparişi iptal edilince MÜŞTERİYE bildirim metni (uygulamadaki _musRedBildir ile aynı haber).
 // once / sonra: siparisler/{id} belgesinin değişiklikten önceki / sonraki hali. Yalnız yeni ret / iptal, 24 saatten taze olan; tutar yazmaz. Dönüş: null | { uid, baslik, govde }.
