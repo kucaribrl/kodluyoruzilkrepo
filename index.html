@@ -1332,7 +1332,7 @@ function teknikId(){const B=8589934592;if(_teknikTuz==null){try{const a=new Uint
    Bu bilgiler gizli değildir (tarayıcıda çalışır) — güvenlik Firestore kurallarıyla sağlanır. */
 const FB_CONFIG = FB_CANLI;
 const MAGAZA_ID = 'iqbasics';
-const APP_SURUM = '2026.07.24-284'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
+const APP_SURUM = '2026.07.24-285'; // sürüm damgası — Ayarlar'da görünür (güncel mi diye kontrol)
 let _fb=null, bulutHazir=false, bulutMusteriMod=false;
 function bulutVar(){return !!(FB_CONFIG.apiKey && window.firebase) && !_ortamHatasi(FB_CONFIG)}   /* canlı adres yalnız canlı projeye */
 function bulutBaslat(){if(!_kurtarmaYazabilir())return false; /* R2.2b.4: kurtarma tamamlanmadan bulut YOK */
@@ -4679,7 +4679,16 @@ function _satisRidDogrula(uid,rid,renkObj){const M=window.renkMotoru;
   const u=urun(uid);if(!u||!Array.isArray(u.renkler)||(renkObj&&u.renkler[r.renkIdx]!==renkObj))return 'Renk kimliği (rid) bu ürünün seçilen rengine ait değil';
   return '';}
 function _satisRidHatasi(liste){for(const k of (liste||[])){for(const r of (k&&k.renkler)||[]){if(r&&r.rid!==undefined){const h=_satisRidDogrula(k.uid,r.rid);if(h)return (k.urun||'')+' · '+(r.ad||'')+': '+h;}}}return '';}
-function sepEkle(onayli){const u=sUrunId?urun(sUrunId):null;if(!u)return toast('Önce ürün seç');
+/* v285 (kullanıcı kararı): mal bütün depolarda toplam yetmiyorsa daha SEPETE EKLERKEN sorulur (kayıttaki soru da durur; stok eksiye düşmez, eksik kısım bekleyen siparişe ayrılır).
+   satirlar: [{ad,rid,mik}] — sepette aynı üründen duran adet de sayılır (haric: düzenlenen sepet satırı). Satış düzeltilirken yalnız satışın kendi deposu + eski adedi sayılır. */
+function _sepStokUyari(u,satirlar,haric,devam){const old=sEdit?db.satislar.find(x=>x.id===sEdit):null,L=(old&&old.lokId)||aktifLok,D=old?[]:digerDepolar(L),ayni=(a,b)=>(a||'').toLocaleLowerCase('tr-TR')===(b||'').toLocaleLowerCase('tr-TR');
+  const topla=(liste,ad)=>liste.filter(k=>k&&k.uid===u.id&&!k.kirik).reduce((t,k)=>t+(ad?(k.renkler||[]).filter(r=>ayni(r.ad,ad)).reduce((a,r)=>a+(+r.mik||0),0):(+k.mik||0)),0),yuv=n=>+n.toFixed(3);
+  const eks=satirlar.map(x=>{const t=x.ad?_spRenk(u,{renk:x.ad,rid:x.rid}):u,yer=[[lokAd(L),(t?Math.max(0,_spLokStok(t,L)):0)+(old?topla(old.kalemler||[],x.ad):0)],...D.map(d=>[d.ad,t?_depoAdet(t,d.id):0]).filter(y=>y[1]>0)];
+    const var_=yuv(yer.reduce((a,y)=>a+y[1],0)),iste=yuv(topla(sepet.filter((k,i)=>i!==haric),x.ad)+x.mik);return {ad:x.ad,var_,iste,yer};}).filter(x=>x.iste>x.var_+0.0005);
+  if(!eks.length)return false;
+  askConfirm('⚠️ '+u.ad+': '+(D.length||lokListe().length>1&&!old?'mal hiçbir depoda yetmiyor':'stok yetmiyor')+'\n\n'+eks.map(x=>'• '+(x.ad?x.ad+': ':'')+x.iste+' istendi, '+(x.var_?x.var_+' var ('+x.yer.map(y=>y[0]+' '+yuv(y[1])).join(' · ')+')':'hiç yok')+' → '+yuv(x.iste-x.var_)+' eksik').join('\n')
+    +'\n\n'+(old?'Düzeltmede olmayan mal kaydedilmez. Yine de sepete eklensin mi?':'Eklerseniz eksik kısım BEKLEYEN SİPARİŞE alınır: stok eksiye düşmez, borç yazılmaz. Yine de sepete eklensin mi?'),devam,'Yine de Ekle');return true;}
+function sepEkle(onayli,stokOnay){const u=sUrunId?urun(sUrunId):null;if(!u)return toast('Önce ürün seç');
   const _seri=birimAdet(u);
   const fyPiece=($('s-fiyat')&&$('s-fiyat').value!=='')?_sFiyatTL($('s-fiyat')):(musUrunFiyat(u.id)/_seri); // kutu satışın PB'sinde → TL'ye çevrilir
   const fy=fyPiece*_seri; // parça fiyatı → birim(seri) fiyatı olarak saklanır (alt akış değişmez)
@@ -4697,6 +4706,7 @@ function sepEkle(onayli){const u=sUrunId?urun(sUrunId):null;if(!u)return toast('
     if(!rl.length&&!kl.length){if(duz!=null){sepet.splice(duz,1);sDuzenleIdx=null;satisReset();cizSepet();return toast('🗑️ Adetler 0 — satır sepetten çıkarıldı');}return toast('En az bir renk için adet gir');}
     for(const k of kl){if(k.rid!==undefined){const h=_satisRidDogrula(u.id,k.rid,objs.find(r=>r.rid===k.rid));if(h)return toast('⛔ '+k.ad+': '+h);}}
     for(let j=0;j<rl.length;j++){if(rl[j].rid!==undefined){const h=_satisRidDogrula(u.id,rl[j].rid,kaynak[j]);if(h)return toast('⛔ '+rl[j].ad+': '+h);}} /* sepet değişmeden ÖNCE */
+    if(!stokOnay&&rl.length&&_sepStokUyari(u,rl,duz,()=>sepEkle(true,true)))return;
     if(kl.length){const pf=fyPiece,ek=sepet.find(k=>k.uid===u.id&&k.kirik&&k.ilk&&Math.abs((+k.fiyat||0)-pf)<0.0001);
       if(ek){kl.forEach(n=>{const f=ek.renkler.find(x=>n.rid!==undefined?x.rid===n.rid:(x.rid===undefined&&x.ad===n.ad));if(f){Object.keys(n.beden).forEach(b=>{f.beden=f.beden||{};f.beden[b]=(+f.beden[b]||0)+n.beden[b];});f.mik=Object.values(f.beden).reduce((a,x)=>a+(+x||0),0);}else ek.renkler.push(n);});ek.mik=ek.renkler.reduce((a,x)=>a+(+x.mik||0),0);}
       else sepet.push({uid:u.id,urun:u.ad+' (kırık seri)',mik:kl.reduce((a,x)=>a+x.mik,0),birim:'adet',fiyat:pf,kirik:true,ilk:true,renkler:kl});
@@ -4711,6 +4721,7 @@ function sepEkle(onayli){const u=sUrunId?urun(sUrunId):null;if(!u)return toast('
     satisReset();cizSepet();return;
   }
   const m=+$('s-mik').value;if(!m||m<=0)return toast('Miktar girin');
+  if(!stokOnay&&_sepStokUyari(u,[{mik:m}],duz,()=>sepEkle(true,true)))return;
   if(duz!=null){sepet[duz]={uid:u.id,urun:u.ad,mik:m,birim:u.birim,fiyat:fy};sDuzenleIdx=null;satisReset();cizSepet();toast('✏️ Satır güncellendi');return;}
   const ex=sepet.find(k=>k.uid===u.id&&!k.renkler);if(ex)ex.mik+=m;else sepet.push({uid:u.id,urun:u.ad,mik:m,birim:u.birim,fiyat:fy});satisReset();cizSepet()}
 // ✏️ Sepet satırını düzenle: ürünü panele yükle, mevcut adetleri doldur, "Sepete Ekle" satırı GÜNCELLER (toplamaz)
