@@ -88,7 +88,7 @@ await ev(() => {
 });
 const yeniSatis = async (adet) => {
   await ev(a => { formSatis(); musSec(5101); urunSec(6201); setPB('TL'); }, adet); await wait(200);
-  await ev(a => { $('rq-0').value = a; sepEkle(); kaydetSatis(); }, adet); await wait(200);
+  await ev(a => { $('rq-0').value = a; sepEkle(); if (document.getElementById('cov').classList.contains('show')) document.getElementById('cYes').click(); /* v285: stok yetmiyorsa sepete eklerken de sorulur */ kaydetSatis(); }, adet); await wait(200);
   const msg = await ev(() => document.getElementById('cMsg').textContent);
   await evet();
   return { msg, s: await ev(() => { const s = db.satislar[db.satislar.length - 1]; return { id: s.id, eksik: s.eksik, eksikStok: s.eksikStok, teslim: s.teslimDurum }; }) };

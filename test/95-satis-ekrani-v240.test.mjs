@@ -103,7 +103,7 @@ T('F1 kart 600: KDV %10 = 60, fark %3 × 660 = 19,8 → satış 1.000 + 60 + 19,
 T('F2 kayıt: kart ödemesi 679,8 (taban 600), ödenen 1.079,8 → borç yazılmadı; KDV ayrı (kk:kdv) ve rapor KDV\'si 60', f.kayit === 1 && Math.abs(f.s.kart - 679.8) < 1e-9 && f.s.taban === 600 && Math.abs(f.s.odenen - 1079.8) < 1e-9 && Math.abs(f.bakiye - f.b0) < 0.01 && /:kdv/.test(f.s.ekstra) && /:fark/.test(f.s.ekstra) && f.s.kdvPB === 60, f);
 const f3 = await ev((id) => { formSatis(undefined, id); const r = { tutar: sOdemeler[1].tutar, kk: sOdemeler[1].kkFark && sOdemeler[1].kkKdv, ekstra: sEkstra.filter(x => x._kk).length, top: satisHesap().tutar }; closeM(); return r; }, f.id);
 T('F3 düzenleme açılınca kart satırı tabana (600) döner, KDV / fark bir kez (toplam yine 1.079,8)', f3.tutar === 600 && f3.kk && f3.ekstra === 2 && Math.abs(f3.top - 1079.8) < 1e-9, f3);
-const f4 = await ev(() => { db.satisTaslak = null; formSatis(); musSec(9501); urunSec(9521); fiyat250(); $('rq-0').value = '4'; sepEkle(); setKdv(10);
+const f4 = await ev(() => { db.satisTaslak = null; formSatis(); musSec(9501); urunSec(9521); fiyat250(); $('rq-0').value = '4'; sepEkle(); if (document.getElementById('cov').classList.contains('show')) document.getElementById('cYes').click(); /* v285: stok yetmiyorsa sepete eklerken de sorulur */ setKdv(10);
   sOdemeler.splice(0); odemeEkle(); odemeSet(0, 'tur', 'Kredi Kartı'); odemeSet(0, 'tutar', 1100); odemeSet(0, 'kkKdv', true); kkFarkUygula();
   const r = { kdvEk: sOdemeler[0].kkKdvEk, tutar: satisHesap().tutar, not: /zaten ekli/.test($('s-odeme-list').textContent) }; closeM(); return r; });
 T('F4 satışa %10 KDV ekliyse kartta ikinci kez KDV eklenmez', f4.kdvEk === 0 && Math.abs(f4.tutar - 1100) < 1e-9 && f4.not, f4);

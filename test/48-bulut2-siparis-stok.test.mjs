@@ -184,7 +184,7 @@ async function ekrandanSatis(C, { mus, urun, adet, odeme = [] }) { const p = C.p
   await p.evaluate(() => { db.satisTaslak = null; formSatis(); }); await p.waitForSelector('#s-mus-in');
   await p.fill('#s-mus-in', mus); await p.dispatchEvent('#s-mus-in', 'input'); await p.click(`#s-mus-list .acitem:has-text("${mus}")`);
   await p.fill('#s-urun-in', urun); await p.dispatchEvent('#s-urun-in', 'input'); if (await p.locator('#s-urun-list .acitem').count()) await p.click('#s-urun-list .acitem >> nth=0');
-  await p.waitForSelector('#rq-0'); const rTxt = await p.locator('#s-renkler .renksel >> nth=0').innerText(); await p.fill('#rq-0', String(adet)); await p.click('#s-renkler button:has-text("Sepete")');
+  await p.waitForSelector('#rq-0'); const rTxt = await p.locator('#s-renkler .renksel >> nth=0').innerText(); await p.fill('#rq-0', String(adet)); await p.click('#s-renkler button:has-text("Sepete")'); if (await p.evaluate(() => document.getElementById('cov').classList.contains('show'))) await p.click('#cYes'); /* v285: stok yetmiyorsa sepete eklerken de sorulur */
   for (let i = 0; i < odeme.length; i++) { const satir = p.locator('#s-odeme-list .odrow').nth(i); await satir.locator('.odt').fill(String(odeme[i])); await satir.locator('.odt').dispatchEvent('input'); }
   return rTxt; }
 const tamamla = async (C) => { await C.p.click('#ov button:has-text("Satışı Tamamla")'); await bekle(150); const onay = await C.p.locator('#cov.show').count() ? await C.p.evaluate(() => $('cMsg').textContent) : null; if (onay) await C.p.click('#cYes'); await bekle(300); return onay; };
